@@ -29,3 +29,8 @@ def test_model_entries_not_installed_in_empty_dir(tmp_path):
 def test_catalog_ids_unique():
     ids = [m.id for m in CATALOG]
     assert len(ids) == len(set(ids))
+
+
+def test_single_model_does_not_claim_multiple_quality_tiers():
+    # One model cannot honestly offer fast/balanced/max presets on its own.
+    assert find_model("zfturbo-vocals-v1").quality_tiers == ("balanced",)

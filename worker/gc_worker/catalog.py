@@ -33,7 +33,7 @@ CATALOG: tuple[ModelSpec, ...] = (
         architecture="MelBand-RoFormer",
         mode="vocals",
         stems=("vocals", "instrumental"),
-        quality_tiers=("fast", "balanced", "max"),
+        quality_tiers=("balanced",),
         approx_download_mb=68,
         license_note="Pre-converted MLX weights from mlx-community on Hugging Face",
     ),

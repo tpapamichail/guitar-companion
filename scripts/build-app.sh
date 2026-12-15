@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Builds "Guitar Companion.app" (arm64) from the Swift package.
+# No Xcode required: uses SwiftPM from the Command Line Tools and ad-hoc signing.
+#
+#   scripts/build-app.sh            # release build into build/
+#   CONFIG=debug scripts/build-app.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+CONFIG="${CONFIG:-release}"
+APP="$ROOT/build/Guitar Companion.app"
+PYTHON="$ROOT/worker/.venv/bin/python"
+
+if [[ ! -x "$PYTHON" ]]; then
+  echo "Worker environment missing; running scripts/setup-worker.sh" >&2
+  "$ROOT/scripts/setup-worker.sh"
+fi
+
+swift build -c "$CONFIG" --arch arm64 --product GuitarCompanion
+BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN/GuitarCompanion" "$APP/Contents/MacOS/GuitarCompanion"
+cp -R "$BIN/GuitarCompanion_GuitarCompanion.bundle" "$APP/Contents/Resources/"
+[[ -f "$ROOT/Resources/AppIcon.icns" ]] && cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>app.guitarcompanion.GuitarCompanion</string>
+  <key>CFBundleName</key><string>Guitar Companion</string>
+  <key>CFBundleDisplayName</key><string>Guitar Companion</string>
+  <key>CFBundleExecutable</key><string>GuitarCompanion</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>el</string></array>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticTermination</key><false/>
+  <key>GCWorkerPython</key><string>$PYTHON</string>
+</dict>
+</plist>
+PLIST
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+codesign --force --sign - --timestamp=none "$APP"
+echo "Built: $APP"
+echo "Launch: open \"$APP\""

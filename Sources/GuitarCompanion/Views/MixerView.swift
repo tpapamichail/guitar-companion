@@ -1,0 +1,203 @@
+import GuitarCompanionCore
+import SwiftUI
+
+struct MixerView: View {
+    @Environment(AppModel.self) private var model
+    let song: Song
+
+    var body: some View {
+        if let mixer = model.mixer {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label(String(localized: "Mixer", bundle: .module), systemImage: "slider.vertical.3")
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                    Menu(String(localized: "Preset", bundle: .module)) {
+                        Button(String(localized: "Original Mix", bundle: .module)) { setAll(mixer, muted: { _ in false }) }
+                        Button(String(localized: "Vocals Only", bundle: .module)) { setAll(mixer, muted: { $0 != .vocals }) }
+                            .disabled(!mixer.stems.contains(.vocals))
+                        Button(String(localized: "Without Vocals", bundle: .module)) { setAll(mixer, muted: { $0 == .vocals }) }
+                            .disabled(!mixer.stems.contains(.vocals))
+                    }
+                    .fixedSize()
+                }
+                ForEach(mixer.stems, id: \.self) { kind in
+                    ChannelStrip(kind: kind, channel: mixer[kind], silenced: mixer.effectiveGain(for: kind) == 0)
+                }
+            }
+            .padding(20)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
+        }
+    }
+
+    private func setAll(_ mixer: MixerState, muted: (StemKind) -> Bool) {
+        model.updateMixer { state in
+            for kind in mixer.stems {
+                state[kind].isSoloed = false
+                state[kind].isMuted = muted(kind)
+            }
+        }
+    }
+}
+
+struct ChannelStrip: View {
+    @Environment(AppModel.self) private var model
+    let kind: StemKind
+    let channel: ChannelState
+    let silenced: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: Theme.symbol(for: kind))
+                .frame(width: 24).foregroundStyle(Theme.color(for: kind))
+            Text(kind.localizedName).font(.body.weight(.medium))
+                .lineLimit(1).frame(width: 104, alignment: .leading)
+            ChannelButton(title: "M", isOn: binding(\.isMuted), color: .orange,
+                          help: String(localized: "Mute", bundle: .module),
+                          accessibility: String(localized: "Mute \(kind.localizedName)", bundle: .module))
+            ChannelButton(title: "S", isOn: binding(\.isSoloed), color: .yellow,
+                          help: String(localized: "Solo", bundle: .module),
+                          accessibility: String(localized: "Solo \(kind.localizedName)", bundle: .module))
+            Slider(value: binding(\.volume), in: 0...MixerState.maxVolume)
+                .frame(minWidth: 140, maxWidth: .infinity)
+                .layoutPriority(1)
+                .accessibilityLabel(Text("\(kind.localizedName) volume", bundle: .module))
+            Text(decibels).monospacedDigit().font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).frame(width: 58, alignment: .trailing)
+            Image(systemName: "dial.low").foregroundStyle(.tertiary).font(.caption)
+                .help(String(localized: "Pan", bundle: .module))
+            Slider(value: binding(\.pan), in: -1...1)
+                .frame(width: 72)
+                .help(String(localized: "Pan", bundle: .module))
+                .accessibilityLabel(Text("\(kind.localizedName) pan", bundle: .module))
+        }
+        .opacity(silenced ? 0.45 : 1)
+        .animation(.easeOut(duration: 0.15), value: silenced)
+        .padding(.vertical, 6)
+    }
+
+    private var decibels: String {
+        channel.volume <= 0.0001 ? "−∞ dB" : String(format: "%+.1f dB", 20 * log10(channel.volume))
+    }
+
+    private func binding<Value>(_ keyPath: WritableKeyPath<ChannelState, Value>) -> Binding<Value> {
+        Binding(get: { channel[keyPath: keyPath] },
+                set: { newValue in model.updateMixer { $0[kind][keyPath: keyPath] = newValue } })
+    }
+}
+
+/// Compact mute/solo toggle with a clear on-state, sized for quick clicking.
+struct ChannelButton: View {
+    let title: String
+    @Binding var isOn: Bool
+    let color: Color
+    let help: String
+    let accessibility: String
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .frame(width: 26, height: 22)
+                .foregroundStyle(isOn ? Color.black : Color.secondary)
+                .background(RoundedRectangle(cornerRadius: 5).fill(isOn ? color : Color.secondary.opacity(0.15)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(isOn ? 0 : 0.3)))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(Text(accessibility))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+struct TransportBar: View {
+    @Environment(AppModel.self) private var model
+    // Explicit `State` wrapper instead of the `@State` macro (Xcode-only plugin).
+    private let scrubbingState = State<Double?>(initialValue: nil)
+    private var scrubbing: Double? {
+        get { scrubbingState.wrappedValue }
+        nonmutating set { scrubbingState.wrappedValue = newValue }
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Button { model.togglePlayback() } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 28)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text(model.isPlaying ? "Pause" : "Play", bundle: .module))
+            Button { model.stopPlayback() } label: { Image(systemName: "stop.fill").font(.title3) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Stop", bundle: .module))
+
+            TimelineView(.periodic(from: .now, by: 1.0 / 20)) { _ in
+                let duration = model.player.duration
+                let current = scrubbing ?? model.player.currentTime
+                HStack(spacing: 10) {
+                    Text(TimeFormatting.clock(current)).monospacedDigit().frame(width: 52, alignment: .trailing)
+                    Slider(value: Binding(get: { current }, set: { scrubbing = $0 }),
+                           in: 0...max(duration, 0.1)) { editing in
+                        if !editing, let target = scrubbing {
+                            model.seek(to: target)
+                            scrubbing = nil
+                        }
+                    }
+                    .frame(minWidth: 200, maxWidth: .infinity)
+                    .accessibilityLabel(Text("Playback position", bundle: .module))
+                    Text(TimeFormatting.clock(duration)).monospacedDigit().frame(width: 52, alignment: .leading)
+                }
+                .font(.callout).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .layoutPriority(1)
+
+            HStack(spacing: 6) {
+                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.secondary)
+                Slider(value: Binding(get: { Double(model.mixer?.masterVolume ?? 1) },
+                                      set: { value in model.updateMixer { $0.masterVolume = Float(value) } }),
+                       in: 0...1)
+                    .frame(width: 100)
+                    .accessibilityLabel(Text("Master volume", bundle: .module))
+            }
+            Text("1.00×").font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+                .help(String(localized: "Playback speed (adjustable in a later version)", bundle: .module))
+        }
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section(String(localized: "AI Engine", bundle: .module)) {
+                WorkerStatusView()
+                LabeledContent(String(localized: "Models folder", bundle: .module)) {
+                    Button(model.paths.models.path) { NSWorkspace.shared.open(model.paths.models) }.buttonStyle(.link)
+                }
+                ForEach(model.models) { m in
+                    LabeledContent(m.displayName) {
+                        Text(m.isInstalled ? String(localized: "Installed", bundle: .module)
+                                           : String(localized: "Not downloaded", bundle: .module))
+                    }
+                }
+            }
+            Section(String(localized: "Library", bundle: .module)) {
+                LabeledContent(String(localized: "Library folder", bundle: .module)) {
+                    Button(model.paths.root.path) { NSWorkspace.shared.open(model.paths.root) }.buttonStyle(.link)
+                }
+                Button(String(localized: "Show Worker Log", bundle: .module)) { model.revealWorkerLog() }
+            }
+            Section(String(localized: "Privacy", bundle: .module)) {
+                Text("All audio processing happens on this Mac. No analytics or telemetry are collected. The network is used only to download model weights when you request a separation.", bundle: .module)
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .padding()
+    }
+}
