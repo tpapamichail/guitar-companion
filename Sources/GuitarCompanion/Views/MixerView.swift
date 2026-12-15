@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MixerView: View {
     @Environment(AppModel.self) private var model
+    private let expandedState = State(initialValue: true)
     let song: Song
     // Explicit `State` wrappers instead of the `@State` macro (Xcode-only plugin).
     private let renamingState = State<SavedMix?>(initialValue: nil)
@@ -12,26 +13,36 @@ struct MixerView: View {
         if let mixer = model.mixer {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label(String(localized: "Mixer", bundle: .module), systemImage: "slider.vertical.3")
-                        .font(.title2.weight(.semibold))
+                    Button { expandedState.wrappedValue.toggle() } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: expandedState.wrappedValue ? "chevron.down" : "chevron.right")
+                                .font(.caption.weight(.bold)).frame(width: 12)
+                            Label(String(localized: "Mixer", bundle: .module), systemImage: "slider.vertical.3")
+                        }
+                        .font(.title3.weight(.semibold))
+                    }
+                    .buttonStyle(.plain)
                     Spacer()
                     mixMenu(mixer)
                 }
-                ForEach(mixer.stems, id: \.self) { kind in
-                    ChannelStrip(kind: kind, channel: mixer[kind], silenced: mixer.effectiveGain(for: kind) == 0)
-                }
-                if mixer.stems.contains(.vocals) {
-                    HStack(spacing: 8) {
-                        Toggle(String(localized: "Even out vocal volume", bundle: .module),
-                               isOn: Binding(get: { mixer.vocalLeveling }, set: { model.setVocalLeveling($0) }))
-                            .toggleStyle(.switch).controlSize(.small)
-                        if model.isLevelingVocals { ProgressView().controlSize(.small) }
+                if expandedState.wrappedValue {
+                    ForEach(mixer.practiceOrder, id: \.self) { kind in
+                        ChannelStrip(kind: kind, channel: mixer[kind], silenced: mixer.effectiveGain(for: kind) == 0)
                     }
-                    .help(String(localized: "Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed.", bundle: .module))
+                    if mixer.stems.contains(.vocals) {
+                        HStack(spacing: 8) {
+                            Toggle(String(localized: "Even out vocal volume", bundle: .module),
+                                   isOn: Binding(get: { mixer.vocalLeveling }, set: { model.setVocalLeveling($0) }))
+                                .toggleStyle(.switch).controlSize(.small)
+                            if model.isLevelingVocals { ProgressView().controlSize(.small) }
+                        }
+                        .help(String(localized: "Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed.", bundle: .module))
+                    }
                 }
             }
-            .padding(20)
+            .padding(16)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
+            .onAppear { if model.focusMode { expandedState.wrappedValue = false } }
             .alert(String(localized: "Rename Mix", bundle: .module),
                    isPresented: Binding(get: { renamingState.wrappedValue != nil },
                                         set: { if !$0 { renamingState.wrappedValue = nil } })) {
@@ -116,10 +127,24 @@ struct ChannelStrip: View {
             ChannelButton(title: "S", isOn: binding(\.isSoloed), color: .yellow,
                           help: String(localized: "Solo", bundle: .module),
                           accessibility: String(localized: "Solo \(kind.localizedName)", bundle: .module))
-            Slider(value: binding(\.volume), in: 0...MixerState.maxVolume)
-                .frame(minWidth: 100, maxWidth: .infinity)
-                .layoutPriority(1)
-                .accessibilityLabel(Text("\(kind.localizedName) volume", bundle: .module))
+            VStack(spacing: 2) {
+                Slider(value: binding(\.volume), in: 0...MixerState.maxVolume)
+                    .frame(minWidth: 90, maxWidth: .infinity)
+                    .accessibilityLabel(Text("\(kind.localizedName) volume", bundle: .module))
+                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !model.isPlaying || silenced)) { _ in
+                    let level = silenced || !model.isPlaying ? 0 : model.player.meterLevel(for: kind)
+                    GeometryReader { geo in
+                        Capsule().fill(Color.secondary.opacity(0.13))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(level >= 1 ? Color.orange : Theme.ink)
+                                    .frame(width: geo.size.width * CGFloat(level))
+                            }
+                    }
+                    .frame(height: 4)
+                    .accessibilityHidden(true)
+                }
+            }
+            .layoutPriority(1)
             Text(decibels).monospacedDigit().font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).frame(width: 58, alignment: .trailing)
             Image(systemName: "dial.low").foregroundStyle(.tertiary).font(.caption)
@@ -129,9 +154,9 @@ struct ChannelStrip: View {
                 .help(String(localized: "Pan", bundle: .module))
                 .accessibilityLabel(Text("\(kind.localizedName) pan", bundle: .module))
         }
-        .opacity(silenced ? 0.45 : 1)
+        .background(channel.isMuted ? Color.orange.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         .animation(.easeOut(duration: 0.15), value: silenced)
-        .padding(.vertical, 6)
+        .padding(.vertical, 1)
     }
 
     private var decibels: String {
@@ -155,8 +180,8 @@ struct ChannelButton: View {
     var body: some View {
         Button { isOn.toggle() } label: {
             Text(title)
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .frame(width: 26, height: 22)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .frame(width: 34, height: 30)
                 .foregroundStyle(isOn ? Color.black : Color.secondary)
                 .background(RoundedRectangle(cornerRadius: 5).fill(isOn ? color : Color.secondary.opacity(0.15)))
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(isOn ? 0 : 0.3)))
@@ -233,7 +258,21 @@ struct TransportBar: View {
                 .fixedSize()
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(.bar)
+        .background(Theme.panel)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let reason = model.studio.recordingBlockReason {
+                HStack {
+                    Label(reason, systemImage: "record.circle")
+                    Spacer()
+                    if model.loop != nil {
+                        Button(String(localized: "Clear Loop", bundle: .module)) { model.setLoop(nil) }
+                    }
+                }
+                .font(.callout)
+                .padding(.horizontal, 18).padding(.vertical, 6)
+                .background(Theme.panel)
+            }
+        }
         .overlay(alignment: .top) { Divider() }
     }
 }

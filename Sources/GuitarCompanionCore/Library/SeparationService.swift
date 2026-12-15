@@ -14,6 +14,7 @@ public struct SeparationService: Sendable {
     }
 
     public func separate(song: Song, model: SeparationModel, quality: QualityTier,
+                         initialPreset: PracticePreset = .originalMix,
                          onUpdate: @escaping @Sendable (SeparationUpdate) -> Void) async throws -> Song {
         let songDirectory = paths.songDirectory(for: song.id)
         let jobFolder = "stems/\(UUID().uuidString.lowercased())"
@@ -36,12 +37,14 @@ public struct SeparationService: Sendable {
         if Task.isCancelled { throw WorkerClientError.cancelled }
         guard let result else { throw WorkerClientError.unexpectedResponse }
 
-        var updated = song
+        // Edits made while the worker was busy belong to the same song.
+        var updated = try store.allSongs().first { $0.id == song.id } ?? song
         let previousFolders = Set(song.stems.values.map { ($0 as NSString).deletingLastPathComponent })
         updated.stems = result.stems.mapValues { "\(jobFolder)/\($0.lastPathComponent)" }
         updated.separation = SeparationRecord(modelID: model.id, modelName: model.displayName, quality: quality,
                                               date: Date(), elapsedSeconds: result.elapsed)
-        updated.mixer = MixerState(stems: Array(result.stems.keys))
+        let mixer = MixerState(stems: Array(result.stems.keys))
+        updated.mixer = initialPreset.missingStems(in: mixer.stems).isEmpty ? initialPreset.apply(to: mixer) : mixer
         try store.upsert(updated)
 
         for folder in previousFolders where folder != jobFolder && folder.hasPrefix("stems/") {

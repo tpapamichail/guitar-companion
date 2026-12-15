@@ -1,13 +1,13 @@
 /// Built-in practice mixes. A preset only changes which stems are audible;
 /// the user's volumes and pans are kept. Anything else is a custom mix.
 public enum PracticePreset: String, CaseIterable, Codable, Sendable {
-    case originalMix, vocalsOnly, guitarPractice, rhythmSection, guitarSolo
+    case originalMix, vocalsOnly, guitarPractice, rhythmSection, guitarSolo, withoutVocals
 
     /// Stems that must exist for the preset to make sense.
     public var requiredStems: [StemKind] {
         switch self {
         case .originalMix: []
-        case .vocalsOnly: [.vocals]
+        case .vocalsOnly, .withoutVocals: [.vocals]
         case .guitarPractice, .guitarSolo: [.guitar]
         case .rhythmSection: [.drums, .bass]
         }
@@ -21,6 +21,7 @@ public enum PracticePreset: String, CaseIterable, Codable, Sendable {
         switch self {
         case .originalMix: true
         case .vocalsOnly: kind == .vocals
+        case .withoutVocals: kind != .vocals
         case .guitarPractice: kind != .guitar
         case .rhythmSection: kind == .drums || kind == .bass
         case .guitarSolo: kind == .guitar
@@ -42,5 +43,14 @@ public enum PracticePreset: String, CaseIterable, Codable, Sendable {
             preset.missingStems(in: mixer.stems).isEmpty
                 && mixer.stems.allSatisfy { preset.isAudible($0) == mixer.isRouted($0) }
         }
+    }
+}
+
+extension PracticePreset {
+    public static func quickMixes(for stems: [StemKind]) -> [Self] {
+        let choices: [Self] = stems.contains(.guitar)
+            ? [.originalMix, .guitarPractice, .guitarSolo]
+            : [.originalMix, stems.contains(.instrumental) ? .withoutVocals : .rhythmSection, .vocalsOnly]
+        return choices.filter { $0.missingStems(in: stems).isEmpty }
     }
 }

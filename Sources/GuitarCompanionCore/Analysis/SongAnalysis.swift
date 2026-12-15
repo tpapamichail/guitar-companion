@@ -85,3 +85,22 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
         chords.first { time >= $0.start && time < $0.end }
     }
 }
+
+extension SongAnalysis {
+    public func practiceBPM(rate: Float) -> Double { bpm * Double(rate) }
+
+    /// The next distinct harmony that will actually play, including wrapping at B.
+    public func nextChord(after time: Double, loop: LoopRegion?) -> ChordSegment? {
+        let current = chord(at: time)?.chord
+        func different(_ segment: ChordSegment) -> Bool { segment.chord != nil && segment.chord != current }
+        if let next = chords.first(where: { $0.start > time && $0.start < (loop?.end ?? .infinity) && different($0) }) {
+            return next
+        }
+        guard let loop else { return nil }
+        return chords.first { $0.end > loop.start && $0.start < loop.end && different($0) }
+    }
+}
+
+extension ChordSegment {
+    public var isUncertain: Bool { chord != nil && confidence < 0.5 }
+}

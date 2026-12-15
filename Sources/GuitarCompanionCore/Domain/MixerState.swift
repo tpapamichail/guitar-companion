@@ -34,6 +34,11 @@ public struct MixerState: Codable, Hashable, Sendable {
 
     public var stems: [StemKind] { channels.keys.sorted() }
 
+    /// Keep the guitar reachable even with only one strip above the fold.
+    public var practiceOrder: [StemKind] {
+        channels[.guitar] == nil ? stems : [.guitar] + stems.filter { $0 != .guitar }
+    }
+
     public subscript(kind: StemKind) -> ChannelState {
         get { channels[kind] ?? ChannelState() }
         set { channels[kind] = newValue }

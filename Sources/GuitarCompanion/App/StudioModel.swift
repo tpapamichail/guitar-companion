@@ -143,10 +143,12 @@ final class StudioModel {
 
     /// Recording needs the input, a loaded song and no active A–B loop.
     var recordingBlockReason: String? {
-        guard let app, app.loadedSongID != nil else { return String(localized: "Open a song with stems first.", bundle: .module) }
-        if app.loop != nil { return String(localized: "Clear the A–B loop to record a take.", bundle: .module) }
-        if isProcessingTake { return String(localized: "The previous take is still being saved.", bundle: .module) }
-        return nil
+        switch RecordingBlock.reason(loaded: app?.loadedSongID != nil, looping: app?.loop != nil, saving: isProcessingTake) {
+        case .noSong: String(localized: "Open a song with stems first.", bundle: .module)
+        case .loop: String(localized: "Clear the A–B loop to record a take.", bundle: .module)
+        case .saving: String(localized: "The previous take is still being saved.", bundle: .module)
+        case nil: nil
+        }
     }
 
     func toggleRecording() async {

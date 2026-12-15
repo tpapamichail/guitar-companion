@@ -58,6 +58,7 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         self.dateImported = dateImported
     }
 
+    public var stemSummary: [StemKind] { stems.keys.sorted() }
     public var hasStems: Bool { !stems.isEmpty }
 
     /// Folder (relative to the song directory) holding the current stems.

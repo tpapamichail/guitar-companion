@@ -46,6 +46,7 @@ final class AppModel {
         }
     }
     var showStatistics = false
+    var focusMode = false
     /// Guitar input, tuner, takes and statistics.
     let studio = StudioModel()
     var showGuitarPanel = false
@@ -55,8 +56,20 @@ final class AppModel {
     // Models & separation
     private(set) var models: [SeparationModel] = []
     private(set) var workerStatus: WorkerStatus = .connecting
+    private(set) var practiceGoal: PracticeGoal?
+
+    func chooseGoal(_ goal: PracticeGoal) {
+        guard selection.availableGoals.contains(goal) else { return }
+        mode = goal.mode
+        quality = selection.defaultTier(for: mode) ?? quality
+        practiceGoal = goal
+    }
+
     var mode: SeparationMode = .vocals {
-        didSet { quality = selection.tier(for: mode, preferring: quality) ?? quality }
+        didSet {
+            if practiceGoal?.mode != mode { practiceGoal = nil }
+            quality = selection.tier(for: mode, preferring: quality) ?? quality
+        }
     }
     var quality: QualityTier = .max
     private(set) var job: Job?
@@ -162,7 +175,7 @@ final class AppModel {
             }
         }
         reloadSongs()
-        if let lastImported { selectedSongID = lastImported.id }
+        if let lastImported { query.clearFilters(); selectedSongID = lastImported.id }
         if !failures.isEmpty {
             alert = AlertContent(title: String(localized: "Some files could not be imported", bundle: .module),
                                  message: failures.joined(separator: "\n"))
@@ -186,14 +199,53 @@ final class AppModel {
         save(updated)
     }
 
+    private(set) var backingUpSongID: UUID?
+
+    func canChangeSongFiles(_ song: Song) -> Bool {
+        job?.songID != song.id && backingUpSongID == nil && !studio.isProcessingTake && !studio.isRecording
+    }
+
+    func backupAndDelete(_ song: Song) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Save Takes and Remove", bundle: .module)
+        guard panel.runModal() == .OK, let parent = panel.url, canChangeSongFiles(song) else { return }
+        backingUpSongID = song.id
+        let library = manager
+        Task {
+            do {
+                let folder = try await Task.detached(priority: .userInitiated) {
+                    try library.backupTakes(of: song, in: parent)
+                }.value
+                backingUpSongID = nil
+                delete(song)
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            } catch {
+                backingUpSongID = nil
+                alert = AlertContent(title: String(localized: "Song kept in library", bundle: .module),
+                                     message: error.localizedDescription)
+            }
+        }
+    }
+
     func delete(_ song: Song) {
-        if loadedSongID == song.id { unloadPlayer() }
-        do { try manager.delete(song) } catch { show(error) }
-        if selectedSongID == song.id { selectedSongID = nil }
+        guard canChangeSongFiles(song), songs.first(where: { $0.id == song.id })?.takes == song.takes else {
+            alert = AlertContent(title: String(localized: "Song kept in library", bundle: .module),
+                                 message: String(localized: "Check your recordings and try again.", bundle: .module))
+            return
+        }
+        do {
+            try manager.delete(song)
+            if loadedSongID == song.id { unloadPlayer() }
+            if selectedSongID == song.id { selectedSongID = nil }
+        } catch { show(error) }
         reloadSongs()
     }
 
     func deleteStems(of song: Song) {
+        guard canChangeSongFiles(song) else { return }
         if loadedSongID == song.id { unloadPlayer() }
         do { save(try manager.deleteStems(of: song)) } catch { show(error) }
     }
@@ -215,8 +267,7 @@ final class AppModel {
         do {
             let info = try await client.hello()
             models = try await client.listModels()
-            if let first = selection.availableModes.first { mode = first }
-            if let tier = selection.defaultTier(for: mode) { quality = tier }
+            if let goal = selection.availableGoals.first { chooseGoal(goal) }
             workerStatus = .ready(info)
             log.info("Worker ready on \(info.device, privacy: .public)")
         } catch {
@@ -226,24 +277,42 @@ final class AppModel {
     }
 
     func startSeparation(for song: Song) {
-        guard job == nil, let client, let model = selection.model(for: mode, tier: quality) else { return }
-        if loadedSongID == song.id { unloadPlayer() }
+        guard job == nil, canChangeSongFiles(song), let client, let model = selection.model(for: mode, tier: quality),
+              var song = songs.first(where: { $0.id == song.id }) else { return }
+        var bookmark: PlaybackBookmark?
+        if loadedSongID == song.id {
+            bookmark = PlaybackBookmark(songID: song.id, position: player.currentTime, loop: loop, wasPlaying: isPlaying)
+            saveMixerTask?.cancel()
+            savePracticeTask?.cancel()
+            song.mixer = mixer
+            song.practice = practice
+            save(song)
+            unloadPlayer()
+        }
         let service = SeparationService(client: client, store: manager.store, paths: paths)
         let quality = self.quality
+        let preset = practiceGoal?.preset ?? .originalMix
         job = Job(songID: song.id, modelName: model.displayName, started: Date())
         job?.task = Task {
             do {
-                let updated = try await service.separate(song: song, model: model, quality: quality) { update in
+                let updated = try await service.separate(song: song, model: model, quality: quality, initialPreset: preset) { update in
                     Task { @MainActor in self.apply(update) }
                 }
                 job = nil
                 save(updated)
                 models = (try? await client.listModels()) ?? models
                 if selectedSongID == updated.id { loadPlayer(for: updated) }
-            } catch WorkerClientError.cancelled {
-                job = nil
             } catch {
                 job = nil
+                if let selectedSong, selectedSong.id == song.id, selectedSong.hasStems {
+                    loadPlayer(for: selectedSong)
+                    if let bookmark, bookmark.canRestore(selection: selectedSong), loadedSongID == song.id {
+                        setLoop(bookmark.loop)
+                        seek(to: bookmark.position)
+                        if bookmark.wasPlaying { togglePlayback() }
+                    }
+                }
+                if case WorkerClientError.cancelled = error { return }
                 alert = AlertContent(title: String(localized: "Separation failed", bundle: .module),
                                      message: error.localizedDescription, offerLog: true)
             }
