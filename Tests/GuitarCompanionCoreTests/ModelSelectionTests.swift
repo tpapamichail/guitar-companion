@@ -1,0 +1,26 @@
+import Testing
+@testable import GuitarCompanionCore
+
+@Suite struct ModelSelectionTests {
+    func model(_ id: String, _ mode: SeparationMode, _ tiers: [QualityTier]) -> SeparationModel {
+        SeparationModel(id: id, displayName: id, architecture: "x", mode: mode, stems: [.vocals],
+                        qualityTiers: tiers, approxDownloadMB: 1, licenseNote: "", isInstalled: false)
+    }
+
+    @Test func onlyModesOfferedByAModelAreAvailable() {
+        let s = ModelSelection(models: [model("a", .vocals, [.balanced])])
+        #expect(s.availableModes == [.vocals])
+    }
+
+    @Test func tiersAreTheUnionForTheModeInCanonicalOrder() {
+        let s = ModelSelection(models: [model("a", .vocals, [.max]), model("b", .vocals, [.fast]), model("c", .band4, [.balanced])])
+        #expect(s.availableTiers(for: .vocals) == [.fast, .max])
+    }
+
+    @Test func picksTheModelForModeAndTier() {
+        let s = ModelSelection(models: [model("a", .vocals, [.max]), model("b", .vocals, [.fast, .balanced])])
+        #expect(s.model(for: .vocals, tier: .balanced)?.id == "b")
+        #expect(s.model(for: .vocals, tier: .max)?.id == "a")
+        #expect(s.model(for: .band6, tier: .max) == nil)
+    }
+}
