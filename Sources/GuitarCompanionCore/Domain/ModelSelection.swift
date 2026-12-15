@@ -1,0 +1,36 @@
+/// Which separation modes and quality presets the installed catalog can
+/// actually deliver. The UI never offers anything outside this.
+public struct ModelSelection: Sendable {
+    /// Models that can run now. Unavailable ones are listed separately so the
+    /// UI can explain why a mode is missing instead of silently hiding it.
+    public let models: [SeparationModel]
+    public let unavailableModels: [SeparationModel]
+
+    public init(models: [SeparationModel]) {
+        self.models = models.filter(\.isAvailable)
+        self.unavailableModels = models.filter { !$0.isAvailable }
+    }
+
+    public var availableModes: [SeparationMode] {
+        [.vocals, .band4, .band6].filter { mode in models.contains { $0.mode == mode } }
+    }
+
+    public func availableTiers(for mode: SeparationMode) -> [QualityTier] {
+        QualityTier.allCases.filter { tier in models.contains { $0.mode == mode && $0.qualityTiers.contains(tier) } }
+    }
+
+    public func model(for mode: SeparationMode, tier: QualityTier) -> SeparationModel? {
+        models.first { $0.mode == mode && $0.qualityTiers.contains(tier) }
+    }
+
+    /// The tier offered first: the highest quality the mode has.
+    public func defaultTier(for mode: SeparationMode) -> QualityTier? {
+        availableTiers(for: mode).last
+    }
+
+    /// The preferred tier when the mode offers it, otherwise the highest quality on offer.
+    public func tier(for mode: SeparationMode, preferring preferred: QualityTier) -> QualityTier? {
+        let tiers = availableTiers(for: mode)
+        return tiers.contains(preferred) ? preferred : tiers.last
+    }
+}

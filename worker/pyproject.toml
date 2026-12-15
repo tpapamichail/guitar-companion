@@ -1,0 +1,35 @@
+[project]
+name = "gc-worker"
+version = "0.1.0"
+description = "Guitar Companion MLX stem-separation worker (JSON Lines over stdio)"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "mlx-audio-separator==0.1.20",
+]
+
+[project.optional-dependencies]
+# Needed only to convert PyTorch checkpoints (e.g. BS-Roformer-SW) to MLX
+# safetensors once. Loaded with torch.load(weights_only=True).
+convert = [
+    "demucs>=4.0",
+    "torch>=2.6",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: real MLX separation (slow, Apple Silicon)"]
+addopts = "-m 'not integration'"
+
+[tool.uv]
+package = true
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "gc_worker"
+module-root = ""

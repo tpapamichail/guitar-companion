@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs the Swift and Python test suites.
+# The explicit plugin path works around Command Line Tools (no Xcode) builds
+# intermittently failing to locate the swift-testing macro plugin.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PLUGINS="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
+swift test -Xswiftc -plugin-path -Xswiftc "$PLUGINS" "$@"
+echo "Checking Greek localization coverage…"
+scripts/check-localization.py el || { echo "Missing Greek strings (above)." >&2; exit 1; }
+if [[ "${SKIP_PYTHON:-0}" != "1" ]]; then
+  (cd worker && uv run pytest -q)
+fi
