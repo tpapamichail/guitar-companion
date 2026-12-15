@@ -1,31 +1,81 @@
-# Guitar Companion
+<p align="center">
+  <img src="Resources/AppIcon-1024.png" width="120" alt="Guitar Companion logo">
+</p>
 
-A local-first practice app for guitarists on Apple Silicon Macs.
-Import a song, separate the original recorded vocals from the band with an
-MLX model running on the Mac's GPU, and practice with a synchronized
-multitrack mixer. No accounts, no cloud, no telemetry.
+<h1 align="center">Guitar Companion</h1>
 
-The app **extracts** existing recorded parts. It never synthesizes, clones
-or imitates any voice.
+<p align="center">
+  <strong>Learn the guitar part. Mute it. Play with the band.</strong><br>
+  Turn a song into a backing track on your Mac. Your audio stays on your device.
+</p>
+
+<p align="center">
+  <a href="#install-guitar-companion"><strong>Install</strong></a> ·
+  <a href="#your-first-session">First session</a> ·
+  <a href="docs/USER_GUIDE.md">User guide</a> ·
+  <a href="docs/USER_GUIDE.el.md">Οδηγός στα ελληνικά</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/practice-dark.png">
+    <img src="docs/screenshots/practice-light.png" width="100%" alt="Focus Mode with the guitar muted, a 12-second loop at 75% speed, and fingering diagrams for the change from C to G">
+  </picture>
+</p>
+
+## Your first session
+
+1. **Pick a song.** Drop an audio file into the window or press <kbd>⌘O</kbd>. Guitar Companion works on a copy.
+2. **Isolate the guitar.** Choose **Play along with the band** and click **Separate**. Once your Mac splits the recording into six tracks, switch between **Guitar only** and **No guitar**.
+3. **Work on one change.** Drag across the waveform to loop a few bars. Try 75% speed without changing pitch. In **Focus Mode** (<kbd>⇧⌘F</kbd>), the moving dot cues the next chord.
+4. **Record a take.** Clear the loop, plug in your guitar and press <kbd>R</kbd>. Press it again to stop, then listen back with the band.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mixer-dark.png">
+    <img src="docs/screenshots/mixer-light.png" width="49%" alt="Six-channel mixer with the guitar muted and the bass and drums turned up">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lyrics-dark.png">
+    <img src="docs/screenshots/lyrics-light.png" width="49%" alt="Lyrics + Chords highlighting the current line of an original demo with chord changes above the words">
+  </picture>
+</p>
+
+**Make a backing track.** Adjust the mix or play with just drums and bass. Save your mix with the song or export it as 24-bit WAV, FLAC or 320 kbps MP3 at your chosen speed and pitch.
+
+**Follow the lyrics** *(in development).* Click a timed line to jump to it. **Lyrics + Chords** places chords above the words and follows transposition. Chord positions are approximate.
+
+<details>
+<summary><strong>More practice tools and keyboard shortcuts</strong></summary>
+
+- Import MP3, WAV, FLAC, M4A, AAC or AIFF. Adjust volume and pan, mute or solo each track, and export individual tracks or the whole set.
+- Save named loops and mixes for each song. Slow down to 50%, speed up to 150% or transpose by up to 12 semitones in either direction.
+- Follow the beat with a visual or audible metronome and a one- or two-bar count-in. The app estimates tempo, key and chords. The ≈ symbol marks uncertainty. Correct the tempo, downbeat or key by ear.
+- Paste lyrics, import LRC or TXT, search [LRCLIB](https://lrclib.net/) or use **Transcribe Vocals** to draft timed lyrics on your Mac. Check the words and timing before saving, especially for singing.
+- Use the chromatic tuner, try Clean, Crunch or Lead, or load an installed Audio Unit effect. Adjust **Latency correction** if new takes sound early or late.
+- Find songs by artist, favorites or recent practice. **Practice Statistics** tracks playing time, streaks and your most-played songs.
+
+| Keys | Action | Keys | Action |
+| --- | --- | --- | --- |
+| <kbd>Space</kbd> | Play or pause | <kbd>⌘.</kbd> | Stop |
+| <kbd>←</kbd> / <kbd>→</kbd> | Seek 5 seconds | <kbd>−</kbd> / <kbd>=</kbd> | Change speed by 5% |
+| <kbd>[</kbd> / <kbd>]</kbd> | Set loop start or end | <kbd>&#92;</kbd> | Clear loop |
+| <kbd>K</kbd> | Toggle metronome | <kbd>T</kbd> | Tap tempo |
+| <kbd>B</kbd> | Set beat one | <kbd>R</kbd> | Start or stop a take |
+| <kbd>⇧⌘G</kbd> | Guitar window | <kbd>⇧⌘F</kbd> | Toggle Focus Mode |
+| <kbd>⌘O</kbd> | Import files | <kbd>⇧⌘O</kbd> | Import from the web |
+
+</details>
 
 ## Install Guitar Companion
 
-You need an **Apple Silicon Mac running macOS 15 or later**. You can install
-and use Guitar Companion without an Apple Developer ID or a paid Apple
-Developer account.
-
-* [Build from source](#build-from-source) for a locally signed app. This is
-  the recommended option for version 0.1.0.
-* [Install with Homebrew](#install-with-homebrew) for the prebuilt app.
-  macOS may block this release on first launch.
+You need **Apple Silicon and macOS 15+**. For version 0.1.0, we recommend a local build. You can install it without a paid Apple Developer account.
 
 ### Build from source
 
-The [Homebrew tap](https://github.com/tpapamichail/homebrew-tap) currently
-provides a cask only. To compile the app on your Mac, install Apple's
-Command Line Tools with `xcode-select --install` if you don't already have
-them or Xcode. Wait for installation to finish, then run these commands
-in Terminal with [Homebrew](https://brew.sh/) installed.
+Install [Homebrew](https://brew.sh/) and Xcode or Apple's Command Line Tools (Swift 6). If needed, run `xcode-select --install` and wait for it to finish. Then run the following in Terminal.
 
 ```sh
 brew install uv ffmpeg
@@ -37,235 +87,132 @@ scripts/build-app.sh
 open "build/Guitar Companion.app"
 ```
 
-Keep the `guitar-companion` folder in place. The app uses the Python
-environment in `worker/.venv` for stem separation. If you move the folder,
-run `scripts/build-app.sh` again from its new location.
+For a **development build**, skip the `git switch` line to build the checked-out branch. The screenshots preview work in progress. Lyrics and transcription are still in development and are unavailable in version 0.1.0.
+
+Keep the project folder in place. The app uses the Python environment in `worker/.venv`. If you move the folder, run `scripts/build-app.sh` again from its new location.
 
 ### Install with Homebrew
+
+The [Homebrew cask](https://github.com/tpapamichail/homebrew-tap) installs FFmpeg and the [prebuilt app](https://github.com/tpapamichail/guitar-companion/releases/latest) with Python, MLX and the model converter included. **macOS may block version 0.1.0** because it is ad-hoc signed and has no Apple notarization.
 
 ```sh
 brew install --cask tpapamichail/tap/guitar-companion
 open -a "Guitar Companion"
 ```
 
-The cask installs FFmpeg and the
-[release app](https://github.com/tpapamichail/guitar-companion/releases/latest)
-with Python, MLX and the model converter included. Models download on first use.
+<details>
+<summary><strong>If macOS blocks the first launch</strong></summary>
 
-#### If macOS blocks the first launch
+On macOS 27.2, Gatekeeper rejected the downloaded app during testing. macOS also stopped the embedded Python worker when tested directly.
 
-Version 0.1.0 is ad-hoc signed and has no Apple notarization. During testing
-on macOS 27.2, Gatekeeper rejected the downloaded app and macOS stopped
-the embedded Python worker when we tested it directly.
-
-If macOS says it cannot verify the developer, review
-[Apple's guidance](https://support.apple.com/en-us/102445). Only proceed
-if you trust the download and are confident it has not been modified.
+Read [Apple's guidance](https://support.apple.com/en-us/102445). Only proceed if you trust the download and are confident it has not been modified.
 
 1. Try opening **Guitar Companion** from **Applications**.
 2. In **System Settings → Privacy & Security**, scroll to **Security**.
-3. If **Open Anyway** appears for Guitar Companion, click it and confirm
-   with **Open**.
+3. If **Open Anyway** appears for Guitar Companion, click it and confirm with **Open**.
 
-If the option is missing or the app opens but stem separation fails to
-start, quit the app and [build from source](#build-from-source). Launch
-the local copy with `open "build/Guitar Companion.app"` from the project
-folder to avoid reopening the cask version.
+If the option is missing or separation fails to start, quit the app and [build from source](#build-from-source). Launch the local copy with `open "build/Guitar Companion.app"` from the project folder.
 
-#### Update or remove the cask
+</details>
 
-Use `brew upgrade --cask guitar-companion` to update or
-`brew uninstall --cask guitar-companion` to remove the app. Your songs,
-takes and models stay in `~/Library/Application Support/GuitarCompanion`.
+<details>
+<summary><strong>Update or remove the cask</strong></summary>
 
-## Status: Phase 5 (distribution) — all roadmap phases implemented
+Run `brew upgrade --cask guitar-companion` to update or `brew uninstall --cask guitar-companion` to remove the app. Your songs, takes and models stay in `~/Library/Application Support/GuitarCompanion`.
 
-Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
+</details>
 
-* Import MP3, WAV, FLAC, M4A, AAC, AIFF (file picker, drag & drop, multiple files),
-  with title, artist, album, duration, sample rate and artwork.
-* Vocals / instrumental separation on the GPU with
-  [mlx-audio-separator](https://github.com/ssmall256/mlx-audio-separator) 0.1.20
-  (Mel-Band RoFormer, ZFTurbo vocals v1, pre-converted MLX weights), or at
-  *Maximum quality* with BS-RoFormer SW: the instrumental is the sum of its
-  five non-vocal stems, so it reuses the 6-stem model (no extra download).
-  On a real song where ZFTurbo returned a muffled vocal (active in 45 of
-  165 s, −29.5 dB RMS), SW kept it audible in 120 of 165 s at −21.5 dB.
-* **6-stem separation** — vocals, drums, bass, guitar, piano, other — with
-  BS-RoFormer SW. Its PyTorch checkpoint is downloaded once (~700 MB) and
-  converted locally to MLX; separation itself runs on MLX only.
-  Both SW modes blend predictions every 3.1 s across roughly 9.3 s windows.
-  The extra overlap takes more GPU time. On two 32 s clips, separation took
-  about 9 s per clip with the model loaded, up from 4–5 s at the previous stride.
-* **4-stem separation** (vocals, drums, bass, other) with HT-Demucs: *Fast*
-  (`htdemucs`, 84 MB) or *Maximum quality* (`htdemucs_ft`, bag of 4 models,
-  336 MB). Both separate a 60 s clip in ~5.5 s; the fine-tuned bag measured
-  0.1–0.6 dB better per stem on our test mix.
-* **Steady music during vocals** applies a shared, peak-aware lift of up to
-  4 dB to backing parts when their level falls as singing gets louder. Works
-  with existing separations. Playback and mix exports use cached copies.
-* **Even out vocal volume**: plays an offline-leveled copy of the vocals stem
-  (look-ahead gain, +20/−10 dB, gate at −50 dB); on a real song the spread
-  between soft and loud phrases fell from 9.7 to 1.9 dB. Playback only.
-* Practice presets: Original Mix, Vocals Only, Guitar Practice (everything but
-  guitar), Rhythm Section (drums + bass), Guitar Solo. Presets that need stems
-  the song does not have are disabled with an explanation; any manual change
-  shows "Custom Mix".
-* Waveform overview with playhead: click to seek, drag to set an A–B loop.
-  Loops are sample-aligned across all stems; save, rename and recall named loops.
-* Speed 50–150 % without pitch change and pitch shift ±12 semitones
-  (one `AVAudioUnitTimePitch` after the stem submix, so stems cannot drift).
-  Speed, pitch and loops are saved per song. Loop boundaries are crossfaded
-  (15 ms, equal power) so the wrap does not click.
-* **Tempo, beat grid, key and chords**, estimated on the Mac after separation
-  (drums drive the tempo; harmony ignores drums and vocals). Every estimate
-  shows its uncertainty (≈ tempo, ≈ on uncertain chords, confidence in tooltips) and can
-  be corrected: half/double/±1 BPM, tap tempo, "beat 1 here", key picker.
-  Chords and key are shown as heard after transposition.
-* **Guitar chord guide** with numbered diagrams for all 24 major and minor
-  triads in standard tuning. A moving dot cues the next change over the
-  final four beats, following speed, loops and count-in.
-* Audible and visual metronome with a 1–2 bar count-in. Numbered beats
-  follow practice speed, loops and seeks even with the click volume at zero.
-* Library sidebar lists artists to filter by.
-* Save named mixes per song ("My Mixes"), rename and delete them.
-* Export vocals, backing track, the current mix, any single stem or all stems
-  to a new folder, as 24-bit WAV, FLAC or 320 kbit/s MP3 (MP3 needs FFmpeg) —
-  optionally at the current practice speed and pitch.
-* Progress, stage, elapsed time, ETA when measurable, and cancellation.
-* Sample-accurate multitrack playback (AVAudioEngine) with per-stem volume,
-  mute, solo and pan, master volume, peak limiter, seek.
-* Persistent SQLite library: search, sort, favorites, recently practiced,
-  remove song / delete generated stems, per-song mixer restored.
-* Clipping protection on every export (one static gain, reported).
-* **Guitar studio**: guitar input from any audio interface (device, channel,
-  buffer size), monitoring with the measured latency shown, chromatic tuner
-  with string number and adjustable A4, input level and clipping meter, amp
-  chain (gain, bass/mid/treble, drive, delay, reverb) with Clean/Crunch/Lead
-  presets, plus any installed Audio Unit effect and its editor.
-* **Takes**: record yourself over the song (R). Takes are latency-compensated,
-  aligned to the song at any practice speed or transposition, and play back
-  in sync with the stems (mute, volume, rename, delete).
-* **Practice statistics**: time this week, last 7 days, streak, most practised
-  songs — counted only while a song plays, stored locally.
-* Optional **import from a web address** through a separately installed
-  yt-dlp, only after you confirm you may download the media; no cookies,
-  logins or DRM circumvention. Title and artist come from the page, and its
-  thumbnail becomes the cover art (centre square, JPEG, at most 1000 px).
-* **Self-contained build** (`EMBED_WORKER=1`): relocatable Python runtime in
-  the app bundle, app icon, hardened-runtime signing and notarization script.
-* English and Greek localization; dark and light mode.
+## Models and storage
 
-User guide: [English](docs/USER_GUIDE.md) · [Ελληνικά](docs/USER_GUIDE.el.md).
-Distribution: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+Your Mac downloads each model once, then runs it offline. **16 GB of memory** works for vocals. We recommend **24 GB for six tracks**.
 
-See [ROADMAP.md](ROADMAP.md) for what comes next and
-[ARCHITECTURE.md](ARCHITECTURE.md) for the design.
+<details>
+<summary><strong>Choose a model and check disk space</strong></summary>
 
-## Requirements for building from source
+| Goal | Model | Approximate disk space |
+| --- | --- | --- |
+| Vocals and backing track | Mel-Band RoFormer, ZFTurbo vocals v1 (Balanced) | 70 MB |
+| Vocals, drums, bass and other | HT-Demucs (Fast or Maximum quality) | 250 MB or 1 GB |
+| Vocals, drums, bass, guitar, piano and other | BS-RoFormer SW | 1.4 GB |
+| Timed lyrics from vocals | [Cohere Transcribe 2 Nano](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-8bit) (8-bit MLX, development build) | 570 MB |
 
-* Apple Silicon Mac, macOS 15 or newer.
-* Xcode **or** the Command Line Tools (`xcode-select --install`). Swift 6.
-* [uv](https://docs.astral.sh/uv/) (`brew install uv`) — manages the worker's
-  isolated Python 3.12 environment.
-* [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`) — used by the separator.
-* Disk for models, downloaded on first use: ~70 MB for the vocal model,
-  ~1.4 GB for the 6-stem model (checkpoint + converted MLX weights),
-  ~250 MB / ~1 GB for the fast / max 4-stem models.
-  The worker venv is ~940 MB with the converter extra (PyTorch + demucs),
-  ~340 MB without.
-* Memory: 16 GB works for vocals; 24 GB recommended for 6 stems.
+For vocals at **Maximum quality**, the app reuses the six-track model and sums the five non-vocal tracks. Try it if the Balanced model sounds muffled. To change models, choose **••• → Separate Again…**. The app keeps the previous tracks until the new separation succeeds.
 
-In a development build, Python packages live in `worker/.venv`,
-models and the library in `~/Library/Application Support/GuitarCompanion`.
+The four- and six-track models require a one-time local conversion to MLX. Disk estimates include the checkpoint and converted weights. The development worker uses about 1.1 GB more with the converter installed.
 
-## Development and distribution builds
+</details>
 
-Follow [Build from source](#build-from-source) for a local build. To save disk
-space, use `scripts/setup-worker.sh --without-converter` in the setup step.
-This skips PyTorch and hides models that need conversion.
+<details>
+<summary><strong>Audio processing and performance measurements</strong></summary>
 
-The development build finds the worker through the `GCWorkerPython` key that
-`build-app.sh` writes into Info.plist (or the `GC_WORKER_PYTHON`
-environment variable). Moving the repository requires rebuilding the app.
+Separation runs on the Mac GPU with [mlx-audio-separator](https://github.com/ssmall256/mlx-audio-separator) 0.1.20. The following measurements come from an M4 Pro with 24 GB of memory running macOS 27.2. Results depend on the recording.
 
-For maintainers preparing a notarized release for other Macs, the following
-steps require a Developer ID Application certificate and a notarization
-profile. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+- **Vocals.** On one 165-second song, ZFTurbo produced 45 seconds of active vocals at −29.5 dB RMS. BS-RoFormer SW produced 120 seconds at −21.5 dB RMS.
+- **Six tracks.** Both SW modes blend predictions every 3.1 seconds across roughly 9.3-second windows. With the model loaded, two 32-second clips took about 9 seconds each, up from 4–5 seconds with the previous stride.
+- **Four tracks.** HT-Demucs Fast (84 MB checkpoint) and Maximum quality (four models, 336 MB) each took about 5.5 seconds for a 60-second clip. The fine-tuned set improved per-track scores by 0.1–0.6 dB on the test mix.
+- **Backing levels.** *Steady music during vocals* lifts backing parts together by up to 4 dB when the music dips during singing. Playback and backing or mix exports use cached copies.
+- **Vocal levels.** *Even out vocal volume* uses a playback-only copy with look-ahead gain (+20/−10 dB) and a −50 dB gate. On one song the difference between soft and loud phrases fell from 9.7 to 1.9 dB.
+- **Playback.** All tracks share a sample clock and one time and pitch processor. Loops use a 15 ms equal-power crossfade. Exports apply a single gain adjustment when needed to prevent clipping.
 
-```bash
-EMBED_WORKER=1 scripts/build-app.sh
-SIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=gc-notary scripts/sign-and-notarize.sh
-```
-
-## Tests
-
-```bash
-scripts/test.sh                                    # Swift + Python unit tests
-# real GPU separation (Python worker + Swift end-to-end):
-(cd worker && uv run pytest -m integration)
-GC_INTEGRATION=1 GC_WORKER_PYTHON=$PWD/worker/.venv/bin/python scripts/test.sh --filter EndToEnd
-```
-
-Set `GC_TEST_MODEL_DIR` to a folder that already holds the model to avoid
-re-downloading it in integration tests.
-
-## Using the app
-
-1. **Import Audio…** (⌘O) or drop files onto the window. Your original file
-   is copied into the library and never modified.
-2. Select a goal and press **Separate**. *Play along with the band* selects
-   six stems and mutes the guitar. Advanced settings expose mode and quality.
-   The first run downloads the model. Later runs work offline. The song menu
-   (•••) offers *Separate Again…* and keeps the previous stems until success.
-3. Switch mixes above the waveform. Use **Focus Mode** (⇧⌘F) to hide the
-   library. Drag a loop and adjust its handles, then save it with the bookmark.
-   The large tempo follows playback speed and the smaller number is the original.
-4. **Export** the vocals, the backing track or your mix as WAV, FLAC or MP3.
-5. **Guitar** (toolbar or ⇧⌘G) opens the guitar window: switch on the input
-   (macOS asks for microphone access once), pick the interface and channel,
-   tune, shape the sound. Press **R** to record a take over the song; clear an
-   A–B loop first. If takes sound early or late on your interface, adjust
-   *Latency correction*.
-
-| Shortcut | Action |
-|---|---|
-| Space | play / pause |
-| ⌘. | stop |
-| ← / → | back / forward 5 s |
-| [ / ] | loop start / end at the playhead |
-| `\` | clear loop |
-| − / = | slower / faster (5 %) |
-| K | metronome on / off |
-| T | tap tempo |
-| B | beat 1 at the playhead |
-| R | record / stop take |
-| ⇧⌘G | guitar window |
-| ⇧⌘F | toggle Focus Mode |
-| ⌘O | import |
+</details>
 
 ## Privacy
 
-All audio stays on this Mac. The only network access is the one-time model
-download when a model is first used — the vocal model from Hugging Face
-(`mlx-community/mel-roformer-zfturbo-vocals-v1-mlx`, pinned revision), the
-6-stem and Demucs checkpoints and configs from the GitHub release assets
-used by mlx-audio-separator — plus the separator's model index from GitHub. There is
-no analytics or telemetry. Checkpoints are loaded with
-`torch.load(weights_only=True)` (no pickled code is executed).
+**Audio stays on your Mac.** Guitar Companion extracts recorded parts without cloning or synthesizing voices. There are no accounts, analytics or telemetry. Your library, takes, lyrics, models and practice history live in `~/Library/Application Support/GuitarCompanion`.
 
-Recording opens the microphone if needed and releases it when the take
-ends. If you switched on *Guitar Input* manually, it stays active for
-tuning and monitoring until you switch it off. Only recorded takes are
-saved to the library folder. Practice statistics stay in the local database.
+- **Model downloads** use Hugging Face for the pinned vocal and transcription models, and GitHub for the model index, checkpoints and configuration files.
+- **Search LRCLIB** sends the title and artist you enter. Duration matching happens locally. The app never sends audio to LRCLIB.
+- **Web imports** contact the media site through a separately installed copy of [yt-dlp](https://github.com/yt-dlp/yt-dlp). Only download media you have permission to use. The app asks for confirmation and uses no cookies, logins or DRM bypass.
+- **Recording** releases the microphone when a take ends. If you enabled **Guitar Input** manually, it stays on for tuning and monitoring until you switch it off.
+
+## Development
+
+[Architecture](ARCHITECTURE.md) · [Worker protocol](docs/WORKER_PROTOCOL.md) · [Distribution](docs/DISTRIBUTION.md) · [Roadmap](ROADMAP.md)
+
+<details>
+<summary><strong>Worker setup and distribution builds</strong></summary>
+
+[uv](https://docs.astral.sh/uv/) manages the Python 3.12 environment. [FFmpeg](https://ffmpeg.org/) supports separation and MP3 export. For a smaller build, replace the setup step with `scripts/setup-worker.sh --without-converter`. This omits PyTorch and hides models that need conversion, including the guitar model.
+
+The development app finds the worker through `GCWorkerPython` in Info.plist or the `GC_WORKER_PYTHON` environment variable. Rebuild after moving the repository.
+
+To bundle the worker, run `EMBED_WORKER=1 scripts/build-app.sh`. For a notarized build, follow the [distribution guide](docs/DISTRIBUTION.md) to set up a Developer ID Application certificate and notarization profile.
+
+</details>
+
+### Tests
+
+Run `scripts/test.sh` for the Swift and Python unit tests and the Greek localization check.
+
+<details>
+<summary><strong>Opt in to real GPU separation tests</strong></summary>
+
+```sh
+(cd worker && uv run pytest -m integration)
+GC_INTEGRATION=1 GC_WORKER_PYTHON="$PWD/worker/.venv/bin/python" scripts/test.sh --filter EndToEnd
+```
+
+Set `GC_TEST_MODEL_DIR` to an existing model folder to avoid downloading it again.
+
+</details>
 
 ## Licenses
 
-No license has been selected for Guitar Companion’s own code.
+Guitar Companion is available under the [MIT License](LICENSE). You can use, modify and distribute the software, including commercially. Keep the copyright and permission notices in all copies or substantial portions of the software.
 
-Third-party: mlx-audio-separator (MIT), MLX (MIT), PyTorch (BSD-3, converter
-only), demucs (MIT, converter only), CPython (PSF, embedded builds). yt-dlp
-(Unlicense) is never bundled; users install it themselves. Model weights: see the respective model cards. The licence of the
-BS-RoFormer SW weights is **not yet verified** — check it before any
-distribution of the app or of the converted weights. Test fixtures are generated synthetically with
-FFmpeg's `lavfi` sources and the macOS `say` voice; no third-party recordings.
+Third-party software and model weights retain their own licenses. **The license for the BS-RoFormer SW weights remains unverified.** Check it before distributing the app or the converted weights. See the respective model cards for other weights.
+
+<details>
+<summary><strong>Third-party software and test material</strong></summary>
+
+| Software | License | Use |
+| --- | --- | --- |
+| mlx-audio-separator, mlx-audio, MLX | MIT | Local audio processing |
+| PyTorch | BSD-3-Clause | Model conversion |
+| demucs | MIT | Model conversion |
+| CPython | PSF | Embedded builds |
+| yt-dlp | Unlicense | Optional web imports, installed separately |
+
+Test fixtures use FFmpeg's `lavfi` sources and the macOS `say` voice. The screenshots use synthetic audio and original lyrics created for this README.
+
+</details>
