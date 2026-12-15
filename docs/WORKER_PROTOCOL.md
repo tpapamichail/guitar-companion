@@ -1,0 +1,62 @@
+# Worker protocol (v1)
+
+The macOS app talks to the Python worker (`worker/gc_worker`) over the
+worker's **stdin/stdout using JSON Lines**: one UTF-8 JSON object per line.
+stdout carries protocol events only; everything the ML stack prints is
+redirected to stderr, which the app appends to
+`~/Library/Application Support/GuitarCompanion/Logs/worker.log`.
+
+Launch (no shell, arguments passed as an argv array):
+
+    <venv>/bin/python -I -m gc_worker --model-dir <Application Support>/GuitarCompanion/Models
+
+The environment is minimal: `PATH` (Homebrew + system, for ffmpeg), `HOME`,
+`HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1`, `PYTHONUNBUFFERED=1`.
+
+## Requests (app → worker)
+
+Every request has a non-empty string `id`, echoed on every related event.
+
+| type          | fields                                      | response events |
+|---------------|---------------------------------------------|-----------------|
+| `hello`       | –                                           | `hello` |
+| `list_models` | –                                           | `models` |
+| `separate`    | `input`, `output_dir` (absolute paths), `model` (catalog id) | `accepted`, `status`*, `progress`*, then exactly one of `result` / `error` / `cancelled` |
+| `cancel`      | `id` = the separate job id                  | the job ends with `cancelled` |
+| `shutdown`    | –                                           | worker cancels any job and exits 0 |
+
+`output_dir` must not exist; the worker creates it and removes it again on
+failure or cancellation, so a partial result is never left behind.
+
+## Events (worker → app)
+
+```jsonc
+{"type":"hello","id":"…","protocol":1,"worker_version":"0.1.0","mlx_device":"gpu:0","separator_version":"0.1.20"}
+{"type":"models","id":"…","models":[{"id":"zfturbo-vocals-v1","display_name":"…","architecture":"MelBand-RoFormer",
+  "mode":"vocals","stems":["vocals","instrumental"],"quality_tiers":["balanced"],"approx_download_mb":68,
+  "license_note":"…","installed":true}]}
+{"type":"accepted","id":"…"}
+{"type":"status","id":"…","stage":"downloading_model|loading_model|separating|finalizing"}
+{"type":"progress","id":"…","stage":"separating","fraction":0.42}
+{"type":"result","id":"…","stems":{"vocals":"/abs/vocals.wav","instrumental":"/abs/instrumental.wav"},"elapsed_s":2.07}
+{"type":"error","id":"…","code":"…","message":"…"}
+{"type":"cancelled","id":"…"}
+```
+
+`progress` is emitted only when measurable (the model's chunk loop). Very
+short inputs may run as one compiled batch and report no progress.
+
+Error codes: `protocol_error` (id may be null), `busy` (a job is already
+running — one job at a time), `unknown_model`, `input_not_found`,
+`output_exists`, `model_load_failed`, `separation_failed`, `internal_error`.
+
+## Concurrency, cancellation, memory
+
+* One control loop reads stdin; a separation runs on one job thread.
+* Cancellation is cooperative: the worker replaces the library's `tqdm`
+  progress loops with a reporter that raises between chunks (sub-second
+  latency on M4). The app can always fall back to terminating the process.
+* At most one model is resident. Switching models unloads the previous one
+  and clears the MLX cache, bounding unified-memory use.
+* If the worker dies, every pending request fails with `workerExited` and
+  the next request relaunches it (`WorkerClient`).
