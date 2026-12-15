@@ -18,14 +18,13 @@ Done:
 * Waveform overview (cached), A–B loop by drag or `[` `]`, saved named loops.
 * Speed 50–150 % without pitch change, pitch shift ±12 semitones; per song.
 
-Carried over:
-* 4-stem `htdemucs_ft` and real quality tiers (fast / max) — each must be
-  measured before it is offered.
-* Short crossfade at loop boundaries (currently a hard, sample-aligned cut).
-* Named custom mixes and export of preset mixes (export offers vocals /
-  backing / current mix).
-* Quality check on real songs by the user; verify the BS-RoFormer SW weight
-  licence.
+* 4 stems: HT-Demucs (fast) and HT-Demucs fine-tuned (max), measured.
+  `htdemucs_6s` was evaluated and rejected (guitar 3.1 dB, piano 0.3 dB SDR).
+* Loop-boundary crossfade; named mixes; MP3, single-stem, all-stems export and
+  export at practice speed/pitch.
+
+Open: quality check on real songs by the user; verify the BS-RoFormer SW
+weight licence.
 
 ## Phase 3 — Intelligent practice
 BPM, key and chord estimates with confidence and manual correction;

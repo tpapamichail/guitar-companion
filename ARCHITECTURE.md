@@ -18,7 +18,8 @@
 │              WorkerLocator (launch config, minimal env)                           │
 │   Audio      MultitrackPlayer (AVAudioEngine, sample-aligned transport, loops,    │
 │              speed/pitch), Waveform (Accelerate peak decimation)                  │
-│   Export     MixdownExporter (Accelerate, two-pass clip protection, WAV/FLAC)     │
+│   Export     MixdownExporter (Accelerate, two-pass clip protection, WAV/FLAC/MP3, │
+│              optional speed/pitch via TimePitchRenderer), ExportSelection         │
 └──────────────────────────────────────┬────────────────────────────────────────────┘
                                        │ stdin/stdout JSON Lines (docs/WORKER_PROTOCOL.md)
 ┌──────────────────────────────────────▼────────────────────────────────────────────┐
@@ -46,6 +47,9 @@
 | 12 | **BS-RoFormer SW for 6 stems, converted once** | The only verified 6-stem model in the separator catalog with a guitar stem. The checkpoint is converted to safetensors on first load (`save_converted_safetensors`); later loads never import PyTorch. PyTorch is an optional `convert` extra so the converter can be dropped. |
 | 13 | **One `AVAudioUnitTimePitch` after the submix** | Speed and pitch act on the summed stems, so stems cannot drift apart. The playhead is derived from output frames × rate (re-anchored on each rate change), because the time-pitch unit reads ahead of what is heard. `reset()` on every start/seek drops stale audio. |
 | 14 | **Loops are scheduled, not seeked** | An A–B loop schedules identical segments on every node (~30 s of look-ahead, topped up on `.dataConsumed`), so every pass stays sample-aligned. Verified with phase-cancelling stems across loop boundaries. |
+| 16 | **Playhead uses the host clock in realtime** | The engine's render time disappears when macOS stops the engine for a device change; host time keeps running, so the player resumes at the right frame. |
+| 17 | **Worker `HOME` is `WorkerHome/` in the app folder** | MLX helpers write tuning and conversion caches under `$HOME`; they stay with the app's data and are removed with it. Demucs conversions go to `Models/demucs-mlx`. |
+| 18 | **MP3 through FFmpeg, optional** | macOS has no MP3 encoder. FFmpeg is found only in fixed install locations and run with an argument array; WAV/FLAC need nothing extra. |
 | 15 | **Failed or cancelled model downloads leave nothing behind** | The engine diffs the model folder before and after a load and removes new partial files, so a retry starts clean. |
 
 ## Data layout
@@ -65,8 +69,6 @@
 
 * **More models**: add `ModelSpec` entries (4-stem Demucs, faster/higher-quality
   tiers); `StemKind`, presets, the mixer and export handle any stem set.
-* **Loop crossfade**: loop segments are scheduled per node, so a short fade
-  buffer can be inserted at the boundary without touching the clock.
 * **Guitar input (Phase 4)**: a separate input chain on the same engine
   (`inputNode` → effects → main mixer); the stem graph is unchanged.
 

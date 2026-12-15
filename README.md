@@ -21,6 +21,10 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   BS-RoFormer SW. Its PyTorch checkpoint is downloaded once (~700 MB) and
   converted locally to MLX; separation itself runs on MLX only.
   Measured: 3-minute song in ~23 s, peak memory ~7.3 GB (unified, GPU included).
+* **4-stem separation** (vocals, drums, bass, other) with HT-Demucs: *Fast*
+  (`htdemucs`, 84 MB) or *Maximum quality* (`htdemucs_ft`, bag of 4 models,
+  336 MB). Both separate a 60 s clip in ~5.5 s; the fine-tuned bag measured
+  0.1–0.6 dB better per stem on our test mix.
 * Practice presets: Original Mix, Vocals Only, Guitar Practice (everything but
   guitar), Rhythm Section (drums + bass), Guitar Solo. Presets that need stems
   the song does not have are disabled with an explanation; any manual change
@@ -29,14 +33,18 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   Loops are sample-aligned across all stems; save, rename and recall named loops.
 * Speed 50–150 % without pitch change and pitch shift ±12 semitones
   (one `AVAudioUnitTimePitch` after the stem submix, so stems cannot drift).
-  Speed, pitch and loops are saved per song.
+  Speed, pitch and loops are saved per song. Loop boundaries are crossfaded
+  (15 ms, equal power) so the wrap does not click.
+* Save named mixes per song ("My Mixes"), rename and delete them.
+* Export vocals, backing track, the current mix, any single stem or all stems
+  to a new folder, as 24-bit WAV, FLAC or 320 kbit/s MP3 (MP3 needs FFmpeg) —
+  optionally at the current practice speed and pitch.
 * Progress, stage, elapsed time, ETA when measurable, and cancellation.
 * Sample-accurate multitrack playback (AVAudioEngine) with per-stem volume,
   mute, solo and pan, master volume, peak limiter, seek.
 * Persistent SQLite library: search, sort, favorites, recently practiced,
   remove song / delete generated stems, per-song mixer restored.
-* Export vocals only, backing track (no vocals) or the current mix to 24-bit
-  WAV or FLAC, with clipping protection.
+* Clipping protection on every export (one static gain, reported).
 * English and Greek localization; dark and light mode.
 
 See [ROADMAP.md](ROADMAP.md) for what comes next and
@@ -50,8 +58,10 @@ See [ROADMAP.md](ROADMAP.md) for what comes next and
   isolated Python 3.12 environment.
 * [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`) — used by the separator.
 * Disk for models, downloaded on first use: ~70 MB for the vocal model,
-  ~1.4 GB for the 6-stem model (checkpoint + converted MLX weights).
-  The worker venv is ~920 MB with the PyTorch converter (~340 MB without).
+  ~1.4 GB for the 6-stem model (checkpoint + converted MLX weights),
+  ~250 MB / ~1 GB for the fast / max 4-stem models.
+  The worker venv is ~940 MB with the converter extra (PyTorch + demucs),
+  ~340 MB without.
 * Memory: 16 GB works for vocals; 24 GB recommended for 6 stems.
 
 Nothing is installed system-wide: Python packages live in `worker/.venv`,
@@ -111,8 +121,8 @@ re-downloading it in integration tests.
 All audio stays on this Mac. The only network access is the one-time model
 download when a model is first used — the vocal model from Hugging Face
 (`mlx-community/mel-roformer-zfturbo-vocals-v1-mlx`, pinned revision), the
-6-stem checkpoint and its config from the GitHub release assets used by
-mlx-audio-separator — plus the separator's model index from GitHub. There is
+6-stem and Demucs checkpoints and configs from the GitHub release assets
+used by mlx-audio-separator — plus the separator's model index from GitHub. There is
 no analytics or telemetry. Checkpoints are loaded with
 `torch.load(weights_only=True)` (no pickled code is executed).
 
