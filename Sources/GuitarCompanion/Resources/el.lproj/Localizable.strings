@@ -264,5 +264,13 @@
 "Import from Web Address" = "Εισαγωγή από διεύθυνση web";
 "Import from Web Address…" = "Εισαγωγή από διεύθυνση web…";
 "Only freely accessible media can be downloaded: no logins, paywalls or copy protection are bypassed. The audio is imported into your library and the download is deleted." = "Λαμβάνεται μόνο ελεύθερα προσβάσιμο υλικό: δεν παρακάμπτονται συνδέσεις, συνδρομές ή προστασία αντιγραφής. Ο ήχος εισάγεται στη βιβλιοθήκη και το αρχείο λήψης διαγράφεται.";
-"This optional feature uses yt-dlp, which is not installed. Install it with Homebrew (brew install yt-dlp) and open this window again." = "Αυτή η προαιρετική λειτουργία χρησιμοποιεί το yt-dlp, που δεν είναι εγκατεστημένο. Εγκαταστήστε το με το Homebrew (brew install yt-dlp) και ανοίξτε ξανά αυτό το παράθυρο.";
+"This optional feature needs yt-dlp and FFmpeg. Install them with Homebrew (brew install yt-dlp ffmpeg) and open this window again." = "Αυτή η προαιρετική λειτουργία χρειάζεται το yt-dlp και το FFmpeg. Εγκαταστήστε τα με το Homebrew (brew install yt-dlp ffmpeg) και ανοίξτε ξανά αυτό το παράθυρο.";
 "https://…" = "https://…";
+
+/* Song info */
+"Album" = "Άλμπουμ";
+"Edit Info…" = "Επεξεργασία στοιχείων…";
+"Save" = "Αποθήκευση";
+"Song Info" = "Στοιχεία τραγουδιού";
+"Download media you may use (needs yt-dlp and FFmpeg)" = "Λήψη υλικού που επιτρέπεται να χρησιμοποιήσετε (χρειάζεται yt-dlp και FFmpeg)";
+"From the Web…" = "Από το web…";

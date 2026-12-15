@@ -14,7 +14,7 @@ Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
   FLAC, M4A, AAC and AIFF are supported. Your original file is copied into
   the library and never changed.
 * Optional: **File → Import from Web Address…** (⇧⌘O) for media you own or
-  are allowed to download. It needs yt-dlp (`brew install yt-dlp`) and your
+  are allowed to download. It needs yt-dlp and FFmpeg (`brew install yt-dlp ffmpeg`) and your
   confirmation; nothing behind a login, paywall or copy protection is
   downloaded.
 

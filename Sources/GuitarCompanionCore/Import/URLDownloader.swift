@@ -9,7 +9,7 @@ public enum URLDownloadError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidAddress: "Enter a web address starting with https:// or http://."
-        case .toolMissing: "yt-dlp is not installed. Install it with Homebrew: brew install yt-dlp"
+        case .toolMissing: "yt-dlp and FFmpeg are needed. Install them with Homebrew: brew install yt-dlp ffmpeg"
         case .failed(let message): "The download failed: \(message)"
         case .unexpectedOutput: "The downloader reported an unexpected file."
         }
@@ -47,14 +47,23 @@ public struct URLDownloader: Sendable {
             "--ignore-config", "--no-playlist", "--no-cache-dir", "--no-progress", "--no-mtime",
             "--restrict-filenames", "--no-part",
             "-f", "bestaudio/best",
+            // Decode to WAV (needs ffmpeg): the best stream is often Opus/WebM, which
+            // the importer does not read; WAV avoids a second lossy encode.
+            "--extract-audio", "--audio-format", "wav",
             "-o", outputTemplate,
+            "--print", "after_move:%(.{title,uploader,artist,track})j",
             "--print", "after_move:filepath",
             "--", url.absoluteString,
         ]
     }
 
-    /// Downloads into `workDirectory` and returns the file.
-    public func download(_ url: URL) async throws -> URL {
+    public struct Download: Sendable {
+        public var file: URL
+        public var metadata: WebMetadata?
+    }
+
+    /// Downloads into `workDirectory` and returns the file and what the page says about it.
+    public func download(_ url: URL) async throws -> Download {
         guard FileManager.default.isExecutableFile(atPath: tool.path) else { throw URLDownloadError.toolMissing }
         try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
         let process = Process()
@@ -96,15 +105,15 @@ public struct URLDownloader: Sendable {
             let message = lines.last { $0.hasPrefix("ERROR") } ?? lines.last ?? "exit status \(status)"
             throw URLDownloadError.failed(message)
         }
-        guard let last = String(decoding: output, as: UTF8.self).split(separator: "\n").last.map(String.init) else {
-            throw URLDownloadError.unexpectedOutput
-        }
+        let lines = String(decoding: output, as: UTF8.self).split(separator: "\n").map(String.init)
+        guard let last = lines.last else { throw URLDownloadError.unexpectedOutput }
+        let metadata = lines.dropLast().reversed().lazy.compactMap(WebMetadata.init(jsonLine:)).first
         let file = URL(fileURLWithPath: last).standardizedFileURL.resolvingSymlinksInPath()
         let folder = workDirectory.standardizedFileURL.resolvingSymlinksInPath()
         guard file.path.hasPrefix(folder.path + "/"), FileManager.default.fileExists(atPath: file.path) else {
             throw URLDownloadError.unexpectedOutput
         }
-        return file
+        return Download(file: file, metadata: metadata)
     }
 }
 

@@ -403,7 +403,7 @@ struct WebImportSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Import from Web Address", bundle: .module).font(.title2.weight(.semibold))
             if model.ytDlp == nil {
-                Text("This optional feature uses yt-dlp, which is not installed. Install it with Homebrew (brew install yt-dlp) and open this window again.", bundle: .module)
+                Text("This optional feature needs yt-dlp and FFmpeg. Install them with Homebrew (brew install yt-dlp ffmpeg) and open this window again.", bundle: .module)
                     .foregroundStyle(.secondary)
             }
             TextField(String(localized: "https://…", bundle: .module), text: Binding(

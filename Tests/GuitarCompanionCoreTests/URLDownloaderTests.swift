@@ -26,6 +26,22 @@ import Testing
         #expect(!args.contains { $0.hasPrefix("--exec") })
     }
 
+    @Test func printsMetadataBeforeTheFilePath() throws {
+        let args = URLDownloader.arguments(for: try URLDownloader.validate("https://example.com/v"), outputTemplate: "/w/d.%(ext)s")
+        let prints = args.indices.filter { args[$0] == "--print" }.map { args[$0 + 1] }
+        #expect(prints == ["after_move:%(.{title,uploader,artist,track})j", "after_move:filepath"])
+    }
+
+    @Test func extractsAudioToAFormatTheImporterAccepts() throws {
+        // Sites often serve their best audio as Opus in WebM, which the importer rejects.
+        let url = try URLDownloader.validate("https://example.com/v")
+        let args = URLDownloader.arguments(for: url, outputTemplate: "/w/download.%(ext)s")
+        let format = try #require(args.firstIndex(of: "--audio-format")).advanced(by: 1)
+        #expect(args.contains("--extract-audio"))
+        #expect(args[format] == "wav")
+        #expect(AudioImporter.supportedExtensions.contains(args[format]))
+    }
+
     /// An executable standing in for yt-dlp: logs its arguments, copies a WAV
     /// to the `-o` location and prints the final path (or runs `body`).
     func stub(_ dir: URL, body: String? = nil) throws -> URL {
@@ -38,6 +54,7 @@ import Testing
             file="${out%.%(ext)s}.wav"
             cp '\(source.path)' "$file"
             echo "[download] progress line"
+            echo '{"title": "Artist X - Song Y (Official Video)", "uploader": "Artist X", "artist": null, "track": null}'
             echo "$file"
             """
         let text = "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(dir.path)/args.txt'\n" + (body ?? defaultBody) + "\n"
@@ -50,7 +67,10 @@ import Testing
         let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let work = dir.appendingPathComponent("work")
         let downloader = URLDownloader(tool: try stub(dir), workDirectory: work)
-        let file = try await downloader.download(try URLDownloader.validate("https://example.com/song"))
+        let result = try await downloader.download(try URLDownloader.validate("https://example.com/song"))
+        let file = result.file
+        #expect(result.metadata?.suggestedTitle == "Song Y")
+        #expect(result.metadata?.suggestedArtist == "Artist X")
         #expect(file.deletingLastPathComponent().standardizedFileURL == work.standardizedFileURL)
         #expect(FileManager.default.fileExists(atPath: file.path))
         let args = try String(contentsOf: dir.appendingPathComponent("args.txt"), encoding: .utf8)

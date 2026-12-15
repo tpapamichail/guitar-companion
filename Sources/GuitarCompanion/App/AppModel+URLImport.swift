@@ -18,10 +18,14 @@ extension AppModel {
                 urlImportTask = nil
             }
             do {
-                let file = try await URLDownloader(tool: tool, workDirectory: work).download(address)
-                var song = try await importer.importFile(at: file)
+                let download = try await URLDownloader(tool: tool, workDirectory: work).download(address)
+                var song = try await importer.importFile(at: download.file)
                 song.originalPath = address.absoluteString
-                if song.title == "download" { song.title = address.host() ?? song.title }
+                // The file is named "download"; use what the page says (editable later).
+                if song.title == "download" {
+                    song.title = download.metadata?.suggestedTitle ?? address.host() ?? song.title
+                }
+                if song.artist.isEmpty, let artist = download.metadata?.suggestedArtist { song.artist = artist }
                 try manager.store.upsert(song)
                 reloadSongs()
                 selectedSongID = song.id
