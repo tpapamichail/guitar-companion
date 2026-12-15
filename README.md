@@ -1,6 +1,6 @@
 # Guitar Companion
 
-A private, local-first practice app for guitarists on Apple Silicon Macs.
+A local-first practice app for guitarists on Apple Silicon Macs.
 Import a song, separate the original recorded vocals from the band with an
 MLX model running on the Mac's GPU, and practice with a synchronized
 multitrack mixer. No accounts, no cloud, no telemetry.
@@ -190,7 +190,8 @@ library folder. Practice statistics stay in the local database.
 
 ## Licenses
 
-Guitar Companion's own code: not yet licensed (private project).
+No license has been selected for Guitar Companion’s own code.
+
 Third-party: mlx-audio-separator (MIT), MLX (MIT), PyTorch (BSD-3, converter
 only), demucs (MIT, converter only), CPython (PSF, embedded builds). yt-dlp
 (Unlicense) is never bundled; users install it themselves. Model weights: see the respective model cards. The licence of the
