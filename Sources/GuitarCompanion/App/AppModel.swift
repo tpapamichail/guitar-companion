@@ -30,6 +30,17 @@ final class AppModel {
     private(set) var songs: [Song] = []
     var query = LibraryQuery()
     var selectedSongID: UUID?
+    /// Sidebar selection mapped onto the library query.
+    var sidebarSelection: SidebarItem? {
+        get { query.artist.map(SidebarItem.artist) ?? .section(query.section) }
+        set {
+            switch newValue {
+            case .section(let section): query.section = section; query.artist = nil
+            case .artist(let name): query.section = .all; query.artist = name
+            case nil: break
+            }
+        }
+    }
     var visibleSongs: [Song] { query.apply(to: songs) }
     var selectedSong: Song? { songs.first { $0.id == selectedSongID } }
 
@@ -50,7 +61,13 @@ final class AppModel {
     private(set) var mixer: MixerState?
     private(set) var waveform: [Float] = []
     private(set) var loop: LoopRegion?
-    private(set) var practice = PracticeSettings()
+    var practice = PracticeSettings()
+    // Analysis (tempo, key, chords) of the loaded song.
+    var analysis: SongAnalysis?
+    var analysisInProgress = false
+    var analysisTask: Task<Void, Never>?
+    var clickTask: Task<Void, Never>?
+    var tapTempo = TapTempo()
 
     // Feedback
     var alert: AlertContent?
@@ -59,7 +76,7 @@ final class AppModel {
     private(set) var exportInProgress = false
 
     let paths: AppPaths
-    private let manager: LibraryManager
+    let manager: LibraryManager
     private let importer: AudioImporter
     private let client: WorkerClient?
     private var saveMixerTask: Task<Void, Never>?
@@ -146,7 +163,7 @@ final class AppModel {
 
     func artworkURL(for song: Song) -> URL? { manager.artworkURL(for: song) }
 
-    private func save(_ song: Song) {
+    func save(_ song: Song) {
         do {
             try manager.store.upsert(song)
             if let index = songs.firstIndex(where: { $0.id == song.id }) { songs[index] = song }
@@ -231,6 +248,7 @@ final class AppModel {
             loadedSongID = song.id
             isPlaying = false
             loadWaveform(for: song)
+            prepareAnalysis(for: song)
         } catch {
             unloadPlayer()
             show(error)
@@ -245,6 +263,10 @@ final class AppModel {
         waveform = []
         loop = nil
         waveformTask?.cancel()
+        analysisTask?.cancel()
+        clickTask?.cancel()
+        analysis = nil
+        analysisInProgress = false
     }
 
     private func loadWaveform(for song: Song) {
@@ -280,7 +302,7 @@ final class AppModel {
         persistPractice()
     }
 
-    private func persistPractice() {
+    func persistPractice() {
         guard let id = loadedSongID else { return }
         let settings = practice
         savePracticeTask?.cancel()
@@ -490,11 +512,16 @@ final class AppModel {
         NSWorkspace.shared.activateFileViewerSelecting([paths.logs.appendingPathComponent("worker.log")])
     }
 
-    private func show(_ error: Error) {
+    func show(_ error: Error) {
         log.error("\(error.localizedDescription, privacy: .public)")
         alert = AlertContent(title: String(localized: "Something went wrong", bundle: .module),
                              message: error.localizedDescription)
     }
+}
+
+enum SidebarItem: Hashable {
+    case section(LibrarySection)
+    case artist(String)
 }
 
 struct AlertContent: Identifiable {

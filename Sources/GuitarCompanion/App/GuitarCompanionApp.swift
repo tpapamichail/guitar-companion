@@ -72,6 +72,16 @@ struct AppCommands: Commands {
             Button(String(localized: "Faster", bundle: .module)) { model.setRate(model.practice.rate + 0.05) }
                 .keyboardShortcut("=", modifiers: [])
                 .disabled(model.loadedSongID == nil)
+            Divider()
+            Button(String(localized: "Metronome On/Off", bundle: .module)) { model.setMetronome(!model.practice.metronome) }
+                .keyboardShortcut("k", modifiers: [])
+                .disabled(model.analysis == nil)
+            Button(String(localized: "Tap Tempo", bundle: .module)) { model.tap() }
+                .keyboardShortcut("t", modifiers: [])
+                .disabled(model.analysis == nil)
+            Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
+                .keyboardShortcut("b", modifiers: [])
+                .disabled(model.analysis == nil)
         }
     }
 }

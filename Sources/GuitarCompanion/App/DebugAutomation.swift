@@ -64,6 +64,19 @@ enum DebugAutomation {
             }
             try? await Task.sleep(for: .seconds(1.2))
             report(String(format: "playing=%@ t=%.2f", model.isPlaying ? "yes" : "no", model.player.currentTime))
+            for _ in 0..<300 where model.analysis == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            if let a = model.analysis {
+                let chords = a.chords.compactMap { $0.chord?.name }
+                report(String(format: "analysis bpm=%.1f (conf %.2f) firstBeat=%.3f key=%@ (conf %.2f) chords=%d: %@",
+                              a.bpm, a.bpmConfidence, a.firstBeat, a.key?.name ?? "-", a.keyConfidence,
+                              chords.count, chords.prefix(12).joined(separator: " ")))
+                model.setMetronome(true)
+                model.setCountIn(bars: 1)
+                try? await Task.sleep(for: .seconds(1.5))
+                report("metronome=\(model.practice.metronome) countIn=\(model.practice.countInBars)")
+            } else {
+                report("FAIL analysis did not finish")
+            }
             NSApp.appearance = NSAppearance(named: .darkAqua)
             try? await Task.sleep(for: .seconds(1.0))
             snapshot(dir, "3-mixer-dark")

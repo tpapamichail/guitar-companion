@@ -58,6 +58,11 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
 
     public var hasStems: Bool { !stems.isEmpty }
 
+    /// Folder (relative to the song directory) holding the current stems.
+    public var stemsFolder: String? {
+        stems.values.sorted().first.map { ($0 as NSString).deletingLastPathComponent }
+    }
+
     /// Tolerates documents written by earlier versions (missing newer keys).
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

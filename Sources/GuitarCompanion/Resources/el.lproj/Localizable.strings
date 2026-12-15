@@ -153,3 +153,31 @@
 "Rename…" = "Μετονομασία…";
 "Save Current Mix" = "Αποθήκευση τρέχοντος μιξ";
 "Single Stem" = "Μεμονωμένο stem";
+
+/* Phase 3: analysis, metronome, count-in */
+"+1 BPM" = "+1 BPM";
+"−1 BPM" = "−1 BPM";
+"Analyse Again" = "Νέα ανάλυση";
+"Analysing tempo, key and chords…" = "Ανάλυση ρυθμού, τονικότητας και συγχορδιών…";
+"Artists" = "Καλλιτέχνες";
+"Click" = "Μετρονόμος";
+"Correct tempo and beat grid" = "Διόρθωση ρυθμού και πλέγματος χρόνων";
+"Count-in 1 bar" = "Μέτρημα 1 μέτρου";
+"Count-in 2 bars" = "Μέτρημα 2 μέτρων";
+"Current chord" = "Τρέχουσα συγχορδία";
+"Detected chords (estimates; faint = less certain). Click to jump." = "Συγχορδίες που εντοπίστηκαν (εκτιμήσεις· αχνές = λιγότερο βέβαιες). Κλικ για μετάβαση.";
+"Detected, confidence %d%%. Check by ear and correct if needed." = "Εκτίμηση, βεβαιότητα %d%%. Ελέγξτε με το αυτί και διορθώστε αν χρειάζεται.";
+"Detected, confidence %d%%. Relative major/minor keys are easily confused." = "Εκτίμηση, βεβαιότητα %d%%. Οι σχετικές μείζονες/ελάσσονες συγχέονται εύκολα.";
+"Double Tempo" = "Διπλάσιος ρυθμός";
+"Half Tempo" = "Μισός ρυθμός";
+"Key unknown" = "Άγνωστη τονικότητα";
+"Metronome On/Off" = "Μετρονόμος ναι/όχι";
+"Metronome on the beat grid (K)" = "Μετρονόμος στο πλέγμα χρόνων (K)";
+"Metronome volume" = "Ένταση μετρονόμου";
+"No count-in" = "Χωρίς μέτρημα";
+"Reset to Detected" = "Επαναφορά στην εκτίμηση";
+"Set Beat 1 at Playhead" = "Πρώτος χρόνος στο τρέχον σημείο";
+"Set by you" = "Ορίστηκε από εσάς";
+"Tap" = "Tap";
+"Tap Tempo" = "Tap tempo";
+"Tap along to set the tempo (T)" = "Χτυπήστε στον ρυθμό για να τον ορίσετε (T)";

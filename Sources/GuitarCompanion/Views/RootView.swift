@@ -59,14 +59,22 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        List(selection: $model.query.section) {
+        List(selection: $model.sidebarSelection) {
             Section(String(localized: "Library", bundle: .module)) {
                 Label(String(localized: "All Songs", bundle: .module), systemImage: "music.note.house")
-                    .tag(LibrarySection.all)
+                    .tag(SidebarItem.section(.all))
                 Label(String(localized: "Favorites", bundle: .module), systemImage: "star")
-                    .tag(LibrarySection.favorites)
+                    .tag(SidebarItem.section(.favorites))
                 Label(String(localized: "Recently Practiced", bundle: .module), systemImage: "clock")
-                    .tag(LibrarySection.recent)
+                    .tag(SidebarItem.section(.recent))
+            }
+            let artists = LibraryQuery.artists(in: model.songs)
+            if !artists.isEmpty {
+                Section(String(localized: "Artists", bundle: .module)) {
+                    ForEach(artists, id: \.self) { name in
+                        Label(name, systemImage: "person").lineLimit(1).tag(SidebarItem.artist(name))
+                    }
+                }
             }
         }
         .listStyle(.sidebar)

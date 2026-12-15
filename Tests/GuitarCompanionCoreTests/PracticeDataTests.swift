@@ -66,4 +66,11 @@ import Testing
         #expect(settings.rate == 0.75 && settings.pitchSemitones == -2)
         #expect(settings.metronome == false && settings.countInBars == 0 && settings.clickVolume == 0.8)
     }
+
+    @Test func stemsFolderIsTheDirectoryOfTheStems() {
+        var song = sampleSong()
+        #expect(song.stemsFolder == nil)
+        song.stems = [.vocals: "stems/abc/vocals.wav", .instrumental: "stems/abc/instrumental.wav"]
+        #expect(song.stemsFolder == "stems/abc")
+    }
 }

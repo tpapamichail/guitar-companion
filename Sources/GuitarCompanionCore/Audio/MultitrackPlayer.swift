@@ -54,8 +54,9 @@ public final class MultitrackPlayer {
     public var clickVolume: Float = 0.8 { didSet { applyClickVolume() } }
     /// Beats counted in before playback starts (nil = none).
     public var countIn: CountIn?
-    private var sampleRate: Double = 44_100
-    private var length: AVAudioFramePosition = 0
+    public private(set) var sampleRate: Double = 44_100
+    /// Length of the loaded stems in frames.
+    public private(set) var length: AVAudioFramePosition = 0
     private var startFrame: AVAudioFramePosition = 0
     private var generation = 0
     private var mixer = MixerState(stems: [])

@@ -82,7 +82,7 @@ struct ExportMenu: View {
             Toggle(String(format: String(localized: "At Practice Speed and Pitch (%d%%, %+d)", bundle: .module),
                           Int((model.practice.rate * 100).rounded()), Int(model.practice.pitchSemitones)),
                    isOn: $model.exportWithPracticeSettings)
-                .disabled(model.loadedSongID != song.id || model.practice == PracticeSettings())
+                .disabled(model.loadedSongID != song.id || (model.practice.rate == 1 && model.practice.pitchSemitones == 0))
             Divider()
             ForEach(ExportFormat.allCases, id: \.self) { format in
                 Menu(format.rawValue.uppercased()) {
