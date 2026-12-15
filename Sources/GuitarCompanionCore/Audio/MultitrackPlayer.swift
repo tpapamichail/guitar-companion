@@ -37,6 +37,23 @@ public final class MultitrackPlayer {
     private let limiter: AVAudioUnitEffect
     private let offline: Bool
     private var tracks: [StemKind: (node: AVAudioPlayerNode, file: AVAudioFile)] = [:]
+    /// Metronome lane, scheduled exactly like a stem so it follows seeks and loops.
+    private var click: (node: AVAudioPlayerNode, file: AVAudioFile)?
+    /// Plays the count-in clicks before the song starts.
+    private let countInNode = AVAudioPlayerNode()
+
+    private enum LaneID: Hashable { case stem(StemKind), click }
+    private struct Lane { let id: LaneID; let node: AVAudioPlayerNode; let file: AVAudioFile }
+    /// Every node that plays song-aligned audio, in a stable order.
+    private var lanes: [Lane] {
+        tracks.keys.sorted().map { Lane(id: .stem($0), node: tracks[$0]!.node, file: tracks[$0]!.file) }
+            + (click.map { [Lane(id: .click, node: $0.node, file: $0.file)] } ?? [])
+    }
+
+    public var metronomeEnabled = false { didSet { applyClickVolume() } }
+    public var clickVolume: Float = 0.8 { didSet { applyClickVolume() } }
+    /// Beats counted in before playback starts (nil = none).
+    public var countIn: CountIn?
     private var sampleRate: Double = 44_100
     private var length: AVAudioFramePosition = 0
     private var startFrame: AVAudioFramePosition = 0
@@ -88,6 +105,7 @@ public final class MultitrackPlayer {
         engine.attach(submix)
         engine.attach(timePitch)
         engine.attach(limiter)
+        engine.attach(countInNode)
         if !offline {
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
                                                    queue: .main) { [weak self] _ in
@@ -129,6 +147,7 @@ public final class MultitrackPlayer {
             engine.connect(node, to: submix, format: file.processingFormat)
             tracks[kind] = (node, file)
         }
+        engine.connect(countInNode, to: submix, format: busFormat)
         engine.connect(submix, to: timePitch, format: busFormat)
         engine.connect(timePitch, to: limiter, format: busFormat)
         engine.connect(limiter, to: engine.mainMixerNode, format: busFormat)
@@ -143,8 +162,35 @@ public final class MultitrackPlayer {
         engine.stop()
         for (_, track) in tracks { engine.detach(track.node) }
         tracks.removeAll()
+        if let click { engine.detach(click.node) }
+        click = nil
         startFrame = 0
         if offline, engine.isInManualRenderingMode { engine.disableManualRenderingMode() }
+    }
+
+    /// Adds (or with nil removes) a metronome track the length of the stems.
+    public func setClickTrack(_ url: URL?) throws {
+        let wasPlaying = isPlaying, frame = currentFrame
+        if wasPlaying { stopNodes(); isPlaying = false }
+        if let click { engine.detach(click.node) }
+        click = nil
+        if let url {
+            let file = try AVAudioFile(forReading: url)
+            guard file.length == length, file.processingFormat.sampleRate == sampleRate else {
+                throw PlayerError.mismatchedStems("click track does not match the stems")
+            }
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            engine.connect(node, to: submix, format: file.processingFormat)
+            click = (node, file)
+            applyClickVolume()
+        }
+        if wasPlaying { startAll(from: frame) } else { startFrame = frame }
+    }
+
+    private func applyClickVolume() {
+        click?.node.volume = metronomeEnabled ? max(0, clickVolume) : 0
+        countInNode.volume = max(0, clickVolume)
     }
 
     // MARK: - Mixer
@@ -167,7 +213,7 @@ public final class MultitrackPlayer {
     public func play() {
         guard !tracks.isEmpty, !isPlaying else { return }
         if startFrame >= length { startFrame = 0 }
-        startAll(from: startFrame)
+        startAll(from: startFrame, countingIn: true)
     }
 
     public func pause() {
@@ -216,6 +262,7 @@ public final class MultitrackPlayer {
     private var currentFrame: AVAudioFramePosition {
         guard isPlaying else { return min(startFrame, length) }
         let raw = rawFrame
+        if raw < startFrame { return startFrame }   // counting in
         if let loop = scheduledLoop, raw >= loop.end {
             return loop.start + (raw - loop.end) % (loop.end - loop.start)
         }
@@ -226,7 +273,7 @@ public final class MultitrackPlayer {
         min(max(AVAudioFramePosition((time * sampleRate).rounded()), 0), length)
     }
 
-    private func startAll(from requested: AVAudioFramePosition) {
+    private func startAll(from requested: AVAudioFramePosition, countingIn: Bool = false) {
         stopNodes()
         generation += 1
         let token = generation
@@ -245,23 +292,34 @@ public final class MultitrackPlayer {
         let remaining = AVAudioFrameCount(max(0, end - frame))
         guard remaining > 0 else { isPlaying = false; return }
 
+        // Count-in: every song lane starts `lead` frames late; the clicks fill the gap.
+        let lead: AVAudioFramePosition = countingIn ? (countIn?.frames(sampleRate: sampleRate) ?? 0) : 0
+        if lead > 0, let countIn {
+            let period = 60 / countIn.bpm
+            let beats = (0..<countIn.beats).map { Double($0) * period }
+            countInNode.scheduleBuffer(ClickTrack.buffer(beats: beats, downbeats: [0], frames: lead, sampleRate: sampleRate), at: nil)
+        }
+        let delayed = lead > 0 ? AVAudioTime(sampleTime: lead, atRate: sampleRate) : nil
+
         if let loop = scheduledLoop {
             loopTails = makeLoopTails(start: loop.start, end: loop.end)
             let bodyEnd = loop.end - loopTailLength
-            for (kind, track) in tracks {
+            for lane in lanes {
+                var when = delayed
                 if frame < bodyEnd {
-                    track.node.scheduleSegment(track.file, startingFrame: frame,
-                                               frameCount: AVAudioFrameCount(bodyEnd - frame), at: nil)
+                    lane.node.scheduleSegment(lane.file, startingFrame: frame,
+                                              frameCount: AVAudioFrameCount(bodyEnd - frame), at: when)
+                    when = nil
                 }
-                if let tail = loopTails[kind] {
+                if let tail = loopTails[lane.id] {
                     let skip = AVAudioFrameCount(max(0, frame - bodyEnd))
-                    track.node.scheduleBuffer(skip == 0 ? tail : Self.slice(tail, from: skip), at: nil)
+                    lane.node.scheduleBuffer(skip == 0 ? tail : Self.slice(tail, from: skip), at: when)
                 }
             }
         } else {
-            for (index, track) in tracks.values.enumerated() {
-                track.node.scheduleSegment(track.file, startingFrame: frame, frameCount: remaining, at: nil,
-                                           completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            for (index, lane) in lanes.enumerated() {
+                lane.node.scheduleSegment(lane.file, startingFrame: frame, frameCount: remaining, at: delayed,
+                                          completionCallbackType: .dataPlayedBack) { [weak self] _ in
                     guard index == 0 else { return }
                     Task { @MainActor in self?.segmentFinished(token) }
                 }
@@ -275,39 +333,40 @@ public final class MultitrackPlayer {
         }
         if !engine.isRunning { try? engine.start() }
         timePitch.reset()  // drop audio buffered before the seek
-        anchorFrame = frame
+        anchorFrame = frame - lead
+        let nodes = lanes.map(\.node) + (lead > 0 ? [countInNode] : [])
         if offline {
             anchorOutputSeconds = outputSeconds
-            for track in tracks.values { track.node.play() }
+            for node in nodes { node.play() }
         } else {
             // One shared start time, a few render cycles ahead, for every node.
             let leadSeconds = 0.05
             let start = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: leadSeconds))
             anchorOutputSeconds = outputSeconds + leadSeconds
-            for track in tracks.values { track.node.play(at: start) }
+            for node in nodes { node.play(at: start) }
         }
         isPlaying = true
     }
 
     private func stopNodes() {
         generation += 1   // invalidates completion callbacks from earlier schedules
-        for track in tracks.values { track.node.stop() }
+        for lane in lanes { lane.node.stop() }
+        countInNode.stop()
     }
 
     private func scheduleLoopCopy(_ token: Int) {
         guard token == generation, let loop = scheduledLoop else { return }
         let body = AVAudioFrameCount(loop.end - loopTailLength - loop.start)
-        let first = tracks.keys.min()
-        for (kind, track) in tracks {
-            let next: AVAudioNodeCompletionHandler? = kind == first ? { [weak self] in
+        for (index, lane) in lanes.enumerated() {
+            let next: AVAudioNodeCompletionHandler? = index == 0 ? { [weak self] in
                 Task { @MainActor in self?.scheduleLoopCopy(token) }
             } : nil
-            if let tail = loopTails[kind] {
-                track.node.scheduleSegment(track.file, startingFrame: loop.start, frameCount: body, at: nil)
-                track.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed) { _ in next?() }
+            if let tail = loopTails[lane.id] {
+                lane.node.scheduleSegment(lane.file, startingFrame: loop.start, frameCount: body, at: nil)
+                lane.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed) { _ in next?() }
             } else {
-                track.node.scheduleSegment(track.file, startingFrame: loop.start, frameCount: body, at: nil,
-                                           completionCallbackType: .dataConsumed) { _ in next?() }
+                lane.node.scheduleSegment(lane.file, startingFrame: loop.start, frameCount: body, at: nil,
+                                          completionCallbackType: .dataConsumed) { _ in next?() }
             }
         }
     }
@@ -317,7 +376,7 @@ public final class MultitrackPlayer {
     /// Length of the equal-power crossfade at the loop boundary.
     private static let loopCrossfadeSeconds = 0.015
     /// Crossfaded last frames of the loop, per stem (empty when no crossfade fits).
-    private var loopTails: [StemKind: AVAudioPCMBuffer] = [:]
+    private var loopTails: [LaneID: AVAudioPCMBuffer] = [:]
     private var loopTailLength: AVAudioFramePosition {
         loopTails.values.first.map { AVAudioFramePosition($0.frameLength) } ?? 0
     }
@@ -325,12 +384,12 @@ public final class MultitrackPlayer {
     /// The loop's last `n` frames blended into the `n` frames just before its
     /// start, so the wrap continues into the start without a discontinuity.
     /// Timing is unchanged: the tail replaces, not extends, the loop's end.
-    private func makeLoopTails(start: AVAudioFramePosition, end: AVAudioFramePosition) -> [StemKind: AVAudioPCMBuffer] {
+    private func makeLoopTails(start: AVAudioFramePosition, end: AVAudioFramePosition) -> [LaneID: AVAudioPCMBuffer] {
         let n = min(AVAudioFramePosition(Self.loopCrossfadeSeconds * sampleRate), start, (end - start) / 4)
         guard n > 0 else { return [:] }
-        var tails: [StemKind: AVAudioPCMBuffer] = [:]
-        for (kind, track) in tracks {
-            guard let reader = try? AVAudioFile(forReading: track.file.url),
+        var tails: [LaneID: AVAudioPCMBuffer] = [:]
+        for lane in lanes {
+            guard let reader = try? AVAudioFile(forReading: lane.file.url),
                   let outgoing = Self.read(reader, from: end - n, count: n),
                   let incoming = Self.read(reader, from: start - n, count: n) else { return [:] }
             for ch in 0..<Int(outgoing.format.channelCount) {
@@ -340,7 +399,7 @@ public final class MultitrackPlayer {
                     out[i] = out[i] * cos(phase) + inc[i] * sin(phase)
                 }
             }
-            tails[kind] = outgoing
+            tails[lane.id] = outgoing
         }
         return tails
     }
