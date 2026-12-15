@@ -78,6 +78,10 @@ extension Song {
         Self.nextName(prefix: prefix, used: mixes.map(\.name))
     }
 
+    public func nextTakeName(prefix: String) -> String {
+        Self.nextName(prefix: prefix, used: takes.map(\.name))
+    }
+
     private static func nextName(prefix: String, used names: [String]) -> String {
         let used = Set(names)
         var n = 1

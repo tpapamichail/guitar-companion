@@ -77,7 +77,8 @@ public enum MixdownExporter {
                                           commonFormat: .pcmFormatFloat32, interleaved: false)
                 _ = try render(files: files, mixer: mixer, sampleRate: sampleRate, gain: 1) { try dry.write(from: $0) }
             }
-            let peak = try TimePitchRenderer.process(dryURL, to: wetURL, rate: rate, pitchSemitones: pitchSemitones,
+            let peak = try TimePitchRenderer.process(dryURL, to: wetURL, rate: rate.clamped(to: MultitrackPlayerLimits.rate),
+                                                     pitchSemitones: pitchSemitones.clamped(to: MultitrackPlayerLimits.pitch),
                                                      settings: floatSettings(sampleRate))
             let gain: Float = peak > ceiling ? ceiling / peak : 1
             try copy(wetURL, to: pcmURL, settings: settings(pcmFormat, sampleRate: sampleRate), gain: gain)

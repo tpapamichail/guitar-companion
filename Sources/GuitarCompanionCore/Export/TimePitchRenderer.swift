@@ -13,8 +13,9 @@ enum TimePitchRenderer {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         let timePitch = AVAudioUnitTimePitch()
-        timePitch.rate = min(max(rate, MultitrackPlayerLimits.rate.lowerBound), MultitrackPlayerLimits.rate.upperBound)
-        timePitch.pitch = min(max(pitchSemitones, MultitrackPlayerLimits.pitch.lowerBound), MultitrackPlayerLimits.pitch.upperBound) * 100
+        // Wider than the player's range: recorded takes are converted back by 1/rate.
+        timePitch.rate = rate.clamped(to: 0.25...4)
+        timePitch.pitch = pitchSemitones.clamped(to: -24...24) * 100
         engine.attach(player)
         engine.attach(timePitch)
         engine.connect(player, to: timePitch, format: format)

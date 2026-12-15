@@ -35,6 +35,13 @@ public final class LibraryStore: @unchecked Sendable {
                 favorite INTEGER NOT NULL DEFAULT 0,
                 document BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS practice_sessions (
+                id TEXT PRIMARY KEY,
+                song_id TEXT,
+                start REAL NOT NULL,
+                seconds REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS practice_sessions_start ON practice_sessions(start);
             """)
     }
 
@@ -83,6 +90,39 @@ public final class LibraryStore: @unchecked Sendable {
             sqlite3_bind_text(stmt, 1, id.uuidString, -1, Self.transient)
             try step(stmt, expecting: SQLITE_DONE)
         }
+    }
+
+    // MARK: - Practice sessions
+
+    public func record(_ session: PracticeSession) throws {
+        try withStatement("INSERT OR REPLACE INTO practice_sessions (id, song_id, start, seconds) VALUES (?1, ?2, ?3, ?4);") { stmt in
+            sqlite3_bind_text(stmt, 1, session.id.uuidString, -1, Self.transient)
+            if let song = session.songID {
+                sqlite3_bind_text(stmt, 2, song.uuidString, -1, Self.transient)
+            } else {
+                sqlite3_bind_null(stmt, 2)
+            }
+            sqlite3_bind_double(stmt, 3, session.start.timeIntervalSinceReferenceDate)
+            sqlite3_bind_double(stmt, 4, session.seconds)
+            try step(stmt, expecting: SQLITE_DONE)
+        }
+    }
+
+    /// Sessions starting at or after `date` (all when nil), oldest first.
+    public func sessions(since date: Date? = nil) throws -> [PracticeSession] {
+        var result: [PracticeSession] = []
+        try withStatement("SELECT id, song_id, start, seconds FROM practice_sessions WHERE start >= ?1 ORDER BY start;") { stmt in
+            sqlite3_bind_double(stmt, 1, date?.timeIntervalSinceReferenceDate ?? -Double.greatestFiniteMagnitude)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let idText = sqlite3_column_text(stmt, 0),
+                      let id = UUID(uuidString: String(cString: idText)) else { continue }
+                let song = sqlite3_column_text(stmt, 1).flatMap { UUID(uuidString: String(cString: $0)) }
+                result.append(PracticeSession(id: id, songID: song,
+                                              start: Date(timeIntervalSinceReferenceDate: sqlite3_column_double(stmt, 2)),
+                                              seconds: sqlite3_column_double(stmt, 3)))
+            }
+        }
+        return result
     }
 
     // MARK: - SQLite helpers

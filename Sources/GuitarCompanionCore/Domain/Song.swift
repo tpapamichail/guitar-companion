@@ -40,6 +40,8 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     public var practice = PracticeSettings()
     public var mixes: [SavedMix] = []
     public var analysis: SongAnalysis?
+    /// Guitar recordings aligned to the song, newest last.
+    public var takes: [Take] = []
 
     public init(id: UUID, title: String, artist: String, album: String, durationSeconds: Double,
                 sampleRate: Double, sourceFileName: String, originalPath: String,
@@ -85,5 +87,6 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         practice = try c.decodeIfPresent(PracticeSettings.self, forKey: .practice) ?? PracticeSettings()
         mixes = try c.decodeIfPresent([SavedMix].self, forKey: .mixes) ?? []
         analysis = try c.decodeIfPresent(SongAnalysis.self, forKey: .analysis)
+        takes = try c.decodeIfPresent([Take].self, forKey: .takes) ?? []
     }
 }

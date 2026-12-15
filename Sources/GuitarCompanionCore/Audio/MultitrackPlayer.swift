@@ -42,12 +42,18 @@ public final class MultitrackPlayer {
     /// Plays the count-in clicks before the song starts.
     private let countInNode = AVAudioPlayerNode()
 
-    private enum LaneID: Hashable { case stem(StemKind), click }
+    /// Recorded takes, song-length files played like stems.
+    private var takes: [UUID: (node: AVAudioPlayerNode, file: AVAudioFile)] = [:]
+    private var takeVolumes: [UUID: Float] = [:]
+
+    private enum LaneID: Hashable { case stem(StemKind), click, take(UUID) }
     private struct Lane { let id: LaneID; let node: AVAudioPlayerNode; let file: AVAudioFile }
     /// Every node that plays song-aligned audio, in a stable order.
     private var lanes: [Lane] {
         tracks.keys.sorted().map { Lane(id: .stem($0), node: tracks[$0]!.node, file: tracks[$0]!.file) }
             + (click.map { [Lane(id: .click, node: $0.node, file: $0.file)] } ?? [])
+            + takes.keys.sorted { $0.uuidString < $1.uuidString }
+                .map { Lane(id: .take($0), node: takes[$0]!.node, file: takes[$0]!.file) }
     }
 
     public var metronomeEnabled = false { didSet { applyClickVolume() } }
@@ -165,6 +171,8 @@ public final class MultitrackPlayer {
         tracks.removeAll()
         if let click { engine.detach(click.node) }
         click = nil
+        for (_, take) in takes { engine.detach(take.node) }
+        takes.removeAll()
         startFrame = 0
         if offline, engine.isInManualRenderingMode { engine.disableManualRenderingMode() }
     }
@@ -189,6 +197,36 @@ public final class MultitrackPlayer {
         if wasPlaying { startAll(from: frame) } else { startFrame = frame }
     }
 
+    /// Replaces the recorded takes. Each file must match the stems' length and rate.
+    public func setTakes(_ urls: [UUID: URL]) throws {
+        var files: [UUID: AVAudioFile] = [:]
+        for (id, url) in urls {
+            let file = try AVAudioFile(forReading: url)
+            guard file.length == length, file.processingFormat.sampleRate == sampleRate else {
+                throw PlayerError.mismatchedStems("a take does not match the stems")
+            }
+            files[id] = file
+        }
+        let wasPlaying = isPlaying, frame = currentFrame
+        if wasPlaying { stopNodes(); isPlaying = false }
+        for (_, take) in takes { engine.detach(take.node) }
+        takes.removeAll()
+        for (id, file) in files {
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            engine.connect(node, to: submix, format: file.processingFormat)
+            node.volume = takeVolumes[id] ?? 1
+            takes[id] = (node, file)
+        }
+        if wasPlaying { startAll(from: frame) } else { startFrame = frame }
+    }
+
+    /// Per-take gain (0 mutes). Takes without an entry play at 1.
+    public func setTakeVolumes(_ volumes: [UUID: Float]) {
+        takeVolumes = volumes
+        for (id, take) in takes { take.node.volume = max(0, volumes[id] ?? 1) }
+    }
+
     private func applyClickVolume() {
         click?.node.volume = metronomeEnabled ? max(0, clickVolume) : 0
         countInNode.volume = max(0, clickVolume)
@@ -209,6 +247,27 @@ public final class MultitrackPlayer {
 
     public var currentTime: TimeInterval {
         Double(currentFrame) / sampleRate
+    }
+
+    /// True while an A–B loop is being played.
+    public var isLooping: Bool { isPlaying && scheduledLoop != nil }
+
+    /// Seconds from rendering a frame to hearing it.
+    public var outputLatency: Double {
+        guard !offline else { return 0 }
+        return engine.outputNode.presentationLatency + timePitch.latency + limiter.latency
+    }
+
+    /// Song time (s) being rendered at a host time; negative during the
+    /// count-in, nil when stopped. Not wrapped for loops.
+    public func songTime(atHostTime hostTime: UInt64) -> Double? {
+        songTime(atClock: AVAudioTime.seconds(forHostTime: hostTime))
+    }
+
+    func songTime(atClock seconds: Double) -> Double? {
+        guard isPlaying else { return nil }
+        let frames = Double(anchorFrame) + (seconds - anchorOutputSeconds) * sampleRate * Double(rate)
+        return frames / sampleRate
     }
 
     public func play() {
