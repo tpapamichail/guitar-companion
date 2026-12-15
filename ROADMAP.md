@@ -33,9 +33,24 @@ metronome and count-in; artist filter; shortcuts K, T, B.
 Limits: major/minor triads only (no 7ths, sus, slash chords); constant tempo
 (no tempo maps); 4/4 assumed for bar accents (beats per bar stored for later).
 
-## Phase 4 — Guitar studio
-Audio interface input, low-latency monitoring, recording, tuner, Audio Unit
-effects, practice statistics.
+## Phase 4 — Guitar studio ✅
+Done: input device and channel selection, buffer size, monitoring with
+measured latency, tuner (YIN, ±1 cent on synthetic strings, A4 430–450 Hz),
+input meter with clipping, amp chain (gain/EQ, drive, delay, reverb) with
+Clean/Crunch/Lead presets, any installed Audio Unit effect with its own
+editor, takes recorded in time with the song (latency-compensated, any speed
+and transposition; mute, volume, rename, delete), practice statistics
+(week, last 7 days, streak, most practised songs).
+
+Verified offline (unit tests) and in the app with a synthetic capture: a
+burst recorded at 75 % speed and −2 semitones landed 3 ms from its expected
+song position.
+Not yet verified with a real audio interface: monitoring latency in practice,
+channel routing on multi-input interfaces, the automatic latency figure
+(adjust with *Latency correction*), third-party AU editors.
+Limits: one rig input (mono); the rig follows the input device's output
+(macOS shares one device unit per engine) — choose the interface as the
+system output for lowest latency; no recording while looping.
 
 ## Phase 5 — Distribution
 Self-contained worker (relocatable Python runtime inside the bundle),

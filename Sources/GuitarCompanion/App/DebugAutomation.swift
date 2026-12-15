@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+@preconcurrency import AVFoundation
 import GuitarCompanionCore
 
 /// Debug-only scripted walkthrough of the real UI, used to verify the
@@ -77,6 +78,21 @@ enum DebugAutomation {
             } else {
                 report("FAIL analysis did not finish")
             }
+            // Phase 4: a synthetic take through the real alignment path, then the studio UI.
+            model.setLoop(nil)
+            await model.studio.debugRecordSynthetic(seconds: 3, burstAt: 1)
+            if let take = model.selectedSong?.takes.last,
+               let url = model.manager.takeURLs(for: model.selectedSong!)[take.id] {
+                report(String(format: "take %@ %.3f–%.3f s burst at %.3f s", take.name, take.start, take.end,
+                              DebugAutomation.firstOnset(url) ?? -1))
+            } else {
+                report("FAIL no take")
+            }
+            model.showGuitarPanel = true
+            model.studio.refreshDevices()
+            try? await Task.sleep(for: .seconds(1.0))
+            snapshot(dir, "5-studio", window: String(localized: "Guitar", bundle: .module))
+            NSApp.windows.first { $0.title == String(localized: "Guitar", bundle: .module) }?.close()
             NSApp.appearance = NSAppearance(named: .darkAqua)
             try? await Task.sleep(for: .seconds(1.0))
             snapshot(dir, "3-mixer-dark")
@@ -88,14 +104,32 @@ enum DebugAutomation {
                           model.loop.map { "\($0.start)-\($0.end)" } ?? "none",
                           model.mixer.flatMap(PracticePreset.matching)?.rawValue ?? "custom", model.waveform.count))
             model.stopPlayback()
+            model.studio.finishSession()
+            model.showGuitarPanel = false
+            model.sidebarSelection = .statistics
+            try? await Task.sleep(for: .seconds(1.0))
+            snapshot(dir, "6-statistics")
+            report(String(format: "stats week=%.0fs streak=%d top=%d", model.studio.stats.thisWeekSeconds,
+                          model.studio.stats.streakDays, model.studio.stats.topSongs.count))
             try? await Task.sleep(for: .seconds(0.6))  // let the debounced mixer save land
             report("done")
             NSApp.terminate(nil)
         }
     }
 
-    static func snapshot(_ dir: URL, _ name: String) {
-        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
+    /// First time (s) a take file rises above silence.
+    static func firstOnset(_ url: URL) -> Double? {
+        guard let file = try? AVAudioFile(forReading: url),
+              let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: b)) != nil else { return nil }
+        let x = b.floatChannelData![0]
+        for i in 0..<Int(b.frameLength) where abs(x[i]) > 0.05 { return Double(i) / file.processingFormat.sampleRate }
+        return nil
+    }
+
+    static func snapshot(_ dir: URL, _ name: String, window title: String? = nil) {
+        guard let window = NSApp.windows.first(where: {
+                  $0.isVisible && $0.contentView != nil && (title == nil || $0.title == title) }),
               let view = window.contentView else { return }
         // Force a full redraw so appearance changes reach layer-backed scroll views.
         view.needsDisplay = true

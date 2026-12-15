@@ -89,3 +89,46 @@ public struct TunerReading: Hashable, Sendable {
         return strings.indices.min { abs(Double(strings[$0]) - exact) < abs(Double(strings[$1]) - exact) }! + 1
     }
 }
+
+/// Buffers live input and analyses the latest window every `hop` samples.
+public struct TunerStream: Sendable {
+    public struct Update: Sendable {
+        public var pitch: DetectedPitch?
+        /// Peak level of the window (1 = full scale).
+        public var peak: Float
+        public var isClipping: Bool { peak >= 0.99 }
+    }
+
+    public let sampleRate: Double
+    private let window: Int
+    private let hop: Int
+    private var buffer: [Float] = []
+    private var sinceLast = 0
+
+    public init(sampleRate: Double, window: Int = 4_096, hop: Int = 2_048) {
+        self.sampleRate = sampleRate
+        self.window = window
+        self.hop = hop
+        buffer.reserveCapacity(window * 2)
+    }
+
+    public mutating func feed(_ samples: [Float]) -> [Update] {
+        var updates: [Update] = []
+        var index = 0
+        while index < samples.count {
+            // Samples until the window is full and a hop has elapsed.
+            let needed = max(hop - sinceLast, window - buffer.count, 1)
+            let take = min(samples.count - index, needed)
+            buffer.append(contentsOf: samples[index..<(index + take)])
+            if buffer.count > window { buffer.removeFirst(buffer.count - window) }
+            index += take
+            sinceLast += take
+            if buffer.count == window, sinceLast >= hop {
+                sinceLast = 0
+                let peak = buffer.reduce(0) { max($0, abs($1)) }
+                updates.append(Update(pitch: PitchDetector.detect(buffer, sampleRate: sampleRate), peak: peak))
+            }
+        }
+        return updates
+    }
+}

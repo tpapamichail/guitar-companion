@@ -44,6 +44,7 @@ public final class GuitarRig {
     }
     public private(set) var plugin: AVAudioUnit?
     public private(set) var isRunning = false
+    public var sampleRate: Double { format.sampleRate }
 
     private let engine = AVAudioEngine()
     private let inputMixer = AVAudioMixerNode()

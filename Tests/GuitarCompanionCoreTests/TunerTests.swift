@@ -52,3 +52,28 @@ private func string(_ f: Double, seconds: Double = 0.2, fundamental: Double = 0.
         #expect(TunerReading(frequency: 330, reference: 440).nearestStandardString == 1)
     }
 }
+
+@Suite struct TunerStreamTests {
+    private func sine(_ f: Double, count: Int, from start: Int = 0, amplitude: Float = 0.4) -> [Float] {
+        (start..<(start + count)).map { amplitude * Float(sin(2 * .pi * f * Double($0) / 48_000)) }
+    }
+
+    @Test func emitsAReadingEveryHopOnceTheWindowIsFull() {
+        var stream = TunerStream(sampleRate: 48_000, window: 4_096, hop: 2_048)
+        #expect(stream.feed(sine(110, count: 3_000)).isEmpty)
+        let updates = stream.feed(sine(110, count: 5_200, from: 3_000))
+        #expect(updates.count == 3)   // at 4096, 6144 and 8192 samples
+        let last = try! #require(updates.last)
+        #expect(abs((last.pitch?.frequency ?? 0) - 110) < 0.3)
+        #expect(abs(last.peak - 0.4) < 0.01)
+    }
+
+    @Test func reportsClippingAndSilence() {
+        var stream = TunerStream(sampleRate: 48_000, window: 2_048, hop: 2_048)
+        let loud = stream.feed(sine(220, count: 2_048, amplitude: 1.2)).last!
+        #expect(loud.isClipping)
+        let quiet = stream.feed([Float](repeating: 0, count: 2_048)).last!
+        #expect(quiet.pitch == nil)
+        #expect(!quiet.isClipping)
+    }
+}

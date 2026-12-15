@@ -32,15 +32,23 @@ final class AppModel {
     var selectedSongID: UUID?
     /// Sidebar selection mapped onto the library query.
     var sidebarSelection: SidebarItem? {
-        get { query.artist.map(SidebarItem.artist) ?? .section(query.section) }
+        get {
+            if showStatistics { return .statistics }
+            return query.artist.map(SidebarItem.artist) ?? .section(query.section)
+        }
         set {
             switch newValue {
-            case .section(let section): query.section = section; query.artist = nil
-            case .artist(let name): query.section = .all; query.artist = name
+            case .section(let section): query.section = section; query.artist = nil; showStatistics = false
+            case .artist(let name): query.section = .all; query.artist = name; showStatistics = false
+            case .statistics: showStatistics = true; studio.refreshStats()
             case nil: break
             }
         }
     }
+    var showStatistics = false
+    /// Guitar input, tuner, takes and statistics.
+    let studio = StudioModel()
+    var showGuitarPanel = false
     var visibleSongs: [Song] { query.apply(to: songs) }
     var selectedSong: Song? { songs.first { $0.id == selectedSongID } }
 
@@ -105,8 +113,18 @@ final class AppModel {
             client = nil
             workerStatus = .unavailable(String(localized: "The AI worker is not configured. See README → Worker setup.", bundle: .module))
         }
-        player.onPlaybackFinished = { [weak self] in self?.isPlaying = false }
+        player.onPlaybackFinished = { [weak self] in
+            self?.studio.stopRecording()
+            self?.studio.playbackStopped()
+            self?.isPlaying = false
+        }
+        studio.app = self
         reloadSongs()
+        studio.refreshStats()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.studio.finishSession() }
+        }
         Task { await connectWorker() }
         #if DEBUG
         DebugAutomation.runIfRequested(self)
@@ -235,6 +253,8 @@ final class AppModel {
     func loadPlayer(for song: Song) {
         guard song.hasStems else { return }
         if loadedSongID == song.id { return }
+        studio.stopRecording()
+        studio.finishSession()
         do {
             try player.load(stems: manager.stemURLs(for: song))
             let state = song.mixer ?? MixerState(stems: Array(song.stems.keys))
@@ -247,6 +267,7 @@ final class AppModel {
             player.loop = nil
             loadedSongID = song.id
             isPlaying = false
+            reloadTakes()
             loadWaveform(for: song)
             prepareAnalysis(for: song)
         } catch {
@@ -256,6 +277,8 @@ final class AppModel {
     }
 
     func unloadPlayer() {
+        studio.stopRecording()
+        studio.finishSession()
         player.unload()
         loadedSongID = nil
         mixer = nil
@@ -291,12 +314,14 @@ final class AppModel {
     // MARK: - Practice: speed, pitch, loops
 
     func setRate(_ rate: Float) {
+        studio.stopRecording()
         player.rate = rate
         practice.rate = player.rate
         persistPractice()
     }
 
     func setPitch(_ semitones: Float) {
+        studio.stopRecording()
         player.pitchSemitones = semitones.rounded()
         practice.pitchSemitones = player.pitchSemitones
         persistPractice()
@@ -315,6 +340,7 @@ final class AppModel {
     }
 
     func setLoop(_ region: LoopRegion?) {
+        if region != nil { studio.stopRecording() }
         loop = region
         player.loop = region
     }
@@ -367,20 +393,62 @@ final class AppModel {
     func togglePlayback() {
         guard loadedSongID != nil else { return }
         if player.isPlaying {
+            studio.stopRecording()
             player.pause()
+            studio.playbackStopped()
         } else {
             player.play()
             markPracticed()
+            if let id = loadedSongID { studio.playbackStarted(song: id) }
         }
         isPlaying = player.isPlaying
     }
 
     func stopPlayback() {
+        studio.stopRecording()
         player.stop()
+        studio.playbackStopped()
         isPlaying = false
     }
 
-    func seek(to time: TimeInterval) { player.seek(to: time) }
+    func seek(to time: TimeInterval) {
+        studio.stopRecording()
+        player.seek(to: time)
+    }
+
+    // MARK: - Takes
+
+    /// Hands the loaded song's takes and their levels to the player.
+    func reloadTakes() {
+        guard let id = loadedSongID, let song = songs.first(where: { $0.id == id }) else { return }
+        do {
+            try player.setTakes(manager.takeURLs(for: song))
+            player.setTakeVolumes(Dictionary(uniqueKeysWithValues: song.takes.map { ($0.id, $0.effectiveVolume) }))
+        } catch {
+            show(error)
+        }
+    }
+
+    func updateTake(_ take: Take, in song: Song, _ change: (inout Take) -> Void) {
+        guard var current = songs.first(where: { $0.id == song.id }),
+              let index = current.takes.firstIndex(where: { $0.id == take.id }) else { return }
+        change(&current.takes[index])
+        save(current)
+        if current.id == loadedSongID {
+            player.setTakeVolumes(Dictionary(uniqueKeysWithValues: current.takes.map { ($0.id, $0.effectiveVolume) }))
+        }
+    }
+
+    func deleteTake(_ take: Take, in song: Song) {
+        guard let current = songs.first(where: { $0.id == song.id }) else { return }
+        do {
+            _ = try manager.deleteTake(take, from: current)
+            reloadSongs()
+            if current.id == loadedSongID { reloadTakes() }
+        } catch {
+            show(error)
+        }
+    }
 
     func updateMixer(_ transform: (inout MixerState) -> Void) {
         guard var state = mixer, let id = loadedSongID else { return }
@@ -522,6 +590,7 @@ final class AppModel {
 enum SidebarItem: Hashable {
     case section(LibrarySection)
     case artist(String)
+    case statistics
 }
 
 struct AlertContent: Identifiable {

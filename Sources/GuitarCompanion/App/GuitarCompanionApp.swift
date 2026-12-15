@@ -23,6 +23,15 @@ struct GuitarCompanionApp: App {
         .defaultSize(width: 1320, height: 820)
         .commands { AppCommands(model: model) }
 
+        Window(String(localized: "Guitar", bundle: .module), id: GuitarPanel.windowID) {
+            GuitarPanel()
+                .environment(model)
+                .frame(minWidth: 380, idealWidth: 400, minHeight: 560, idealHeight: 780)
+                .tint(Theme.accent)
+        }
+        .defaultSize(width: 400, height: 780)
+        .windowResizability(.contentMinSize)
+
         Settings {
             SettingsView().environment(model).tint(Theme.accent)
         }
@@ -82,6 +91,15 @@ struct AppCommands: Commands {
             Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
                 .keyboardShortcut("b", modifiers: [])
                 .disabled(model.analysis == nil)
+            Divider()
+            Button(model.studio.isRecording ? String(localized: "Stop Recording", bundle: .module)
+                                            : String(localized: "Record", bundle: .module)) {
+                Task { await model.studio.toggleRecording() }
+            }
+            .keyboardShortcut("r", modifiers: [])
+            .disabled(!model.studio.isRecording && model.studio.recordingBlockReason != nil)
+            Button(String(localized: "Show Guitar Panel", bundle: .module)) { model.showGuitarPanel.toggle() }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
         }
     }
 }

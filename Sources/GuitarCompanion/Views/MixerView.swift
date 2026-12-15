@@ -178,6 +178,15 @@ struct TransportBar: View {
             Button { model.stopPlayback() } label: { Image(systemName: "stop.fill").font(.title3) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Stop", bundle: .module))
+            Button { Task { await model.studio.toggleRecording() } } label: {
+                Image(systemName: model.studio.isRecording ? "record.circle.fill" : "record.circle").font(.title3)
+                    .foregroundStyle(model.studio.isRecording ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .symbolEffect(.pulse, isActive: model.studio.isRecording)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.studio.isRecording && model.studio.recordingBlockReason != nil)
+            .help(model.studio.recordingBlockReason ?? String(localized: "Record a take (R)", bundle: .module))
+            .accessibilityLabel(Text(model.studio.isRecording ? "Stop Recording" : "Record", bundle: .module))
 
             TimelineView(.periodic(from: .now, by: 1.0 / 20)) { _ in
                 let duration = model.player.duration

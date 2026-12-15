@@ -44,10 +44,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
+  <key>NSMicrophoneUsageDescription</key><string>Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.</string>
   <key>GCWorkerPython</key><string>$PYTHON</string>
 </dict>
 </plist>
 PLIST
+mkdir -p "$APP/Contents/Resources/el.lproj" "$APP/Contents/Resources/en.lproj"
+cat > "$APP/Contents/Resources/el.lproj/InfoPlist.strings" <<'STRINGS'
+"NSMicrophoneUsageDescription" = "Το Guitar Companion ακούει την είσοδο της κιθάρας σας για το κουρδιστήρι, το monitoring και την εγγραφή. Ο ήχος μένει σε αυτό το Mac.";
+STRINGS
+cat > "$APP/Contents/Resources/en.lproj/InfoPlist.strings" <<'STRINGS'
+"NSMicrophoneUsageDescription" = "Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.";
+STRINGS
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --sign - --timestamp=none "$APP"
 echo "Built: $APP"

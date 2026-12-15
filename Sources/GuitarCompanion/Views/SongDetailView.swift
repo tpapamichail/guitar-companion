@@ -18,6 +18,7 @@ struct SongDetailView: View {
                     }
                     PracticeView(song: song)
                     MixerView(song: song)
+                    TakesView(song: song)
                 } else if !song.hasStems {
                     SeparationSetupView(song: song)
                 }

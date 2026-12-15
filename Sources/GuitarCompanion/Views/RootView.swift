@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -15,7 +16,9 @@ struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
             Group {
-                if let song = model.selectedSong {
+                if model.showStatistics {
+                    StatisticsView()
+                } else if let song = model.selectedSong {
                     SongDetailView(song: song)
                 } else {
                     EmptyLibraryView()
@@ -23,6 +26,16 @@ struct RootView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if model.loadedSongID != nil { TransportBar() }
+            }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        model.showGuitarPanel.toggle()
+                    } label: {
+                        Label(String(localized: "Guitar", bundle: .module), systemImage: "guitars")
+                    }
+                    .help(String(localized: "Guitar input, tuner and effects", bundle: .module))
+                }
             }
         }
         .fileImporter(isPresented: $model.isImporting, allowedContentTypes: Self.importTypes,
@@ -44,7 +57,13 @@ struct RootView: View {
                 Alert(title: Text(content.title), message: Text(content.message))
             }
         }
-        .onChange(of: model.selectedSongID) { _, _ in
+        .onChange(of: model.showGuitarPanel) { _, show in
+            guard show else { return }
+            openWindow(id: GuitarPanel.windowID)
+            model.showGuitarPanel = false
+        }
+        .onChange(of: model.selectedSongID) { _, new in
+            if new != nil { model.showStatistics = false }
             if let song = model.selectedSong, song.hasStems, model.job?.songID != song.id {
                 model.loadPlayer(for: song)
             }
@@ -67,6 +86,10 @@ struct SidebarView: View {
                     .tag(SidebarItem.section(.favorites))
                 Label(String(localized: "Recently Practiced", bundle: .module), systemImage: "clock")
                     .tag(SidebarItem.section(.recent))
+            }
+            Section(String(localized: "Studio", bundle: .module)) {
+                Label(String(localized: "Practice Statistics", bundle: .module), systemImage: "chart.bar")
+                    .tag(SidebarItem.statistics)
             }
             let artists = LibraryQuery.artists(in: model.songs)
             if !artists.isEmpty {

@@ -8,7 +8,7 @@ multitrack mixer. No accounts, no cloud, no telemetry.
 The app **extracts** existing recorded parts. It never synthesizes, clones
 or imitates any voice.
 
-## Status: Phase 3 (intelligent practice)
+## Status: Phase 4 (guitar studio)
 
 Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 
@@ -53,6 +53,16 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 * Persistent SQLite library: search, sort, favorites, recently practiced,
   remove song / delete generated stems, per-song mixer restored.
 * Clipping protection on every export (one static gain, reported).
+* **Guitar studio**: guitar input from any audio interface (device, channel,
+  buffer size), monitoring with the measured latency shown, chromatic tuner
+  with string number and adjustable A4, input level and clipping meter, amp
+  chain (gain, bass/mid/treble, drive, delay, reverb) with Clean/Crunch/Lead
+  presets, plus any installed Audio Unit effect and its editor.
+* **Takes**: record yourself over the song (R). Takes are latency-compensated,
+  aligned to the song at any practice speed or transposition, and play back
+  in sync with the stems (mute, volume, rename, delete).
+* **Practice statistics**: time this week, last 7 days, streak, most practised
+  songs — counted only while a song plays, stored locally.
 * English and Greek localization; dark and light mode.
 
 See [ROADMAP.md](ROADMAP.md) for what comes next and
@@ -112,7 +122,12 @@ re-downloading it in integration tests.
 3. Practice: pick a preset (e.g. *Guitar Practice* to play along without the
    original guitar), slow down, drag over the waveform to loop a passage,
    save loops you return to.
-4. **Export** the vocals, the backing track or your mix as WAV or FLAC.
+4. **Export** the vocals, the backing track or your mix as WAV, FLAC or MP3.
+5. **Guitar** (toolbar or ⇧⌘G) opens the guitar window: switch on the input
+   (macOS asks for microphone access once), pick the interface and channel,
+   tune, shape the sound. Press **R** to record a take over the song; clear an
+   A–B loop first. If takes sound early or late on your interface, adjust
+   *Latency correction*.
 
 | Shortcut | Action |
 |---|---|
@@ -125,6 +140,8 @@ re-downloading it in integration tests.
 | K | metronome on / off |
 | T | tap tempo |
 | B | beat 1 at the playhead |
+| R | record / stop take |
+| ⇧⌘G | guitar window |
 | ⌘O | import |
 
 ## Privacy
@@ -136,6 +153,10 @@ download when a model is first used — the vocal model from Hugging Face
 used by mlx-audio-separator — plus the separator's model index from GitHub. There is
 no analytics or telemetry. Checkpoints are loaded with
 `torch.load(weights_only=True)` (no pickled code is executed).
+
+The microphone (guitar input) is opened only when you switch on *Guitar
+Input*; captured audio is written only to takes you record, inside the
+library folder. Practice statistics stay in the local database.
 
 ## Licenses
 
