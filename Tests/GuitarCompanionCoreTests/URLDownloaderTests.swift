@@ -26,6 +26,16 @@ import Testing
         #expect(!args.contains { $0.hasPrefix("--exec") })
     }
 
+    @Test func extractsAudioToAFormatTheImporterAccepts() throws {
+        // Sites often serve their best audio as Opus in WebM, which the importer rejects.
+        let url = try URLDownloader.validate("https://example.com/v")
+        let args = URLDownloader.arguments(for: url, outputTemplate: "/w/download.%(ext)s")
+        let format = try #require(args.firstIndex(of: "--audio-format")).advanced(by: 1)
+        #expect(args.contains("--extract-audio"))
+        #expect(args[format] == "wav")
+        #expect(AudioImporter.supportedExtensions.contains(args[format]))
+    }
+
     /// An executable standing in for yt-dlp: logs its arguments, copies a WAV
     /// to the `-o` location and prints the final path (or runs `body`).
     func stub(_ dir: URL, body: String? = nil) throws -> URL {

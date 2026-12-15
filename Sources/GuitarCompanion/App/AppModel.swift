@@ -83,7 +83,8 @@ final class AppModel {
     /// Optional web import (yt-dlp installed separately).
     var isURLImportPresented = false
     var urlImportTask: Task<Void, Never>?
-    var ytDlp: URL? { ToolLocator.ytDlp() }
+    /// yt-dlp, usable only together with FFmpeg (audio is decoded to WAV).
+    var ytDlp: URL? { ToolLocator.ffmpeg() == nil ? nil : ToolLocator.ytDlp() }
     private(set) var importInProgress = false
     private(set) var exportInProgress = false
 

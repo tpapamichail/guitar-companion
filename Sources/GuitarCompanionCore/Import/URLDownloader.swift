@@ -9,7 +9,7 @@ public enum URLDownloadError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidAddress: "Enter a web address starting with https:// or http://."
-        case .toolMissing: "yt-dlp is not installed. Install it with Homebrew: brew install yt-dlp"
+        case .toolMissing: "yt-dlp and FFmpeg are needed. Install them with Homebrew: brew install yt-dlp ffmpeg"
         case .failed(let message): "The download failed: \(message)"
         case .unexpectedOutput: "The downloader reported an unexpected file."
         }
@@ -47,6 +47,9 @@ public struct URLDownloader: Sendable {
             "--ignore-config", "--no-playlist", "--no-cache-dir", "--no-progress", "--no-mtime",
             "--restrict-filenames", "--no-part",
             "-f", "bestaudio/best",
+            // Decode to WAV (needs ffmpeg): the best stream is often Opus/WebM, which
+            // the importer does not read; WAV avoids a second lossy encode.
+            "--extract-audio", "--audio-format", "wav",
             "-o", outputTemplate,
             "--print", "after_move:filepath",
             "--", url.absoluteString,
