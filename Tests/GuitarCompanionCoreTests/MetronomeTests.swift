@@ -262,3 +262,39 @@ extension MetronomePlaybackTests {
         #expect(a.practiceBPM(rate: 1, at: 1.75) == 90)
     }
 }
+
+extension ClickTrackTests {
+    @Test func renderedGroupAccentsAreBetweenDownbeatsAndOrdinaryClicks() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("groups.wav")
+        try ClickTrack.write(to: url, beats: [0, 0.25, 0.5], downbeats: [0], groups: [2],
+                             frames: 44100, sampleRate: 44100)
+        let first = try audioLevelDB(url, 0, 0.02)
+        let plain = try audioLevelDB(url, 0.25, 0.27)
+        let group = try audioLevelDB(url, 0.5, 0.52)
+        #expect(first > group && group > plain)
+    }
+}
+
+extension MetronomePlaybackTests {
+    @Test func compoundCountInLightsAndSoundShareTheSameSubdivision() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        var song = grid
+        song.detectedMeter = MeterEstimate(meter: .sixEight, offset: 0, division: 3, confidence: 1)
+        p.countIn = CountIn(bars: 1, analysis: song)
+        p.play()
+        let audio = try p.renderOffline(seconds: 0.52)
+        let clicks = onsets(audio)
+        #expect(clicks.count == 4)
+        for (i, time) in clicks.enumerated() {
+            #expect(abs(time - Double(i) / 6) < 0.015)
+        }
+        let light = try #require(p.metronomeBeat(for: song))
+        #expect(light.number == 4 && light.pulse > 0.75 && light.isCountingIn)
+        _ = try p.renderOffline(seconds: 0.58)
+        #expect(abs(p.currentTime - 0.1) < 0.02)
+    }
+}

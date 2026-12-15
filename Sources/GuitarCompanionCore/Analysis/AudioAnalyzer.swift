@@ -35,6 +35,25 @@ public enum AudioAnalyzer {
                                     detectedFirstBeat: tempo.firstBeat, detectedKey: key.confidence > 0 ? key.key : nil,
                                     keyConfidence: key.confidence, chords: chords)
         analysis.detectedBeats = tempo.beats
+        if let grid {
+            let bass = try stems[.bass].map { try mono(of: [$0]).0 }
+            analysis.detectedMeter = MeterEstimator.estimate(beats: grid, drums: rhythm, bass: bass,
+                                                              sampleRate: sampleRate, chords: chords)
+            // Materialise the notated units once. Audio, visuals and corrections
+            // use exactly these timestamps, even at the edges of a loop.
+            if let estimate = analysis.detectedMeter, estimate.division > 1 {
+                let ticks = MeterEstimator.subdivide(grid, division: estimate.division, duration: duration)
+                analysis.detectedFirstBeat = ticks[0]
+                if tempo.beats != nil { analysis.detectedBeats = ticks }
+                // A tracker locked to half notes in a simple meter. Display
+                // the recovered quarter-note tempo, one click per pulse.
+                if estimate.meter.denominator == 4 {
+                    analysis.detectedBPM *= Double(estimate.division)
+                    analysis.detectedMeter = MeterEstimate(meter: estimate.meter, offset: estimate.offset,
+                                                           division: 1, confidence: estimate.confidence)
+                }
+            }
+        }
         return analysis
     }
 

@@ -447,8 +447,8 @@ public final class MultitrackPlayer {
             let period = 60 / countIn.bpm
             let beats = (0..<countIn.beats).map { Double($0) * period }
             let downbeats = Set(stride(from: 0, to: countIn.beats, by: countIn.beatsPerBar))
-            countInNode.scheduleBuffer(ClickTrack.buffer(beats: beats, downbeats: downbeats, frames: lead,
-                                                        sampleRate: sampleRate), at: nil)
+            countInNode.scheduleBuffer(ClickTrack.buffer(beats: beats, downbeats: downbeats, groups: countIn.groups,
+                                                        frames: lead, sampleRate: sampleRate), at: nil)
         }
         let delayed = lead > 0 ? AVAudioTime(sampleTime: lead, atRate: sampleRate) : nil
 

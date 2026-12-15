@@ -25,14 +25,7 @@ extension AppModel {
             self.analysisInProgress = false
             switch result {
             case .success(var fresh):
-                // Keep the user's corrections across re-analysis.
-                if let previous {
-                    fresh.bpmOverride = previous.bpmOverride
-                    fresh.firstBeatOverride = previous.firstBeatOverride
-                    fresh.keyOverride = previous.keyOverride
-                    fresh.beatsPerBar = previous.beatsPerBar
-                    fresh.barOffset = previous.barOffset
-                }
+                if let previous { fresh.restoreCorrections(from: previous) }
                 self.store(fresh, songID: id)
             case .failure(let error):
                 Logger(subsystem: "GuitarCompanion", category: "analysis").error("\(error.localizedDescription, privacy: .public)")
@@ -134,7 +127,7 @@ extension AppModel {
                 do {
                     let partial = url.appendingPathExtension("partial")
                     try ClickTrack.write(to: partial, beats: grid.beats, downbeats: grid.downbeats,
-                                         frames: frames, sampleRate: sampleRate)
+                                         groups: grid.groups, frames: frames, sampleRate: sampleRate)
                     try FileManager.default.moveItem(at: partial, to: url)
                     // Older click tracks of this song are no longer needed.
                     let others = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []

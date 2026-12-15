@@ -155,6 +155,9 @@
 "Single Stem" = "Μεμονωμένο stem";
 
 /* Phase 3: analysis, metronome, count-in */
+"%d clicks per pulse" = "%d κλικ ανά παλμό";
+"Time signature" = "Μουσικό μέτρο";
+"Automatic (%@)" = "Αυτόματο (%@)";
 "+1 BPM" = "+1 BPM";
 "−1 BPM" = "−1 BPM";
 "Analyse Again" = "Νέα ανάλυση";
@@ -328,7 +331,7 @@
 "Turn off guitar input and monitoring" = "Απενεργοποίηση εισόδου κιθάρας και παρακολούθησης";
 "Visual metronome" = "Οπτικός μετρονόμος";
 "Beat %d of %d" = "Χτύπος %d από %d";
-"Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero." = "Το πορτοκαλί δείχνει τον πρώτο χτύπο. Για οπτικό παλμό χωρίς ήχο, ενεργοποίησε τον μετρονόμο και χαμήλωσε την έντασή του στο μηδέν.";
+"Orange marks beat one. Teal rings mark group starts. For a silent pulse, turn the metronome volume down to zero." = "Το πορτοκαλί δείχνει τον πρώτο χρόνο του μέτρου. Οι τιρκουάζ κύκλοι δείχνουν την αρχή κάθε ομάδας. Για οπτικό παλμό χωρίς ήχο, χαμήλωσε την ένταση του μετρονόμου στο μηδέν.";
 
 /* Lyrics */
 "Add Lyrics…" = "Προσθήκη στίχων…";
