@@ -52,6 +52,9 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   shows its uncertainty (≈ tempo, ≈ on uncertain chords, confidence in tooltips) and can
   be corrected: half/double/±1 BPM, tap tempo, "beat 1 here", key picker.
   Chords and key are shown as heard after transposition.
+* **Guitar chord guide** with numbered diagrams for all 24 major and minor
+  triads in standard tuning. A moving dot cues the next change over the
+  final four beats, following speed, loops and count-in.
 * Metronome on the beat grid and a 1–2 bar count-in, both following the
   practice speed, loops and seeks.
 * Library sidebar lists artists to filter by.

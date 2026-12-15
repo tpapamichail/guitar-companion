@@ -76,11 +76,57 @@ private func onsets(_ b: AVAudioPCMBuffer, threshold: Float = 0.05) -> [Double] 
         p.countIn = CountIn(beats: 4, bpm: 120)
         p.seek(to: 1.0)
         p.play()
+        let a = SongAnalysis(stemsFolder: "job", detectedBPM: 120, bpmConfidence: 1, detectedFirstBeat: 0,
+                             detectedKey: nil, keyConfidence: 0, chords: [
+                                ChordSegment(start: 0, end: 3, chord: Chord(root: 9, isMinor: true), confidence: 1)
+                             ])
         let first = try p.renderOffline(seconds: 1.0)
+        let cue = p.chordGuide(for: a, transpose: 0)
+        #expect(cue.current == nil && cue.next?.chord.name == "Am")
+        #expect(abs((cue.secondsRemaining ?? 0) - 1) < 0.01)
         #expect(abs(p.currentTime - 1.0) < 0.001)           // still counting in
         #expect(onsets(first, threshold: 0.05).count == 2)   // clicks at 0 and 0.5 s
         _ = try p.renderOffline(seconds: 1.5)
+        #expect(p.chordGuide(for: a, transpose: 0).current?.chord.name == "Am")
         #expect(abs(p.currentTime - 1.5) < 0.02)             // song started at 2.0 s
+    }
+
+    @Test func refreshingTheSameClickFileDoesNotSkipTheCountIn() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        p.countIn = CountIn(beats: 4, bpm: 120)
+        p.play()
+        _ = try p.renderOffline(seconds: 0.25)
+        try p.setClickTrack(dir.appendingPathComponent("click.wav"))
+        _ = try p.renderOffline(seconds: 1)
+        #expect(p.currentTime == 0)
+        _ = try p.renderOffline(seconds: 1)
+        #expect(abs(p.currentTime - 0.25) < 0.02)
+    }
+
+    @Test func guideTracksRateSeekPauseAndAudioLoopWrap() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        let a = SongAnalysis(stemsFolder: "job", detectedBPM: 120, bpmConfidence: 1, detectedFirstBeat: 0,
+                             detectedKey: nil, keyConfidence: 0, chords: [
+                                ChordSegment(start: 0, end: 2, chord: Chord(root: 2, isMinor: false), confidence: 1),
+                                ChordSegment(start: 2, end: 4, chord: Chord(root: 9, isMinor: true), confidence: 1)
+                             ])
+        p.loop = LoopRegion(start: 1.25, end: 3)
+        p.rate = 0.5
+        p.seek(to: 2.5)
+        p.play()
+        _ = try p.renderOffline(seconds: 0.8)
+        let before = p.chordGuide(for: a, transpose: 0)
+        #expect(before.current?.chord.name == "Am" && before.next?.chord.name == "D")
+        #expect(abs((before.secondsRemaining ?? 0) - 0.2) < 0.01)
+        _ = try p.renderOffline(seconds: 0.25)
+        let after = p.chordGuide(for: a, transpose: 0)
+        #expect(after.isOnset && after.current?.chord.name == "D")
+        p.pause()
+        p.seek(to: 1.75)
+        let paused = p.chordGuide(for: a, transpose: 1)
+        #expect(paused.next?.chord.name == "Bbm" && paused.secondsRemaining == 0.5)
     }
 
     @Test func songAudioStartsExactlyAfterTheCountIn() throws {

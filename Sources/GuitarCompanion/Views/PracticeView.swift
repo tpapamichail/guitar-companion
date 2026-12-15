@@ -9,11 +9,7 @@ struct PracticeView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let mixer = model.mixer { QuickMixBar(mixer: mixer) }
-            HStack(spacing: 10) {
-                CurrentChordView()
-                Spacer(minLength: 4)
-                LoopControls(song: song)
-            }
+            ChordGuideView()
             VStack(spacing: 4) {
                 WaveformView().frame(height: model.focusMode ? 170 : 116)
                 if model.analysis != nil || model.analysisInProgress {
@@ -22,10 +18,18 @@ struct PracticeView: View {
             }
             TempoKeyBar()
             Divider()
-            HStack(alignment: .top, spacing: 28) {
-                SpeedControl()
-                PitchControl()
-                Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    SpeedControl()
+                    PitchControl()
+                    Spacer(minLength: 0)
+                    LoopControls(song: song).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    LoopControls(song: song)
+                    HStack(alignment: .top, spacing: 24) { SpeedControl(); PitchControl() }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(16)
@@ -194,12 +198,12 @@ struct ChordLaneView: View {
                         let label = Text(name)
                             .font(.body.weight(.semibold)).foregroundColor(.primary)
                         var resolved = context.resolve(label)
-                        if resolved.measure(in: rect.size).width + 4 > rect.width {
+                        if resolved.measure(in: CGSize(width: .infinity, height: rect.height)).width + 4 > rect.width {
                             // Narrow segment: try a smaller size before giving up on the name.
                             resolved = context.resolve(Text(name)
                                 .font(.system(size: 8, weight: .semibold)).foregroundColor(.primary))
                         }
-                        if resolved.measure(in: rect.size).width + 2 <= rect.width {
+                        if resolved.measure(in: CGSize(width: .infinity, height: rect.height)).width + 2 <= rect.width {
                             context.draw(resolved, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
                         }
                     }
@@ -217,40 +221,6 @@ struct ChordLaneView: View {
                 }
             }
         }
-    }
-}
-
-/// The chord at the playhead, large, with the next one.
-struct CurrentChordView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
-            if let analysis = model.analysis {
-                let now = model.player.currentTime
-                let current = analysis.chord(at: now)
-                let next = analysis.nextChord(after: now, loop: model.loop)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(name(current))
-                        .font(.system(size: model.focusMode ? 64 : 38, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.ink)
-                    if let next {
-                        Text("→ \(name(next))")
-                            .font(.system(size: model.focusMode ? 40 : 25, weight: .medium, design: .rounded))
-                    }
-                }
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .accessibilityElement(children: .combine)
-            } else {
-                Label(String(localized: "Practice", bundle: .module), systemImage: "metronome")
-                    .font(.title2.weight(.semibold))
-            }
-        }
-    }
-
-    private func name(_ segment: ChordSegment?) -> String {
-        guard let segment, let chord = segment.chord else { return "–" }
-        return (segment.isUncertain ? "≈" : "") + chord.transposed(by: model.transposition).name
     }
 }
 

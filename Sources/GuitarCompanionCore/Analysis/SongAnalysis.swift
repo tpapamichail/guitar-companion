@@ -91,13 +91,7 @@ extension SongAnalysis {
 
     /// The next distinct harmony that will actually play, including wrapping at B.
     public func nextChord(after time: Double, loop: LoopRegion?) -> ChordSegment? {
-        let current = chord(at: time)?.chord
-        func different(_ segment: ChordSegment) -> Bool { segment.chord != nil && segment.chord != current }
-        if let next = chords.first(where: { $0.start > time && $0.start < (loop?.end ?? .infinity) && different($0) }) {
-            return next
-        }
-        guard let loop else { return nil }
-        return chords.first { $0.end > loop.start && $0.start < loop.end && different($0) }
+        nextEntry(after: time, loop: loop)?.segment
     }
 }
 

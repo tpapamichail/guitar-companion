@@ -81,6 +81,16 @@ restores the previous mix, position and loop if the song is still selected.
   The ≈ symbol marks low confidence. The main BPM follows playback speed.
   Correct the original tempo
   (½×, 2×, ±1, Tap) and the key; set beat 1 with B.
+* **Chord guide** shows the current and upcoming shapes in standard tuning.
+  Read strings from low E on the left to high E on the right. Skip strings
+  marked × and play open strings marked ○. Numbers 1–4 mean index through
+  little finger. A horizontal bar means a barre, and a number to the left
+  gives the starting fret. Transposing changes both diagrams.
+* **When to change** — prepare the shape on the right. The dot moves toward
+  the ring over the final four beats. Play as it reaches the ring and the
+  new chord lights up on the left. The time above the line accounts for
+  playback speed. A dash means no clear chord. The timing follows the
+  estimated chord changes, including across A–B repeats and the count-in.
 * **Metronome** (K) and a one- or two-bar **count-in** follow the song's beat,
   speed and loops.
 
