@@ -53,10 +53,10 @@ class Server:
         kind, rid = req["type"], req["id"]
         if kind == "hello":
             self.emit({"type": "hello", "id": rid, "protocol": PROTOCOL_VERSION,
-                       "worker_version": __version__, **self.info})
+                       "worker_version": __version__, "transcription": True, **self.info})
         elif kind == "list_models":
             self.emit({"type": "models", "id": rid, "models": model_entries(self.model_dir)})
-        elif kind == "separate":
+        elif kind in ("separate", "transcribe"):
             self._start_job(req)
         elif kind == "cancel":
             if self._job_id == rid and self._token is not None:
@@ -107,6 +107,9 @@ class Server:
             self.emit({**event, "id": rid})
 
         try:
+            if req["type"] == "transcribe":
+                words = self.engine.transcribe(req["input"], req["language"], token)
+                return {"type": "transcription", "id": rid, "words": words}
             stems = self.engine.separate(req["input"], req["output_dir"], req["model"], emit, token)
             return {"type": "result", "id": rid, "stems": stems,
                     "elapsed_s": round(time.monotonic() - started, 3)}

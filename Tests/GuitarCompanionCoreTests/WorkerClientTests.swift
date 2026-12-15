@@ -21,7 +21,7 @@ func collect(_ stream: AsyncThrowingStream<SeparationUpdate, Error>) async -> ([
     @Test func helloReturnsWorkerInfo() async throws {
         let client = stubClient()
         let info = try await client.hello()
-        #expect(info == WorkerInfo(protocolVersion: 1, device: "gpu:0", separatorVersion: "stub"))
+        #expect(info == WorkerInfo(protocolVersion: 1, device: "gpu:0", separatorVersion: "stub", supportsTranscription: true))
         await client.shutdown()
     }
 

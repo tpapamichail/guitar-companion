@@ -47,6 +47,9 @@ final class AppModel {
     }
     var showStatistics = false
     var focusMode = false
+    enum PracticeDisplay { case diagrams, lyrics, songbook }
+    var practiceDisplay = PracticeDisplay.diagrams
+    var editingLyrics = false
     /// Guitar input, tuner, takes and statistics.
     let studio = StudioModel()
     var showGuitarPanel = false
@@ -275,6 +278,14 @@ final class AppModel {
             workerStatus = .unavailable(error.localizedDescription)
             log.error("Worker unavailable: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    func transcribeVocals(for song: Song, language: String) async throws -> String {
+        guard let client, let input = manager.stemURLs(for: song)[.vocals] else {
+            throw TranscriptionError.unavailable
+        }
+        let words = try await client.transcribe(input: input, language: language)
+        return try Lyrics.transcribed(words, duration: song.durationSeconds)
     }
 
     func startSeparation(for song: Song) {

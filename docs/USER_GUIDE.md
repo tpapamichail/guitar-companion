@@ -2,8 +2,8 @@
 
 Guitar Companion lets you practise along with the original recording of a
 song: it separates the recorded vocals, drums, bass, guitar and other parts
-on your Mac, and you choose what to hear. Nothing is uploaded; no voices are
-generated or imitated.
+on your Mac, and you choose what to hear. Your audio stays on your Mac. The app
+never generates or imitates voices.
 
 Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
 16 GB of memory recommended for 6-stem separation.
@@ -96,6 +96,35 @@ restores the previous mix, position and loop if the song is still selected.
   orange and the remaining beats in teal. For a silent pulse, keep the
   metronome on and turn the click volume down to zero.
 
+### Lyrics and chords
+
+After separation, choose **Lyrics** or **Lyrics + Chords** above the waveform.
+Open **Add Lyrics…** to paste text, import a UTF-8 LRC or TXT file up to 1 MB,
+or search LRCLIB. Check the title and artist before searching. Editing the
+search fields leaves your library metadata unchanged. Select a result to
+preview its text, then click **Save**. The pencil opens the editor again.
+Clear the text and click **Remove Lyrics** to remove the saved copy.
+
+When LRCLIB has no matching recording, choose **Transcribe Vocals** in the
+empty lyrics editor. You can also use it without searching first. Leave
+**Detect language** selected or choose the language of the song, such as
+Greek. The first use downloads about 570 MB. The Mac processes the isolated
+vocals locally with Cohere Transcribe 2 Nano. Review the draft, correct any
+misheard lyrics or line breaks and click **Save**. **Cancel** leaves saved
+lyrics unchanged. The model is trained for speech and can miss or repeat
+words in music. **Stop** discards the result immediately. The worker may
+still be finishing a download or inference before it accepts another job.
+
+* For synced playback, start each line with a timestamp such as
+  `[01:23.45]`. A timestamp with no text marks an instrumental break.
+  Without timestamps on every lyric line, the sheet displays as plain text.
+* Click a timed line to seek. Jumping outside an active loop clears it.
+  Turn off **Auto-scroll** to read ahead while the current line stays highlighted.
+* **Lyrics + Chords** shows the current chord even with plain text.
+  With timed lyrics it also places chord changes above the words, assuming
+  even spacing within each line. These positions are approximate. The chords
+  follow **Transpose**, and ≈ marks a low-confidence chord.
+
 ## 4. Guitar
 
 Click **Guitar** in the toolbar (⇧⌘G).
@@ -160,6 +189,7 @@ song is playing counts. It is stored on this Mac.
 
 ## Privacy
 
-All audio processing happens on your Mac. The app downloads only model
-weights, when a model is first used. There are no accounts, analytics or
-telemetry. Your library lives in `~/Library/Application Support/GuitarCompanion`.
+Audio processing happens on your Mac. Model downloads and web imports need
+network access. **Search LRCLIB** sends the title and artist to LRCLIB only
+when you click it. Saved lyrics work offline. There are no accounts, analytics
+or telemetry. Your library lives in `~/Library/Application Support/GuitarCompanion`.

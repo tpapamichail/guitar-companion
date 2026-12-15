@@ -19,12 +19,24 @@ if [[ "$EMBED_WORKER" != "1" && ! -x "$PYTHON" ]]; then
   "$ROOT/scripts/setup-worker.sh"
 fi
 
-swift build -c "$CONFIG" --arch arm64 --product GuitarCompanion
-BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
+source scripts/swiftpm-clt.sh
+gc_swiftpm build -c "$CONFIG" --arch arm64 --product GuitarCompanion
+BIN="$(gc_swiftpm build -c "$CONFIG" --arch arm64 --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/GuitarCompanion" "$APP/Contents/MacOS/GuitarCompanion"
+EXECUTABLE="$APP/Contents/MacOS/GuitarCompanion"
+cp "$BIN/GuitarCompanion" "$EXECUTABLE"
+# Swift Build also adds the local toolchain as a second Swift runtime path.
+# Remove it from the packaged binary before signing, keeping the system paths.
+if [[ -n "$GC_CLT_ROOT" ]]; then
+  while IFS= read -r path; do
+    if [[ "$path" == "$GC_CLT_ROOT/"* ]]; then
+      codesign --remove-signature "$EXECUTABLE"
+      install_name_tool -delete_rpath "$path" "$EXECUTABLE"
+    fi
+  done < <(otool -l "$EXECUTABLE" | sed -n 's/^ *path \(.*\) (offset [0-9]*)$/\1/p')
+fi
 cp -R "$BIN/GuitarCompanion_GuitarCompanion.bundle" "$APP/Contents/Resources/"
 [[ -f "$ROOT/Resources/AppIcon.icns" ]] && cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 

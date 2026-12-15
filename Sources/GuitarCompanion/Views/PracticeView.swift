@@ -9,7 +9,7 @@ struct PracticeView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let mixer = model.mixer { QuickMixBar(mixer: mixer) }
-            ChordGuideView()
+            PracticeDisplayView(song: song)
             VStack(spacing: 4) {
                 WaveformView().frame(height: model.focusMode ? 170 : 116)
                 if model.analysis != nil || model.analysisInProgress {

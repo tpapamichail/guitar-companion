@@ -5,7 +5,7 @@
 "AI engine unavailable" = "Η μηχανή AI δεν είναι διαθέσιμη";
 "Add to Favorites" = "Προσθήκη στα αγαπημένα";
 "All Songs" = "Όλα τα τραγούδια";
-"All audio processing happens on this Mac. No analytics or telemetry are collected. The network is used only to download model weights when you request a separation." = "Όλη η επεξεργασία ήχου γίνεται σε αυτό το Mac. Δεν συλλέγονται αναλυτικά στοιχεία ή τηλεμετρία. Το δίκτυο χρησιμοποιείται μόνο για τη λήψη μοντέλων όταν ζητάτε διαχωρισμό.";
+"All audio processing happens on this Mac. No analytics or telemetry are collected. Network access is used for model downloads, web imports and optional lyrics searches on LRCLIB." = "Όλη η επεξεργασία ήχου γίνεται σε αυτό το Mac. Δεν συλλέγονται αναλυτικά στοιχεία ή τηλεμετρία. Το δίκτυο χρησιμοποιείται για λήψη μοντέλων, εισαγωγές από το διαδίκτυο και προαιρετική αναζήτηση στίχων στο LRCLIB.";
 "Another song is being separated." = "Γίνεται ήδη διαχωρισμός άλλου τραγουδιού.";
 "Artist" = "Καλλιτέχνης";
 "Back 5 Seconds" = "Πίσω 5 δευτερόλεπτα";
@@ -328,3 +328,37 @@
 "Visual metronome" = "Οπτικός μετρονόμος";
 "Beat %d of %d" = "Χτύπος %d από %d";
 "Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero." = "Το πορτοκαλί δείχνει τον πρώτο χτύπο. Για οπτικό παλμό χωρίς ήχο, ενεργοποίησε τον μετρονόμο και χαμήλωσε την έντασή του στο μηδέν.";
+
+/* Lyrics */
+"Add Lyrics…" = "Προσθήκη στίχων…";
+"Approximate chord positions" = "Κατά προσέγγιση θέσεις συγχορδιών";
+"Auto-scroll" = "Αυτόματη κύλιση";
+"Choose a nonempty UTF-8 lyrics file up to 1 MB." = "Επιλέξτε μη κενό αρχείο στίχων UTF-8 έως 1 MB.";
+"Chord diagrams" = "Διαγράμματα";
+"Click a line to jump to it." = "Πατήστε έναν στίχο για μετάβαση στο σημείο του.";
+"Could not reach LRCLIB. Try again later." = "Αδυναμία σύνδεσης με το LRCLIB. Δοκιμάστε ξανά αργότερα.";
+"Edit Lyrics…" = "Επεξεργασία στίχων…";
+"Import LRC or TXT…" = "Εισαγωγή LRC ή TXT…";
+"Lyrics" = "Στίχοι";
+"Lyrics + Chords" = "Στίχοι + συγχορδίες";
+"No lyrics found. Try transcribing the vocals below." = "Δεν βρέθηκαν στίχοι. Δοκιμάστε τη μεταγραφή φωνητικών παρακάτω.";
+"No lyrics found. Try a different title or artist." = "Δεν βρέθηκαν στίχοι. Δοκιμάστε άλλο τίτλο ή καλλιτέχνη.";
+"Paste plain text or start each line with a time like [01:23.45]." = "Επικολλήστε κείμενο ή βάλτε χρόνο στην αρχή κάθε στίχου, π.χ. [01:23.45].";
+"Plain text" = "Απλό κείμενο";
+"Plain text · Add LRC timestamps to sync lines." = "Απλό κείμενο · Προσθέστε χρόνους LRC για συγχρονισμό.";
+"Please wait before searching again." = "Περιμένετε λίγο πριν αναζητήσετε ξανά.";
+"Remove Lyrics" = "Αφαίρεση στίχων";
+"Search LRCLIB" = "Αναζήτηση στο LRCLIB";
+"Search LRCLIB, transcribe vocals, import a file or paste lyrics." = "Βρείτε στίχους στο LRCLIB, μεταγράψτε τα φωνητικά, εισαγάγετε αρχείο ή επικολλήστε κείμενο.";
+"Search sends the title and artist to LRCLIB. Audio stays on this Mac." = "Η αναζήτηση στέλνει τίτλο και καλλιτέχνη στο LRCLIB. Ο ήχος μένει σε αυτό το Mac.";
+"Synced" = "Συγχρονισμένοι";
+"Language" = "Γλώσσα";
+"Detect language" = "Αυτόματα";
+"Transcribe Vocals" = "Μεταγραφή φωνητικών";
+"Preparing model and transcribing…" = "Προετοιμασία και μεταγραφή…";
+"Runs on this Mac. First use downloads about 570 MB. Check the lyrics before saving." = "Εκτελείται στο Mac σας. Η πρώτη χρήση κατεβάζει περίπου 570 MB. Ελέγξτε τους στίχους πριν τους αποθηκεύσετε.";
+"Draft from vocals. Check the words and timing before saving." = "Προσχέδιο από τα φωνητικά. Ελέγξτε τις λέξεις και τους χρόνους πριν την αποθήκευση.";
+"No timed words detected. Choose the song language and try again." = "Δεν βρέθηκαν λέξεις με χρονισμό. Επιλέξτε τη γλώσσα του τραγουδιού και δοκιμάστε ξανά.";
+"Transcription is unavailable. Update the worker and try again." = "Η μεταγραφή δεν είναι διαθέσιμη. Ενημερώστε τον worker και δοκιμάστε ξανά.";
+"The worker is busy. Try again shortly." = "Η μηχανή AI είναι απασχολημένη. Δοκιμάστε ξανά σε λίγο.";
+"Transcription failed. Check the vocals and the model download." = "Η μεταγραφή απέτυχε. Ελέγξτε τα φωνητικά και τη λήψη του μοντέλου.";

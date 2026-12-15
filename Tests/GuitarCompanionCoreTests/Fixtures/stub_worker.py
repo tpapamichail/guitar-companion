@@ -35,9 +35,17 @@ for line in sys.stdin:
     req = json.loads(line)
     t = req["type"]
     if t == "hello":
-        emit({"type": "hello", "id": req["id"], "protocol": 1, "mlx_device": "gpu:0", "separator_version": "stub", "pid": os.getpid()})
+        emit({"type": "hello", "id": req["id"], "protocol": 1, "mlx_device": "gpu:0", "separator_version": "stub", "transcription": True, "pid": os.getpid()})
     elif t == "list_models":
         emit({"type": "models", "id": req["id"], "models": [{"id": "ok", "display_name": "OK", "architecture": "Stub", "mode": "vocals", "stems": ["vocals", "instrumental"], "quality_tiers": ["balanced"], "approx_download_mb": 1, "license_note": "", "installed": False}]})
+    elif t == "transcribe":
+        emit({"type": "accepted", "id": req["id"]})
+        if req["input"].endswith("slow.wav"):
+            continue
+        if req["language"] == "el" and req["input"] == "/tmp/vocals ; $.wav":
+            emit({"type": "transcription", "id": req["id"], "words": [{"word": "Κύμα", "start": 2.5, "end": 3.0}]})
+        else:
+            emit({"type": "error", "id": req["id"], "code": "invalid_input", "message": "unexpected request"})
     elif t == "separate":
         threading.Thread(target=job, args=(req,), daemon=True).start()
     elif t == "cancel":

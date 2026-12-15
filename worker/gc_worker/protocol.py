@@ -6,7 +6,8 @@ import json
 import os
 from typing import Any
 
-REQUEST_TYPES = {"hello", "list_models", "separate", "cancel", "shutdown"}
+REQUEST_TYPES = {"hello", "list_models", "separate", "transcribe", "cancel", "shutdown"}
+LANGUAGES = ("auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh")
 SEPARATE_FIELDS = ("input", "output_dir", "model")
 
 
@@ -25,6 +26,11 @@ def decode_request(line: str) -> dict[str, Any]:
         raise ProtocolError(f"unknown request type: {req.get('type')!r}")
     if not isinstance(req.get("id"), str) or not req["id"]:
         raise ProtocolError("request requires a non-empty string id")
+    if req["type"] == "transcribe":
+        if not isinstance(req.get("input"), str) or not os.path.isabs(req["input"]):
+            raise ProtocolError("transcribe requires an absolute input path")
+        if req.get("language") not in LANGUAGES:
+            raise ProtocolError("unsupported transcription language")
     if req["type"] == "separate":
         for field in SEPARATE_FIELDS:
             if not isinstance(req.get(field), str) or not req[field]:
