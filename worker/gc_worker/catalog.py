@@ -1,8 +1,11 @@
 """Curated model catalog exposed to the app.
 
-Only models verified to run on the MLX backend without PyTorch conversion
-are listed. Each entry declares exactly which stems it produces, so the app
-never offers a separation mode the model cannot deliver.
+Only models verified end-to-end on the MLX backend are listed. Each entry
+declares exactly which stems it produces, so the app never offers a
+separation mode the model cannot deliver. Models shipped as PyTorch
+checkpoints are converted once to MLX safetensors (needs the optional
+``convert`` extra) and are reported unavailable when neither the converter
+nor converted weights are present.
 """
 
 from __future__ import annotations

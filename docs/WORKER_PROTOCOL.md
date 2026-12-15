@@ -34,21 +34,29 @@ failure or cancellation, so a partial result is never left behind.
 {"type":"hello","id":"…","protocol":1,"worker_version":"0.1.0","mlx_device":"gpu:0","separator_version":"0.1.20"}
 {"type":"models","id":"…","models":[{"id":"zfturbo-vocals-v1","display_name":"…","architecture":"MelBand-RoFormer",
   "mode":"vocals","stems":["vocals","instrumental"],"quality_tiers":["balanced"],"approx_download_mb":68,
-  "license_note":"…","installed":true}]}
+  "license_note":"…","installed":true,"requires_conversion":false,"available":true}]}
 {"type":"accepted","id":"…"}
 {"type":"status","id":"…","stage":"downloading_model|loading_model|separating|finalizing"}
-{"type":"progress","id":"…","stage":"separating","fraction":0.42}
+{"type":"progress","id":"…","stage":"downloading_model|separating","fraction":0.42}
 {"type":"result","id":"…","stems":{"vocals":"/abs/vocals.wav","instrumental":"/abs/instrumental.wav"},"elapsed_s":2.07}
 {"type":"error","id":"…","code":"…","message":"…"}
 {"type":"cancelled","id":"…"}
 ```
 
-`progress` is emitted only when measurable (the model's chunk loop). Very
-short inputs may run as one compiled batch and report no progress.
+`progress` is emitted only when measurable: the model download and the
+model's chunk loop. Very short inputs may run as one compiled batch and
+report no separating progress.
+
+`requires_conversion` marks models shipped as PyTorch checkpoints; they are
+converted once to MLX safetensors on first load. `available` is false when
+such a model is neither converted yet nor convertible (worker installed
+without the `convert` extra); the app lists it as unavailable with the reason.
+A failed or cancelled load removes the files it created in the model folder.
 
 Error codes: `protocol_error` (id may be null), `busy` (a job is already
 running — one job at a time), `unknown_model`, `input_not_found`,
-`output_exists`, `model_load_failed`, `separation_failed`, `internal_error`.
+`output_exists`, `converter_missing` (model needs conversion, PyTorch not
+installed), `model_load_failed`, `separation_failed`, `internal_error`.
 
 ## Concurrency, cancellation, memory
 
