@@ -18,5 +18,5 @@ public enum SeparationMode: String, Codable, Sendable {
 }
 
 public enum QualityTier: String, Codable, CaseIterable, Sendable {
-    case fast, balanced, max
+    case fast, balanced, max, studio
 }

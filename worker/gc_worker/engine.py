@@ -6,9 +6,12 @@ import shutil
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+import numpy as np
+
 from .catalog import ModelSpec, converter_available, find_model, is_available, is_installed
 from .progress import CancelToken, JobCancelled, ProgressCallback
 from .stem_mix import mix_wavs
+from .studio import separate_studio
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -20,6 +23,7 @@ class EngineError(Exception):
 
 
 class Backend(Protocol):
+    def decode_mix(self, path: str) -> np.ndarray: ...
     def load(self, filename: str, on_progress: ProgressCallback, token: CancelToken) -> None: ...
     def unload(self) -> None: ...
     def separate(self, input_path: str, output_dir: str, names: dict[str, str],
@@ -67,35 +71,63 @@ class SeparationEngine:
         if out.exists():
             raise EngineError("output_exists", f"Output directory already exists: {output_dir}")
 
-        self._ensure_loaded(spec, emit, token)
         token.check()
-
-        emit({"type": "status", "stage": "separating"})
-        on_progress = self._progress(emit, "separating")
-
-        names = {stem: stem for stem in spec.model_stems}
         out.mkdir(parents=True)
         try:
-            self.backend.separate(input_path, str(out), names, on_progress, token)
-        except JobCancelled:
+            if spec.passes:
+                self._studio(spec, input_path, out, emit, token)
+            else:
+                self._ensure_loaded(spec, emit, token)
+                token.check()
+                emit({"type": "status", "stage": "separating"})
+                names = {stem: stem for stem in spec.model_stems}
+                self.backend.separate(input_path, str(out), names, self._progress(emit, "separating"), token)
+            token.check()
+            emit({"type": "status", "stage": "finalizing"})
+            self._apply_mixdowns(spec, out)
+            result = {stem: str(out / f"{stem}.{self.output_ext}") for stem in spec.stems}
+            missing = [p for p in result.values() if not Path(p).is_file()]
+            if missing:
+                raise EngineError("separation_failed", f"Missing stem output: {missing}")
+            token.check()
+            return result
+        except (JobCancelled, EngineError):
             shutil.rmtree(out, ignore_errors=True)
             raise
-        except Exception as exc:  # library failures surface as structured errors
+        except Exception as exc:
             shutil.rmtree(out, ignore_errors=True)
             raise EngineError("separation_failed", str(exc)) from exc
 
-        emit({"type": "status", "stage": "finalizing"})
-        try:
-            self._apply_mixdowns(spec, out)
-        except Exception as exc:
-            shutil.rmtree(out, ignore_errors=True)
-            raise EngineError("separation_failed", f"Could not combine stems: {exc}") from exc
-        result = {stem: str(out / f"{stem}.{self.output_ext}") for stem in spec.stems}
-        missing = [p for p in result.values() if not Path(p).is_file()]
-        if missing:
-            shutil.rmtree(out, ignore_errors=True)
-            raise EngineError("separation_failed", f"Missing stem output: {missing}")
-        return result
+    def _studio(self, spec: ModelSpec, input_path: str, out: Path, emit: Emit, token: CancelToken) -> None:
+        progress = self._progress(emit, "separating")
+        count = len(spec.passes) + 1  # second, shifted SW pass
+        index = 0
+
+        def run(model: ModelSpec, source: Path, folder: Path) -> None:
+            nonlocal index
+            token.check()
+            self._ensure_loaded(model, emit, token)
+            token.check()
+            emit({"type": "status", "stage": "separating"})
+            progress(index, count)
+            highest = 0.0
+
+            def update(done: int, total: int) -> None:
+                # A Demucs bag can restart the chunk counter for each model.
+                nonlocal highest
+                token.check()
+                if total > 0 and done / total > highest:
+                    highest = min(done / total, 1)
+                    progress(index + highest, count)
+
+            folder.mkdir()
+            names = {stem: stem for stem in model.model_stems}
+            self.backend.separate(str(source), str(folder), names, update, token)
+            token.check()
+            index += 1
+            progress(index, count)
+
+        separate_studio(spec, self.backend.decode_mix(input_path), out, run, token)
 
     def _apply_mixdowns(self, spec: ModelSpec, out: Path) -> None:
         if not spec.mixdowns:

@@ -55,6 +55,15 @@ such a model is neither converted yet nor convertible (worker installed
 without the `convert` extra); the app lists it as unavailable with the reason.
 A failed or cancelled load removes the files it created in the model folder.
 
+The `studio` quality tier uses `studio-vocals`, `studio-band4` or `studio-band6`.
+Each ID returns the same stem names as its standard mode. The estimated
+download counts only missing models. Studio requires a converter unless
+all components are installed. Loading and download stages can recur
+between passes. Separating progress counts completed passes plus the
+current pass fraction. Download progress is local to the current file.
+All intermediate files live in a temporary directory under the job output.
+The final files are stereo 44.1 kHz 32-bit float WAVs.
+
 The client checks the optional `transcription` capability in `hello` before
 sending `transcribe`. Cohere Transcribe 2 Nano runs on the same job thread
 as separation, releasing the separator first. It returns verbatim words in

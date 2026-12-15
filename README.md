@@ -134,11 +134,16 @@ Your Mac downloads each model once, then runs it offline. **16 GB of memory** wo
 | Vocals and backing track | Mel-Band RoFormer, ZFTurbo vocals v1 (Balanced) | 70 MB |
 | Vocals, drums, bass and other | HT-Demucs (Fast or Maximum quality) | 250 MB or 1 GB |
 | Vocals, drums, bass, guitar, piano and other | BS-RoFormer SW | 1.4 GB |
+| Studio Quality (2, 4 or 6 tracks) | RoFormer ensemble, plus HT-Demucs FT for band modes | 3.2–4.4 GB total, including shared models |
 | Timed lyrics from vocals | [Cohere Transcribe 2 Nano](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-8bit) (8-bit MLX, development build) | 570 MB |
 
 For vocals at **Maximum quality**, the app reuses the six-track model and sums the five non-vocal tracks. Try it if the Balanced model sounds muffled. To change models, choose **••• → Separate Again…**. The app keeps the previous tracks until the new separation succeeds.
 
-The four- and six-track models require a one-time local conversion to MLX. Disk estimates include the checkpoint and converted weights. The development worker uses about 1.1 GB more with the converter installed.
+For **Studio Quality**, choose a goal, then open **Advanced settings → Quality**. Studio combines two BS-RoFormer SW passes with Kimberley Jensen's vocals model. Band modes also use fine-tuned HT-Demucs for drums and bass. Six tracks add Becruily's guitar model. Studio takes longer and can leave different artifacts, so compare a familiar section before choosing a setting for practice. The usual quality defaults stay the same.
+
+Studio accepts mono or stereo input and produces stereo 44.1 kHz float WAVs. Allow roughly 1 GB of temporary space for three minutes of six-track audio. The app removes intermediate files after use. The original recording stays untouched.
+
+Studio and the four- and six-track models require a one-time local conversion to MLX. Disk estimates include the checkpoint and converted weights. The development worker uses about 1.1 GB more with the converter installed.
 
 </details>
 
@@ -192,7 +197,11 @@ Run `scripts/test.sh` for the Swift and Python unit tests and the Greek localiza
 GC_INTEGRATION=1 GC_WORKER_PYTHON="$PWD/worker/.venv/bin/python" scripts/test.sh --filter EndToEnd
 ```
 
-Set `GC_TEST_MODEL_DIR` to an existing model folder to avoid downloading it again.
+Set `GC_TEST_MODEL_DIR` to an existing model folder to reuse cached weights. To run only the Studio GPU test with a synthetic clip, use the following command. An empty cache requires about 2 GB of model downloads plus conversion caches.
+
+```sh
+GC_STUDIO_INTEGRATION=1 PYTEST_ADDOPTS="-m integration -k studio_six_stem_reconstruction_on_gpu" scripts/test.sh --filter ModelSelectionTests
+```
 
 </details>
 
@@ -200,7 +209,7 @@ Set `GC_TEST_MODEL_DIR` to an existing model folder to avoid downloading it agai
 
 Guitar Companion is available under the [MIT License](LICENSE). You can use, modify and distribute the software, including commercially. Keep the copyright and permission notices in all copies or substantial portions of the software.
 
-Third-party software and model weights retain their own licenses. **The license for the BS-RoFormer SW weights remains unverified.** Check it before distributing the app or the converted weights. See the respective model cards for other weights.
+Third-party software and model weights retain their own licenses. **Redistribution rights for the BS-RoFormer SW, Kimberley Jensen vocals and Becruily guitar weights remain unverified.** Check the licenses before redistributing any of these weights. Studio downloads [Kimberley Jensen vocals](https://github.com/nomadkaraoke/python-audio-separator/releases/tag/model-configs) and [Becruily guitar](https://huggingface.co/becruily/mel-band-roformer-guitar) on demand. See the respective model cards for other weights.
 
 <details>
 <summary><strong>Third-party software and test material</strong></summary>

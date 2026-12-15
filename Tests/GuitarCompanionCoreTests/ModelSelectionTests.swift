@@ -48,4 +48,26 @@ import Testing
         #expect(s.defaultTier(for: .band4) == .fast)
         #expect(s.defaultTier(for: .band6) == nil)
     }
+
+    @Test func studioIsSelectableWithoutChangingDefaultsOrFallbacks() throws {
+        let studio = try #require(QualityTier(rawValue: "studio"))
+        for (mode, standard) in [(SeparationMode.vocals, QualityTier.max), (.band4, .max), (.band6, .balanced)] {
+            let s = ModelSelection(models: [model("studio", mode, [studio]), model("base", mode, [standard])])
+            #expect(s.availableTiers(for: mode) == [standard, studio])
+            #expect(s.model(for: mode, tier: studio)?.id == "studio")
+            #expect(s.defaultTier(for: mode) == standard)
+            #expect(s.tier(for: mode, preferring: .fast) == standard)
+            #expect(s.tier(for: mode, preferring: studio) == studio)
+        }
+    }
+
+    @Test func unavailableStudioNoticeOnlyAppliesToTheSelectedMode() {
+        var studio = model("studio", .vocals, [.studio])
+        var band = model("band", .band6, [.balanced])
+        studio.isAvailable = false
+        band.isAvailable = false
+        let selection = ModelSelection(models: [studio, band])
+        #expect(selection.unavailableModels(for: .vocals) == [studio, band])
+        #expect(selection.unavailableModels(for: .band4) == [band])
+    }
 }

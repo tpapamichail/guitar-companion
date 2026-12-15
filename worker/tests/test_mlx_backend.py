@@ -33,3 +33,29 @@ def test_sw_uses_overlapping_windows_without_changing_other_models(tmp_path, mon
         assert 0 < config["mdxc_params"]["overlap"] <= 4.65
         assert config["normalization_threshold"] == 1
     assert "mdxc_params" not in calls[2]
+
+
+def test_studio_guitar_verifies_download_before_conversion(tmp_path):
+    import pytest
+    from gc_worker.mlx_backend import studio_model_files
+
+    def corrupt(url, target):
+        assert url.startswith("https://huggingface.co/becruily/")
+        from pathlib import Path
+        Path(target).write_bytes(b"truncated")
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        studio_model_files(tmp_path, "becruily_guitar.ckpt", corrupt)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_studio_guitar_uses_cached_safetensors_offline(tmp_path):
+    from gc_worker.mlx_backend import studio_model_files
+    weights = tmp_path / "becruily_guitar.safetensors"
+    config = tmp_path / "becruily_guitar.yaml"
+    weights.touch()
+    config.touch()
+    def offline(*args):
+        raise AssertionError("Unexpected download")
+    name, kind, _, model_path, yaml = studio_model_files(tmp_path, "becruily_guitar.ckpt", offline)
+    assert (name, kind, model_path, yaml) == ("becruily_guitar.ckpt", "MDXC", str(weights), str(config))

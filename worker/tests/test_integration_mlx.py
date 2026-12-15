@@ -200,3 +200,27 @@ def test_worker_separates_vocals_at_max_quality_with_sw(tmp_path, model_dir):
         assert proc.wait(30) == 0
     finally:
         proc.kill()
+
+
+def test_studio_six_stem_reconstruction_on_gpu(tmp_path, model_dir):
+    if not os.environ.get("GC_STUDIO_INTEGRATION"):
+        pytest.skip("Set GC_STUDIO_INTEGRATION=1 to download Studio weights")
+    import numpy as np
+    from gc_worker.stem_mix import read_wav
+    song = tmp_path / "band.wav"
+    make_wav(song, seconds=14)
+    proc = spawn(model_dir)
+    try:
+        out = tmp_path / "studio"
+        send(proc, {"type": "separate", "id": "studio", "input": str(song),
+                    "output_dir": str(out), "model": "studio-band6"})
+        result, events = read_until(proc, {"result", "error", "cancelled"})
+        assert result["type"] == "result", events[-5:]
+        assert list(result["stems"]) == ["vocals", "drums", "bass", "guitar", "piano", "other"]
+        stems = [read_wav(Path(p))[1] for p in result["stems"].values()]
+        assert len(list(out.iterdir())) == 6
+        np.testing.assert_allclose(sum(stems), read_wav(song)[1] / 32768, atol=2e-5)
+        send(proc, {"type": "shutdown", "id": "s"})
+        assert proc.wait(30) == 0
+    finally:
+        proc.kill()
