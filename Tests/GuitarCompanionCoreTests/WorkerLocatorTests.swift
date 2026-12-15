@@ -32,7 +32,8 @@ import Testing
             environment: ["GC_WORKER_PYTHON": "/p", "HOME": "/Users/x", "SECRET_TOKEN": "s"], info: nil))
         let env = try #require(launch.environment)
         #expect(env["SECRET_TOKEN"] == nil)
-        #expect(env["HOME"] == "/Users/x")
+        // Libraries in the worker write caches under $HOME; keep them inside the app's folder.
+        #expect(env["HOME"] == "/tmp/gc-root/WorkerHome")
         #expect(env["HF_HUB_DISABLE_TELEMETRY"] == "1")
         #expect(env["PATH"]?.contains("/opt/homebrew/bin") == true)  // ffmpeg for the separator
     }

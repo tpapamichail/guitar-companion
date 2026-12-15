@@ -63,3 +63,28 @@ def test_converted_model_is_available_even_without_converter(tmp_path):
     (tmp_path / "BS-Roformer-SW.safetensors").write_bytes(b"x")
     entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=False)}
     assert entries["bs-roformer-sw"]["available"] is True
+
+
+def test_catalog_offers_four_stem_models_as_fast_and_max_tiers():
+    fast, best = find_model("htdemucs"), find_model("htdemucs-ft")
+    for m in (fast, best):
+        assert m.mode == "band4"
+        assert m.stems == ("vocals", "drums", "bass", "other")
+        assert m.requires_conversion is True
+    assert fast.filename == "htdemucs.yaml" and fast.quality_tiers == ("fast",)
+    assert best.filename == "htdemucs_ft.yaml" and best.quality_tiers == ("max",)
+
+
+def test_demucs_models_are_installed_once_converted_into_model_dir(tmp_path):
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=True)}
+    assert entries["htdemucs-ft"]["installed"] is False
+    (tmp_path / "demucs-mlx").mkdir()
+    (tmp_path / "demucs-mlx" / "htdemucs_ft.safetensors").write_bytes(b"x")
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=True)}
+    assert entries["htdemucs-ft"]["installed"] is True
+    assert entries["htdemucs"]["installed"] is False
+
+
+def test_each_mode_tier_pair_maps_to_one_model():
+    pairs = [(m.mode, t) for m in CATALOG for t in m.quality_tiers]
+    assert len(pairs) == len(set(pairs))

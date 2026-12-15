@@ -23,13 +23,15 @@ public struct AppPaths: Sendable {
     public var models: URL { root.appendingPathComponent("Models", isDirectory: true) }
     public var songs: URL { root.appendingPathComponent("Songs", isDirectory: true) }
     public var logs: URL { root.appendingPathComponent("Logs", isDirectory: true) }
+    /// `$HOME` for the worker, so third-party caches stay inside the app's folder.
+    public var workerHome: URL { root.appendingPathComponent("WorkerHome", isDirectory: true) }
 
     public func songDirectory(for id: UUID) -> URL {
         songs.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
     public func createDirectories() throws {
-        for dir in [root, models, songs, logs] {
+        for dir in [root, models, songs, logs, workerHome] {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
     }

@@ -58,6 +58,32 @@ CATALOG: tuple[ModelSpec, ...] = (
         installed_globs=("BS-Roformer-SW.safetensors",),
         requires_conversion=True,
     ),
+    ModelSpec(
+        id="htdemucs",
+        filename="htdemucs.yaml",
+        display_name="HT-Demucs (4 stems)",
+        architecture="HT-Demucs",
+        mode="band4",
+        stems=("vocals", "drums", "bass", "other"),
+        quality_tiers=("fast",),
+        approx_download_mb=84,
+        license_note="Meta Demucs v4 weights (MIT); converted locally to MLX",
+        installed_globs=("demucs-mlx/htdemucs.safetensors",),
+        requires_conversion=True,
+    ),
+    ModelSpec(
+        id="htdemucs-ft",
+        filename="htdemucs_ft.yaml",
+        display_name="HT-Demucs fine-tuned (4 stems)",
+        architecture="HT-Demucs (bag of 4)",
+        mode="band4",
+        stems=("vocals", "drums", "bass", "other"),
+        quality_tiers=("max",),
+        approx_download_mb=336,
+        license_note="Meta Demucs v4 weights (MIT); converted locally to MLX",
+        installed_globs=("demucs-mlx/htdemucs_ft.safetensors",),
+        requires_conversion=True,
+    ),
 )
 
 
@@ -71,7 +97,7 @@ def is_installed(spec: ModelSpec, model_dir: Path) -> bool:
 
 def converter_available() -> bool:
     import importlib.util
-    return importlib.util.find_spec("torch") is not None
+    return all(importlib.util.find_spec(name) is not None for name in ("torch", "demucs"))
 
 
 def is_available(spec: ModelSpec, model_dir: Path, has_converter: bool) -> bool:

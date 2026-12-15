@@ -36,7 +36,9 @@ final class AppModel {
     // Models & separation
     private(set) var models: [SeparationModel] = []
     private(set) var workerStatus: WorkerStatus = .connecting
-    var mode: SeparationMode = .vocals
+    var mode: SeparationMode = .vocals {
+        didSet { quality = selection.tier(for: mode, preferring: quality) ?? quality }
+    }
     var quality: QualityTier = .balanced
     private(set) var job: Job?
     var selection: ModelSelection { ModelSelection(models: models) }
