@@ -45,6 +45,21 @@
 
 **Make a backing track.** Adjust the mix or play with just drums and bass. Save your mix with the song or export it as 24-bit WAV, FLAC or 320 kbps MP3 at your chosen speed and pitch.
 
+**Follow the drummer** *(development build).* Press <kbd>K</kbd> to turn on the metronome. When the pulse is clear, the clicks and numbered lights follow tempo changes in the recording. A one- or two-bar count-in uses the tempo where you start playing, including at the start of a loop.
+
+<details>
+<summary><strong>Check the meter, accents and tempo</strong></summary>
+
+After separation, the app estimates one time signature for the song and finds the first beat of each bar. Open the meter menu next to BPM to choose **2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 or 12/8**. An **≈** marks an uncertain estimate. If the pattern is unclear, the app defaults to **≈4/4**.
+
+- **If the strongest click lands on the wrong beat**, move the playhead to the first beat of a bar and press <kbd>B</kbd>. The orange light marks beat one.
+- **If the accents feel wrong**, choose a different grouping. In **9/8**, switching from **2+2+2+3** to **2+2+3+2** moves the last accent from 7 to 8. Teal rings mark these softer group accents. Choose **Automatic** to restore the estimated meter.
+- **For a steady click**, tap <kbd>T</kbd> in time or adjust the BPM manually. Choose **Follow tempo changes** in the tempo menu to return to the recorded timing when available.
+
+The app saves corrections with each song. It reanalyzes older songs the next time you open them and keeps your corrections.
+
+</details>
+
 **Follow the lyrics** *(in development).* Click a timed line to jump to it. **Lyrics + Chords** places chords above the words and follows transposition. Chord positions are approximate.
 
 <details>
@@ -52,7 +67,7 @@
 
 - Import MP3, WAV, FLAC, M4A, AAC or AIFF. Adjust volume and pan, mute or solo each track, and export individual tracks or the whole set.
 - Save named loops and mixes for each song. Slow down to 50%, speed up to 150% or transpose by up to 12 semitones in either direction.
-- Follow the beat with a visual or audible metronome and a one- or two-bar count-in. The app estimates tempo, meter, downbeat, key and chords. The ≈ symbol marks uncertainty. Choose a meter and grouping next to BPM or press B to mark beat one.
+- Check the estimated key and chords by ear. For a silent visual pulse, enable the metronome and turn its volume down to zero.
 - Paste lyrics, import LRC or TXT, search [LRCLIB](https://lrclib.net/) or use **Transcribe Vocals** to draft timed lyrics on your Mac. Check the words and timing before saving, especially for singing.
 - Use the chromatic tuner, try Clean, Crunch or Lead, or load an installed Audio Unit effect. Adjust **Latency correction** if new takes sound early or late.
 - Find songs by artist, favorites or recent practice. **Practice Statistics** tracks playing time, streaks and your most-played songs.
@@ -87,7 +102,7 @@ scripts/build-app.sh
 open "build/Guitar Companion.app"
 ```
 
-For a **development build**, skip the `git switch` line to build the checked-out branch. The screenshots preview work in progress. Lyrics and transcription are still in development and are unavailable in version 0.1.0.
+For a **development build**, replace `git switch --detach v0.1.0` with `git switch develop`. This includes adaptive beat tracking, automatic meter detection, lyrics and transcription. These features are unavailable in version 0.1.0. The screenshots preview work in progress.
 
 Keep the project folder in place. The app uses the Python environment in `worker/.venv`. If you move the folder, run `scripts/build-app.sh` again from its new location.
 
