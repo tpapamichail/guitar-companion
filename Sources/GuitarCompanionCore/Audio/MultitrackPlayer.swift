@@ -199,15 +199,21 @@ public final class MultitrackPlayer {
     /// Plays `url` for a loaded stem from now on (e.g. a leveled vocals copy),
     /// keeping the position and sample alignment with the other stems.
     public func replaceStem(_ kind: StemKind, with url: URL) throws {
-        guard let track = tracks[kind] else { throw PlayerError.mismatchedStems("\(kind.rawValue) is not loaded") }
-        let file = try AVAudioFile(forReading: url)
-        guard file.length == length, file.processingFormat.sampleRate == sampleRate,
-              file.processingFormat.channelCount == track.file.processingFormat.channelCount else {
-            throw PlayerError.mismatchedStems("replacement for \(kind.rawValue) does not match the stems")
+        try replaceStems([kind: url])
+    }
+
+    /// Validate every lane before stopping playback, then reschedule just once.
+    public func replaceStems(_ urls: [StemKind: URL]) throws {
+        let files = try urls.mapValues { try AVAudioFile(forReading: $0) }
+        for (kind, file) in files {
+            guard let track = tracks[kind], file.length == length, file.processingFormat.sampleRate == sampleRate,
+                  file.processingFormat.channelCount == track.file.processingFormat.channelCount else {
+                throw PlayerError.mismatchedStems("replacement for \(kind.rawValue) does not match the stems")
+            }
         }
         let wasPlaying = isPlaying, frame = currentFrame
         if wasPlaying { stopNodes(); isPlaying = false }
-        tracks[kind] = (track.node, file)
+        for (kind, file) in files { tracks[kind]?.file = file }
         if wasPlaying { startAll(from: frame) } else { startFrame = frame }
     }
 

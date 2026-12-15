@@ -126,7 +126,7 @@ private func signal(_ i: Int, _ sr: Double) -> Float {
         player.play()
         _ = try player.renderOffline(seconds: 0.4)
         let before = player.currentTime
-        try player.replaceStem(.vocals, with: copy)
+        try player.replaceStems([.vocals: copy, .instrumental: stems[.instrumental]!])
         #expect(player.isPlaying)
         #expect(abs(player.currentTime - before) < 0.01)
         // Still sample-aligned with the instrumental: the two cancel out.

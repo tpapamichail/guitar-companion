@@ -45,6 +45,9 @@ public struct SeparationService: Sendable {
                                               date: Date(), elapsedSeconds: result.elapsed)
         let mixer = MixerState(stems: Array(result.stems.keys))
         updated.mixer = initialPreset.missingStems(in: mixer.stems).isEmpty ? initialPreset.apply(to: mixer) : mixer
+        if initialPreset == .withoutVocals, mixer.stems.contains(.vocals) {
+            updated.mixer?.stabilizeBacking = true
+        }
         try store.upsert(updated)
 
         for folder in previousFolders where folder != jobFolder && folder.hasPrefix("stems/") {

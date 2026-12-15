@@ -58,6 +58,15 @@ restores the previous mix, position and loop if the song is still selected.
 * **Mixer**: volume, mute (M), solo (S) and pan per part. Presets such as
   *Guitar Practice* (everything except guitar) set it up in one click; save
   your own mixes under *My Mixes*.
+* **Steady music during vocals** helps when the backing gets quieter as
+  the singer comes in. It starts on for new *Remove vocals* jobs. For an
+  existing song, choose *Without Vocals* and try the switch in the mixer.
+  No new separation is needed. It looks for repeated dips and nearby music
+  with little singing. It can leave the audio unchanged when that evidence
+  is missing. Switch it off if a dip is part of the arrangement.
+  The first use caches a copy of each affected backing part next to the
+  stems. Both *Current Mix* and *Backing Track* exports follow the switch.
+  Individual stem exports always use the original parts.
 * **Even out vocal volume** (in the mixer, when the song has a vocals part):
   a solo voice naturally swings between soft and loud phrases. This switch
   plays a leveled copy instead: quiet phrases are raised (up to +20 dB),

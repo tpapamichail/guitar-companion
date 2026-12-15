@@ -45,7 +45,8 @@ public enum MixdownExporter {
                               format: ExportFormat, rate: Float = 1, pitchSemitones: Float = 0,
                               encoder: URL? = nil) throws -> ExportReport {
         if format.needsExternalEncoder, encoder == nil { throw ExportError.encoderMissing }
-        let active = stems.filter { mixer.effectiveGain(for: $0.key) > 0 }
+        let sources = mixer.stabilizeBacking ? try BackingStabilizer.processedStems(stems) : stems
+        let active = sources.filter { mixer.effectiveGain(for: $0.key) > 0 }
         guard !active.isEmpty, mixer.masterVolume > 0 else { throw ExportError.nothingToExport }
 
         let files = try active.mapValues { try AVAudioFile(forReading: $0) }

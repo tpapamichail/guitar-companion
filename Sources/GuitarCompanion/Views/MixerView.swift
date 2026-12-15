@@ -26,17 +26,16 @@ struct MixerView: View {
                     mixMenu(mixer)
                 }
                 if expandedState.wrappedValue {
+                    if mixer.stems.contains(.vocals) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 20) { levelingControls(mixer) }
+                            VStack(alignment: .leading, spacing: 8) { levelingControls(mixer) }
+                        }
+                        .toggleStyle(.switch).controlSize(.small)
+                        .disabled(model.studio.isRecording)
+                    }
                     ForEach(mixer.practiceOrder, id: \.self) { kind in
                         ChannelStrip(kind: kind, channel: mixer[kind], silenced: mixer.effectiveGain(for: kind) == 0)
-                    }
-                    if mixer.stems.contains(.vocals) {
-                        HStack(spacing: 8) {
-                            Toggle(String(localized: "Even out vocal volume", bundle: .module),
-                                   isOn: Binding(get: { mixer.vocalLeveling }, set: { model.setVocalLeveling($0) }))
-                                .toggleStyle(.switch).controlSize(.small)
-                            if model.isLevelingVocals { ProgressView().controlSize(.small) }
-                        }
-                        .help(String(localized: "Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed.", bundle: .module))
                     }
                 }
             }
@@ -53,6 +52,25 @@ struct MixerView: View {
                 Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
             }
         }
+    }
+
+    @ViewBuilder private func levelingControls(_ mixer: MixerState) -> some View {
+        if mixer.stems.count > 1 {
+            HStack(spacing: 8) {
+                Toggle(String(localized: "Steady music during vocals", bundle: .module),
+                       isOn: Binding(get: { mixer.stabilizeBacking }, set: { on in
+                           model.updateMixer { $0.stabilizeBacking = on }
+                       }))
+                if model.backingTask != nil { ProgressView().controlSize(.small) }
+            }
+            .help(String(localized: "Gently lifts the backing when it dips during singing. Applies to playback, Backing Track and Current Mix exports.", bundle: .module))
+        }
+        HStack(spacing: 8) {
+            Toggle(String(localized: "Even out vocal volume", bundle: .module),
+                   isOn: Binding(get: { mixer.vocalLeveling }, set: { model.setVocalLeveling($0) }))
+            if model.isLevelingVocals { ProgressView().controlSize(.small) }
+        }
+        .help(String(localized: "Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed.", bundle: .module))
     }
 
     private func mixMenu(_ mixer: MixerState) -> some View {
