@@ -4,6 +4,9 @@ import SwiftUI
 struct MixerView: View {
     @Environment(AppModel.self) private var model
     let song: Song
+    // Explicit `State` wrappers instead of the `@State` macro (Xcode-only plugin).
+    private let renamingState = State<SavedMix?>(initialValue: nil)
+    private let draftState = State<String>(initialValue: "")
 
     var body: some View {
         if let mixer = model.mixer {
@@ -12,30 +15,7 @@ struct MixerView: View {
                     Label(String(localized: "Mixer", bundle: .module), systemImage: "slider.vertical.3")
                         .font(.title2.weight(.semibold))
                     Spacer()
-                    Menu {
-                        ForEach(PracticePreset.allCases, id: \.self) { preset in
-                            let missing = preset.missingStems(in: mixer.stems)
-                            Button {
-                                model.applyPreset(preset)
-                            } label: {
-                                if PracticePreset.matching(mixer) == preset {
-                                    Label(preset.localizedName, systemImage: "checkmark")
-                                } else {
-                                    Text(preset.localizedName)
-                                }
-                            }
-                            .disabled(!missing.isEmpty)
-                            .help(missing.isEmpty ? "" : String(format: String(localized: "Needs a %@ stem. Separate this song with 6 stems.", bundle: .module),
-                                                                missing.map(\.localizedName).joined(separator: " + ")))
-                        }
-                        if mixer.stems.count == 2 {
-                            Divider()
-                            Text("Guitar presets need 6-stem separation", bundle: .module)
-                        }
-                    } label: {
-                        Text(PracticePreset.matching(mixer)?.localizedName ?? String(localized: "Custom Mix", bundle: .module))
-                    }
-                    .fixedSize()
+                    mixMenu(mixer)
                 }
                 ForEach(mixer.stems, id: \.self) { kind in
                     ChannelStrip(kind: kind, channel: mixer[kind], silenced: mixer.effectiveGain(for: kind) == 0)
@@ -43,9 +23,70 @@ struct MixerView: View {
             }
             .padding(20)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
+            .alert(String(localized: "Rename Mix", bundle: .module),
+                   isPresented: Binding(get: { renamingState.wrappedValue != nil },
+                                        set: { if !$0 { renamingState.wrappedValue = nil } })) {
+                TextField(String(localized: "Name", bundle: .module), text: draftState.projectedValue)
+                Button(String(localized: "Rename", bundle: .module)) {
+                    if let mix = renamingState.wrappedValue { model.rename(mix, to: draftState.wrappedValue, in: song) }
+                }
+                Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
+            }
         }
     }
 
+    private func mixMenu(_ mixer: MixerState) -> some View {
+        let savedMatch = song.mixes.first { mixer.applying($0) == mixer }
+        return Menu {
+            Section(String(localized: "Presets", bundle: .module)) {
+                ForEach(PracticePreset.allCases, id: \.self) { preset in
+                    let missing = preset.missingStems(in: mixer.stems)
+                    Button {
+                        model.applyPreset(preset)
+                    } label: {
+                        if PracticePreset.matching(mixer) == preset {
+                            Label(preset.localizedName, systemImage: "checkmark")
+                        } else {
+                            Text(preset.localizedName)
+                        }
+                    }
+                    .disabled(!missing.isEmpty)
+                    .help(missing.isEmpty ? "" : String(format: String(localized: "Needs a %@ stem. Separate this song with 6 stems.", bundle: .module),
+                                                        missing.map(\.localizedName).joined(separator: " + ")))
+                }
+                if !mixer.stems.contains(.guitar) {
+                    Text("Guitar presets need 6-stem separation", bundle: .module)
+                }
+            }
+            Section(String(localized: "My Mixes", bundle: .module)) {
+                ForEach(song.mixes) { mix in
+                    Button {
+                        model.apply(mix)
+                    } label: {
+                        if savedMatch?.id == mix.id { Label(mix.name, systemImage: "checkmark") } else { Text(mix.name) }
+                    }
+                }
+                Button(String(localized: "Save Current Mix", bundle: .module)) { model.saveCurrentMix() }
+                if !song.mixes.isEmpty {
+                    Menu(String(localized: "Manage", bundle: .module)) {
+                        ForEach(song.mixes) { mix in
+                            Menu(mix.name) {
+                                Button(String(localized: "Rename…", bundle: .module)) {
+                                    draftState.wrappedValue = mix.name
+                                    renamingState.wrappedValue = mix
+                                }
+                                Button(String(localized: "Delete", bundle: .module), role: .destructive) { model.delete(mix, in: song) }
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text(PracticePreset.matching(mixer)?.localizedName ?? savedMatch?.name
+                 ?? String(localized: "Custom Mix", bundle: .module))
+        }
+        .fixedSize()
+    }
 }
 
 struct ChannelStrip: View {

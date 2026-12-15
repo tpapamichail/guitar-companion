@@ -47,13 +47,13 @@ public final class MultitrackPlayer {
     /// Seconds of loop audio scheduled ahead of the playhead.
     private static let loopLookahead: Double = 30
     /// Playhead clock. The time-pitch unit reads ahead of what is heard, so the
-    /// position is derived from frames the engine has *output*, scaled by rate:
+    /// position is derived from output time since the shared start, scaled by rate:
     /// position = anchorFrame + outputSecondsSinceAnchor × sampleRate × rate.
     private var anchorFrame: AVAudioFramePosition = 0
     private var anchorOutputSeconds: Double = 0
 
-    public static let rateRange: ClosedRange<Float> = 0.5...1.5
-    public static let pitchRange: ClosedRange<Float> = -12...12
+    public nonisolated static let rateRange = MultitrackPlayerLimits.rate
+    public nonisolated static let pitchRange = MultitrackPlayerLimits.pitch
 
     /// Playback speed (1 = original) without changing pitch.
     public var rate: Float = 1 {
@@ -194,11 +194,12 @@ public final class MultitrackPlayer {
 
     // MARK: - Internals
 
-    /// Seconds of audio the engine has delivered to its output so far.
+    /// Monotonic output clock in seconds. Offline: frames rendered so far.
+    /// Realtime: host time, which keeps running when the engine stops for a
+    /// device change (the engine's render time would vanish and reset).
     private var outputSeconds: Double {
         if offline { return Double(engine.manualRenderingSampleTime) / engine.manualRenderingFormat.sampleRate }
-        guard let time = engine.outputNode.lastRenderTime, time.isSampleTimeValid else { return anchorOutputSeconds }
-        return Double(time.sampleTime) / time.sampleRate
+        return AVAudioTime.seconds(forHostTime: mach_absolute_time())
     }
 
     /// Unwrapped source frames played since `startFrame` (counts through loop copies).
@@ -380,6 +381,12 @@ public final class MultitrackPlayer {
         startFrame = frame
         try? engine.start()
         if wasPlaying { startAll(from: frame) }
+    }
+
+    /// Test hook: the engine stops, then the system posts a configuration change.
+    func simulateConfigurationChange() {
+        engine.stop()
+        handleConfigurationChange()
     }
 
     /// Offline rendering for tests and export verification.

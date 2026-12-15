@@ -382,50 +382,106 @@ final class AppModel {
 
     // MARK: - Export
 
-    enum ExportPreset { case currentMix, vocalsOnly, withoutVocals }
+    /// Render exports at the current practice speed and pitch.
+    var exportWithPracticeSettings = false
+    /// FFmpeg for MP3 export, if installed (optional).
+    let mp3Encoder = ToolLocator.ffmpeg()
 
-    func export(_ song: Song, preset: ExportPreset, format: ExportFormat) {
-        guard let base = (loadedSongID == song.id ? mixer : song.mixer) ?? (song.hasStems ? MixerState(stems: Array(song.stems.keys)) : nil)
-        else { return }
-        var state = base
-        switch preset {
-        case .currentMix: break
-        case .vocalsOnly:
-            for kind in state.stems { state[kind].isSoloed = false; state[kind].isMuted = kind != .vocals }
-        case .withoutVocals:
-            for kind in state.stems { state[kind].isSoloed = false; state[kind].isMuted = kind == .vocals }
-        }
+    private func exportMixer(for song: Song) -> MixerState? {
+        (loadedSongID == song.id ? mixer : song.mixer) ?? (song.hasStems ? MixerState(stems: Array(song.stems.keys)) : nil)
+    }
+
+    private var exportTempo: (rate: Float, pitch: Float) {
+        exportWithPracticeSettings ? (practice.rate, practice.pitchSemitones) : (1, 0)
+    }
+
+    func export(_ song: Song, selection: ExportSelection, format: ExportFormat) {
+        guard let base = exportMixer(for: song) else { return }
+        let tempo = exportTempo
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [format == .wav ? .wav : UTType(filenameExtension: "flac") ?? .audio]
-        let suffix = switch preset {
-        case .currentMix: "Mix"
-        case .vocalsOnly: "Vocals"
-        case .withoutVocals: "Backing"
-        }
-        panel.nameFieldStringValue = "\(song.title) - \(suffix).\(format.fileExtension)"
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .audio]
+        panel.nameFieldStringValue = selection.fileName(song: song.title, format: format, speed: tempo.rate)
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return }
+        runExport(song, jobs: [(selection.mixer(from: base), destination)], format: format, tempo: tempo,
+                  reveal: destination)
+    }
 
+    /// Every stem as its own file, in a new folder (existing files are never replaced).
+    func exportAllStems(_ song: Song, format: ExportFormat) {
+        guard let base = exportMixer(for: song) else { return }
+        let tempo = exportTempo
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export Here", bundle: .module)
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        var folder = parent.appendingPathComponent("\(song.title) - Stems", isDirectory: true)
+        var n = 2
+        while FileManager.default.fileExists(atPath: folder.path) {
+            folder = parent.appendingPathComponent("\(song.title) - Stems \(n)", isDirectory: true); n += 1
+        }
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) } catch { show(error); return }
+        let jobs = base.stems.map { kind in
+            (ExportSelection.stem(kind).mixer(from: base),
+             folder.appendingPathComponent(ExportSelection.stem(kind).fileName(song: song.title, format: format, speed: tempo.rate)))
+        }
+        runExport(song, jobs: jobs, format: format, tempo: tempo, reveal: folder)
+    }
+
+    private func runExport(_ song: Song, jobs: [(MixerState, URL)], format: ExportFormat,
+                           tempo: (rate: Float, pitch: Float), reveal: URL) {
         let stems = manager.stemURLs(for: song)
-        let mix = state
+        let encoder = mp3Encoder
         exportInProgress = true
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<ExportReport, Error> in
-                Result { try MixdownExporter.export(stems: stems, mixer: mix, to: destination, format: format) }
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<[ExportReport], Error> in
+                Result {
+                    try jobs.map { mix, url in
+                        try MixdownExporter.export(stems: stems, mixer: mix, to: url, format: format,
+                                                   rate: tempo.rate, pitchSemitones: tempo.pitch, encoder: encoder)
+                    }
+                }
             }.value
             exportInProgress = false
             switch result {
-            case .success(let report):
-                if report.normalizationGain < 1 {
-                    let db = 20 * log10(report.normalizationGain)
+            case .success(let reports):
+                if let lowest = reports.map(\.normalizationGain).min(), lowest < 1 {
                     alert = AlertContent(title: String(localized: "Export complete", bundle: .module),
-                                         message: String(format: String(localized: "The mix would have clipped, so it was lowered by %.1f dB.", bundle: .module), -db))
+                                         message: String(format: String(localized: "The mix would have clipped, so it was lowered by %.1f dB.", bundle: .module), -20 * log10(lowest)))
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([destination])
+                NSWorkspace.shared.activateFileViewerSelecting([reveal])
             case .failure(let error):
                 show(error)
             }
         }
+    }
+
+    // MARK: - Saved mixes
+
+    func saveCurrentMix() {
+        guard let mixer, let id = loadedSongID, var song = songs.first(where: { $0.id == id }) else { return }
+        song.mixes.append(SavedMix(name: song.nextMixName(prefix: String(localized: "Mix", bundle: .module)), mixer: mixer))
+        save(song)
+    }
+
+    func apply(_ mix: SavedMix) {
+        updateMixer { $0 = $0.applying(mix) }
+    }
+
+    func rename(_ mix: SavedMix, to name: String, in song: Song) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, var current = songs.first(where: { $0.id == song.id }),
+              let index = current.mixes.firstIndex(where: { $0.id == mix.id }) else { return }
+        current.mixes[index].name = trimmed
+        save(current)
+    }
+
+    func delete(_ mix: SavedMix, in song: Song) {
+        guard var current = songs.first(where: { $0.id == song.id }) else { return }
+        current.mixes.removeAll { $0.id == mix.id }
+        save(current)
     }
 
     // MARK: - Helpers

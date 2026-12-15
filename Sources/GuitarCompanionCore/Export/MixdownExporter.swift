@@ -3,18 +3,24 @@ import Accelerate
 import Foundation
 
 public enum ExportFormat: String, CaseIterable, Sendable {
-    case wav, flac
+    case wav, flac, mp3
     public var fileExtension: String { rawValue }
+    /// MP3 is encoded by an external tool (FFmpeg with LAME), if installed.
+    public var needsExternalEncoder: Bool { self == .mp3 }
 }
 
 public enum ExportError: Error, Equatable, LocalizedError {
     case nothingToExport
     case mismatchedStems
+    case encoderMissing
+    case encoderFailed(String)
 
     public var errorDescription: String? {
         switch self {
         case .nothingToExport: "Every stem is silent in the current mix, so there is nothing to export."
         case .mismatchedStems: "The stems do not share the same length and sample rate."
+        case .encoderMissing: "MP3 export needs FFmpeg (brew install ffmpeg)."
+        case .encoderFailed(let detail): "The MP3 encoder failed: \(detail)"
         }
     }
 }
@@ -36,7 +42,9 @@ public enum MixdownExporter {
 
     @discardableResult
     public static func export(stems: [StemKind: URL], mixer: MixerState, to url: URL,
-                              format: ExportFormat) throws -> ExportReport {
+                              format: ExportFormat, rate: Float = 1, pitchSemitones: Float = 0,
+                              encoder: URL? = nil) throws -> ExportReport {
+        if format.needsExternalEncoder, encoder == nil { throw ExportError.encoderMissing }
         let active = stems.filter { mixer.effectiveGain(for: $0.key) > 0 }
         guard !active.isEmpty, mixer.masterVolume > 0 else { throw ExportError.nothingToExport }
 
@@ -46,13 +54,80 @@ public enum MixdownExporter {
         guard files.values.allSatisfy({ $0.length == first.length && $0.processingFormat.sampleRate == sampleRate })
         else { throw ExportError.mismatchedStems }
 
-        let peak = try render(files: files, mixer: mixer, sampleRate: sampleRate, gain: 1) { _ in }
-        let gain: Float = peak > ceiling ? ceiling / peak : 1
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gc-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let pcmURL = format.needsExternalEncoder ? scratch.appendingPathComponent("mix.wav") : url
+        let pcmFormat: ExportFormat = format.needsExternalEncoder ? .wav : format
 
-        let output = try AVAudioFile(forWriting: url, settings: settings(format, sampleRate: sampleRate),
+        let report: ExportReport
+        if rate == 1, pitchSemitones == 0 {
+            let peak = try render(files: files, mixer: mixer, sampleRate: sampleRate, gain: 1) { _ in }
+            let gain: Float = peak > ceiling ? ceiling / peak : 1
+            let output = try AVAudioFile(forWriting: pcmURL, settings: settings(pcmFormat, sampleRate: sampleRate),
+                                         commonFormat: .pcmFormatFloat32, interleaved: false)
+            _ = try render(files: files, mixer: mixer, sampleRate: sampleRate, gain: gain) { try output.write(from: $0) }
+            report = ExportReport(sourcePeak: peak, normalizationGain: gain)
+        } else {
+            // Mix at unity into float (cannot clip), stretch, then apply one static gain.
+            let dryURL = scratch.appendingPathComponent("dry.caf"), wetURL = scratch.appendingPathComponent("wet.caf")
+            do {
+                let dry = try AVAudioFile(forWriting: dryURL, settings: floatSettings(sampleRate),
+                                          commonFormat: .pcmFormatFloat32, interleaved: false)
+                _ = try render(files: files, mixer: mixer, sampleRate: sampleRate, gain: 1) { try dry.write(from: $0) }
+            }
+            let peak = try TimePitchRenderer.process(dryURL, to: wetURL, rate: rate, pitchSemitones: pitchSemitones,
+                                                     settings: floatSettings(sampleRate))
+            let gain: Float = peak > ceiling ? ceiling / peak : 1
+            try copy(wetURL, to: pcmURL, settings: settings(pcmFormat, sampleRate: sampleRate), gain: gain)
+            report = ExportReport(sourcePeak: peak, normalizationGain: gain)
+        }
+        if format.needsExternalEncoder, let encoder {
+            try encodeMP3(pcmURL, to: url, using: encoder)
+        }
+        return report
+    }
+
+    static func floatSettings(_ sampleRate: Double) -> [String: Any] {
+        [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false]
+    }
+
+    private static func copy(_ source: URL, to destination: URL, settings: [String: Any], gain: Float) throws {
+        let input = try AVAudioFile(forReading: source)
+        let output = try AVAudioFile(forWriting: destination, settings: settings,
                                      commonFormat: .pcmFormatFloat32, interleaved: false)
-        _ = try render(files: files, mixer: mixer, sampleRate: sampleRate, gain: gain) { try output.write(from: $0) }
-        return ExportReport(sourcePeak: peak, normalizationGain: gain)
+        let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: chunkFrames)!
+        while input.framePosition < input.length {
+            try input.read(into: buffer, frameCount: chunkFrames)
+            if gain != 1 {
+                var g = gain
+                for ch in 0..<Int(buffer.format.channelCount) {
+                    vDSP_vsmul(buffer.floatChannelData![ch], 1, &g, buffer.floatChannelData![ch], 1, vDSP_Length(buffer.frameLength))
+                }
+            }
+            try output.write(from: buffer)
+        }
+    }
+
+    /// Runs FFmpeg with an argument array (no shell): 320 kbit/s CBR LAME.
+    private static func encodeMP3(_ source: URL, to destination: URL, using ffmpeg: URL) throws {
+        let process = Process()
+        process.executableURL = ffmpeg
+        process.arguments = ["-nostdin", "-hide_banner", "-v", "error", "-y", "-i", source.path,
+                             "-codec:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", destination.path]
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let detail = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            try? FileManager.default.removeItem(at: destination)
+            throw ExportError.encoderFailed(String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
     }
 
     static func settings(_ format: ExportFormat, sampleRate: Double) -> [String: Any] {
@@ -63,6 +138,8 @@ public enum MixdownExporter {
         case .flac:
             [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
              AVEncoderBitDepthHintKey: 24]
+        case .mp3:
+            preconditionFailure("MP3 is encoded from a WAV intermediate")
         }
     }
 

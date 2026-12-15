@@ -77,14 +77,31 @@ struct ExportMenu: View {
     let song: Song
 
     var body: some View {
+        @Bindable var model = model
         Menu {
+            Toggle(String(format: String(localized: "At Practice Speed and Pitch (%d%%, %+d)", bundle: .module),
+                          Int((model.practice.rate * 100).rounded()), Int(model.practice.pitchSemitones)),
+                   isOn: $model.exportWithPracticeSettings)
+                .disabled(model.loadedSongID != song.id || model.practice == PracticeSettings())
+            Divider()
             ForEach(ExportFormat.allCases, id: \.self) { format in
-                Section(format.rawValue.uppercased()) {
-                    Button(String(localized: "Vocals Only", bundle: .module)) { model.export(song, preset: .vocalsOnly, format: format) }
+                Menu(format.rawValue.uppercased()) {
+                    Button(String(localized: "Vocals Only", bundle: .module)) { model.export(song, selection: .vocalsOnly, format: format) }
                         .disabled(song.stems[.vocals] == nil)
-                    Button(String(localized: "Backing Track (No Vocals)", bundle: .module)) { model.export(song, preset: .withoutVocals, format: format) }
-                    Button(String(localized: "Current Mix", bundle: .module)) { model.export(song, preset: .currentMix, format: format) }
+                    Button(String(localized: "Backing Track (No Vocals)", bundle: .module)) { model.export(song, selection: .withoutVocals, format: format) }
+                    Button(String(localized: "Current Mix", bundle: .module)) { model.export(song, selection: .currentMix, format: format) }
+                    Divider()
+                    Menu(String(localized: "Single Stem", bundle: .module)) {
+                        ForEach(song.stems.keys.sorted(), id: \.self) { kind in
+                            Button(kind.localizedName) { model.export(song, selection: .stem(kind), format: format) }
+                        }
+                    }
+                    Button(String(localized: "All Stems to a Folder…", bundle: .module)) { model.exportAllStems(song, format: format) }
                 }
+                .disabled(format.needsExternalEncoder && model.mp3Encoder == nil)
+            }
+            if model.mp3Encoder == nil {
+                Text("MP3 export needs FFmpeg (brew install ffmpeg)", bundle: .module)
             }
         } label: {
             if model.exportInProgress {

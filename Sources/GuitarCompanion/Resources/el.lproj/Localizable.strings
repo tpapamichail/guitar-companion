@@ -137,3 +137,19 @@
 "Transpose" = "Μεταφορά τόνου";
 "Waveform. Click to seek, drag to set a loop." = "Κυματομορφή. Κλικ για μετάβαση, σύρσιμο για loop.";
 "· preparing for the GPU (first use only)…" = "· προετοιμασία για τη GPU (μόνο την πρώτη φορά)…";
+
+/* Phase 2 completion: export and saved mixes */
+"All Stems to a Folder…" = "Όλα τα stems σε φάκελο…";
+"At Practice Speed and Pitch (%d%%, %+d)" = "Με την ταχύτητα και τον τόνο εξάσκησης (%d%%, %+d)";
+"Delete" = "Διαγραφή";
+"Export Here" = "Εξαγωγή εδώ";
+"MP3 export needs FFmpeg (brew install ffmpeg)" = "Η εξαγωγή MP3 χρειάζεται το FFmpeg (brew install ffmpeg)";
+"Manage" = "Διαχείριση";
+"Mix" = "Μιξ";
+"My Mixes" = "Τα μιξ μου";
+"Name" = "Όνομα";
+"Presets" = "Έτοιμα μιξ";
+"Rename Mix" = "Μετονομασία μιξ";
+"Rename…" = "Μετονομασία…";
+"Save Current Mix" = "Αποθήκευση τρέχοντος μιξ";
+"Single Stem" = "Μεμονωμένο stem";

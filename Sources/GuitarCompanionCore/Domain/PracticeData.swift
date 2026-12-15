@@ -23,9 +23,49 @@ public struct PracticeSettings: Codable, Hashable, Sendable {
     }
 }
 
+/// A named mixer setting the user saved for a song.
+public struct SavedMix: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var channels: [StemKind: ChannelState]
+    public var masterVolume: Float
+
+    public init(id: UUID = UUID(), name: String, mixer: MixerState) {
+        self.id = id
+        self.name = name
+        self.channels = mixer.channels
+        self.masterVolume = mixer.masterVolume
+    }
+}
+
+extension MixerState {
+    /// This mixer with a saved mix applied; stems the mix does not know keep their defaults.
+    public func applying(_ mix: SavedMix) -> MixerState {
+        var result = MixerState(stems: stems)
+        for kind in stems { result[kind] = mix.channels[kind] ?? ChannelState() }
+        result.masterVolume = mix.masterVolume
+        return result
+    }
+
+    /// Only `kind`, at unity gain: used to export single stems.
+    public func isolating(_ kind: StemKind) -> MixerState {
+        var result = MixerState(stems: stems)
+        for other in stems where other != kind { result[other].isMuted = true }
+        return result
+    }
+}
+
 extension Song {
     public func nextLoopName(prefix: String) -> String {
-        let used = Set(loops.map(\.name))
+        Self.nextName(prefix: prefix, used: loops.map(\.name))
+    }
+
+    public func nextMixName(prefix: String) -> String {
+        Self.nextName(prefix: prefix, used: mixes.map(\.name))
+    }
+
+    private static func nextName(prefix: String, used names: [String]) -> String {
+        let used = Set(names)
         var n = 1
         while used.contains("\(prefix) \(n)") { n += 1 }
         return "\(prefix) \(n)"
