@@ -169,6 +169,7 @@
 "Detected, confidence %d%%. Check by ear and correct if needed." = "Εκτίμηση, βεβαιότητα %d%%. Ελέγξτε με το αυτί και διορθώστε αν χρειάζεται.";
 "Detected, confidence %d%%. Relative major/minor keys are easily confused." = "Εκτίμηση, βεβαιότητα %d%%. Οι σχετικές μείζονες/ελάσσονες συγχέονται εύκολα.";
 "Double Tempo" = "Διπλάσιος ρυθμός";
+"Follow tempo changes" = "Ακολούθηση αλλαγών τέμπο";
 "Half Tempo" = "Μισός ρυθμός";
 "Key unknown" = "Άγνωστη τονικότητα";
 "Metronome On/Off" = "Μετρονόμος ναι/όχι";

@@ -5,10 +5,21 @@ public struct CountIn: Hashable, Sendable {
     public var beats: Int
     public var bpm: Double
     public var beatsPerBar: Int
+    private var beatMap: BeatMap?
+
     public init(beats: Int, bpm: Double, beatsPerBar: Int = 4) {
         self.beatsPerBar = max(1, beatsPerBar)
         self.beats = beats
         self.bpm = bpm
+    }
+
+    public init(bars: Int, analysis: SongAnalysis) {
+        self.init(beats: bars * analysis.beatsPerBar, bpm: analysis.bpm, beatsPerBar: analysis.beatsPerBar)
+        beatMap = analysis.beatMap
+    }
+
+    func starting(at time: Double) -> CountIn {
+        CountIn(beats: beats, bpm: beatMap?.bpm(at: time) ?? bpm, beatsPerBar: beatsPerBar)
     }
 
     func frames(sampleRate: Double) -> AVAudioFramePosition {

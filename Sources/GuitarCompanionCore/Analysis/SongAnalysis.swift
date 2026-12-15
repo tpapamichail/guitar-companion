@@ -4,7 +4,7 @@ import Foundation
 /// user's corrections, which always win.
 public struct SongAnalysis: Codable, Hashable, Sendable {
     /// Bump when the algorithms change so stored results are recomputed.
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     public var version: Int
     /// Stems folder the analysis was computed from (re-separating invalidates it).
@@ -12,6 +12,8 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
     public var detectedBPM: Double
     public var bpmConfidence: Double
     public var detectedFirstBeat: Double
+    /// Absolute source times. Absent for older analyses and weak rhythmic evidence.
+    public internal(set) var detectedBeats: [Double]?
     public var detectedKey: MusicalKey?
     public var keyConfidence: Double
     public var chords: [ChordSegment]
@@ -34,10 +36,28 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
     }
 
     public var bpm: Double { bpmOverride ?? detectedBPM }
-    public var firstBeat: Double { firstBeatOverride ?? detectedFirstBeat }
+    public var firstBeat: Double {
+        if let map = beatMap { return map.time(map.start) }
+        let first = firstBeatOverride ?? detectedFirstBeat
+        guard first < 0, bpm > 0 else { return first }
+        return first - floor(first / beatPeriod) * beatPeriod
+    }
+
+    var beatMap: BeatMap? {
+        guard bpmOverride == nil, let detectedBeats else { return nil }
+        return BeatMap(times: detectedBeats, shift: (firstBeatOverride ?? detectedFirstBeat) - detectedFirstBeat)
+    }
+
+    public var followsTempoChanges: Bool { beatMap != nil }
     public var key: MusicalKey? { keyOverride ?? detectedKey }
     public var beatPeriod: Double { 60 / bpm }
     public var hasCorrections: Bool { bpmOverride != nil || firstBeatOverride != nil || keyOverride != nil }
+
+    /// An explicit BPM selects a steady pulse even if it matches the song average.
+    public mutating func setFixedTempo(_ value: Double) {
+        let clamped = min(max(value, 30), 300)
+        bpmOverride = detectedBeats == nil && abs(clamped - detectedBPM) < 0.01 ? nil : clamped
+    }
 
     public mutating func resetCorrections() {
         bpmOverride = nil
@@ -48,6 +68,13 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
 
     /// Moves the grid so a beat falls on `time` and makes it beat one of a bar; the tempo is kept.
     public mutating func setBeatOne(at time: Double) {
+        if let map = beatMap {
+            let nearest = map.nearestIndex(to: time)
+            firstBeatOverride = detectedFirstBeat + (time - map.times[nearest])
+            let index = nearest - (beatMap?.start ?? 0)
+            barOffset = beatsPerBar > 0 ? index % beatsPerBar : 0
+            return
+        }
         var first = time.truncatingRemainder(dividingBy: beatPeriod)
         if first < 0 { first += beatPeriod }
         firstBeatOverride = first
@@ -59,6 +86,10 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
     public var barOffset: Int = 0
 
     public func beatTimes(duration: Double) -> [Double] {
+        if let map = beatMap {
+            let times = map.times.dropFirst(map.start).lazy.map { $0 + map.shift }
+            return Array(times.prefix { $0 < duration })
+        }
         guard bpm > 0 else { return [] }
         return Array(stride(from: firstBeat, to: duration, by: beatPeriod))
     }
@@ -78,6 +109,12 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
         let signature = String(format: "%.4f-%.4f-%d-%d", bpm, firstBeat, beatsPerBar, barOffset)
         var hash: UInt64 = 1469598103934665603   // FNV-1a, stable across launches
         for byte in (stemsFolder + signature).utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
+        if let map = beatMap {
+            for time in map.times {
+                hash = (hash ^ time.bitPattern) &* 1099511628211
+            }
+            hash = (hash ^ map.shift.bitPattern) &* 1099511628211
+        }
         return "click-\(String(hash, radix: 16)).wav"
     }
 
@@ -87,7 +124,10 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
 }
 
 extension SongAnalysis {
-    public func practiceBPM(rate: Float) -> Double { bpm * Double(rate) }
+    public func practiceBPM(rate: Float, at time: Double? = nil) -> Double {
+        let tempo = time.flatMap { beatMap?.bpm(at: $0) } ?? bpm
+        return tempo * Double(rate)
+    }
 
     /// The next distinct harmony that will actually play, including wrapping at B.
     public func nextChord(after time: Double, loop: LoopRegion?) -> ChordSegment? {

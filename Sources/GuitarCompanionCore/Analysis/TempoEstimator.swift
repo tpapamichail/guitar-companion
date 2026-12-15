@@ -7,15 +7,15 @@ public struct TempoEstimate: Hashable, Sendable {
     public var confidence: Double
     /// Time of the first beat at or after 0 s.
     public var firstBeat: Double
+    /// Source seconds in playback order, or nil for the constant-tempo fallback.
+    public var beats: [Double]?
 }
 
 /// Tempo and beat phase from a spectral-flux onset envelope.
 ///
-/// 1. Onset envelope: positive log-magnitude change per ~5 ms frame, minus its
-///    local mean. 2. Candidate periods from the envelope's autocorrelation
-///    (50–220 BPM) with a broad preference around 120 BPM, so a half or double
-///    tempo only wins when the music supports it. 3. Period and phase refined
-///    together by summing the envelope on a comb of beat positions.
+/// BeatTracker follows local tempo changes. When the signal lacks a
+/// reliable pulse, estimate a single period by autocorrelation followed
+/// by a joint phase and period search over the whole song.
 public enum TempoEstimator {
     static let minBPM = 50.0, maxBPM = 220.0
 
@@ -23,6 +23,10 @@ public enum TempoEstimator {
         let (envelope, fps, offset) = onsetEnvelope(signal, sampleRate: sampleRate)
         let none = TempoEstimate(bpm: 120, confidence: 0, firstBeat: 0)
         guard envelope.count > Int(fps * 4), envelope.contains(where: { $0 > 0 }) else { return none }
+
+        if let tracked = BeatTracker.track(envelope, fps: fps, offset: offset, duration: Double(signal.count) / sampleRate) {
+            return tracked
+        }
 
         // Coarse: autocorrelation with harmonic support and a tempo prior.
         let minLag = Int((60 / maxBPM * fps).rounded(.down)), maxLag = Int((60 / minBPM * fps).rounded(.up))

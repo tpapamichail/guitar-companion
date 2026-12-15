@@ -28,13 +28,14 @@ public enum AudioAnalyzer {
         let key = KeyEstimator.estimate(chroma: chroma)
         var grid: [Double]? = nil
         if tempo.confidence >= 0.3 {
-            grid = Array(stride(from: tempo.firstBeat, to: duration, by: 60 / tempo.bpm))
+            grid = tempo.beats ?? Array(stride(from: tempo.firstBeat, to: duration, by: 60 / tempo.bpm))
         }
         let chords = ChordEstimator.estimate(chroma: chroma, duration: duration, beatTimes: grid)
-        return SongAnalysis(stemsFolder: stemsFolder, detectedBPM: tempo.bpm, bpmConfidence: tempo.confidence,
-                            detectedFirstBeat: tempo.firstBeat,
-                            detectedKey: key.confidence > 0 ? key.key : nil, keyConfidence: key.confidence,
-                            chords: chords)
+        var analysis = SongAnalysis(stemsFolder: stemsFolder, detectedBPM: tempo.bpm, bpmConfidence: tempo.confidence,
+                                    detectedFirstBeat: tempo.firstBeat, detectedKey: key.confidence > 0 ? key.key : nil,
+                                    keyConfidence: key.confidence, chords: chords)
+        analysis.detectedBeats = tempo.beats
+        return analysis
     }
 
     /// Sum of the files, folded to mono.

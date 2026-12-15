@@ -78,9 +78,17 @@ restores the previous mix, position and loop if the song is still selected.
   handle to refine the loop. The bookmark saves it and the repeat button
   opens saved loops.
 * **Tempo, key and chords** are estimated after separation.
-  The ≈ symbol marks low confidence. The main BPM follows playback speed.
-  Correct the original tempo
-  (½×, 2×, ±1, Tap) and the key; set beat 1 with B.
+  The ≈ symbol marks low confidence. When a pulse is clear, the clicks,
+  lights and waveform follow individual beats. The BPM display averages up
+  to four local intervals and accounts for playback speed. A count-in uses
+  the tempo at the playback or loop start. Weak rhythmic evidence gives a
+  steady click instead.
+* **Tempo corrections** — press B on beat one to move the clicks together
+  while keeping the timing changes. Manual tempo edits (½×, 2×, ±1, Tap)
+  select a fixed BPM. Choose **Follow tempo changes** in the tempo menu to
+  restore tracked timing without resetting the key or beat-one correction.
+  The option appears when the song has a detected beat map. Older songs are
+  analysed again on first load, keeping manual corrections.
 * **Chord guide** shows the current and upcoming shapes in standard tuning.
   Read strings from low E on the left to high E on the right. Skip strings
   marked × and play open strings marked ○. Numbers 1–4 mean index through

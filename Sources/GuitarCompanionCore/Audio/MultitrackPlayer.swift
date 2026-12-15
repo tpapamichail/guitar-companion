@@ -440,7 +440,8 @@ public final class MultitrackPlayer {
         guard remaining > 0 else { isPlaying = false; return }
 
         // Count-in: every song lane starts `lead` frames late; the clicks fill the gap.
-        let lead: AVAudioFramePosition = countingIn ? (countIn?.frames(sampleRate: sampleRate) ?? 0) : 0
+        let countIn = countingIn ? self.countIn?.starting(at: Double(frame) / sampleRate) : nil
+        let lead = countIn?.frames(sampleRate: sampleRate) ?? 0
         scheduledCountIn = lead > 0 ? countIn : nil
         if lead > 0, let countIn {
             let period = 60 / countIn.bpm
