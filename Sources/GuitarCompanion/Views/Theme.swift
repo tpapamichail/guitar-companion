@@ -4,6 +4,12 @@ import SwiftUI
 enum Theme {
     /// Refined teal accent, readable on graphite and on light surfaces.
     static let accent = Color(red: 0.10, green: 0.68, blue: 0.62)
+    /// Higher contrast for text, including light-mode chord names.
+    static let ink = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.35, green: 0.90, blue: 0.81, alpha: 1)
+            : NSColor(srgbRed: 0.0, green: 0.39, blue: 0.35, alpha: 1)
+    })
     static let panel = Color(nsColor: .controlBackgroundColor)
     static let corner: CGFloat = 10
 
@@ -107,6 +113,7 @@ extension PracticePreset {
         case .vocalsOnly: String(localized: "Vocals Only", bundle: .module)
         case .guitarPractice: String(localized: "Guitar Practice (No Guitar)", bundle: .module)
         case .rhythmSection: String(localized: "Rhythm Section", bundle: .module)
+        case .withoutVocals: String(localized: "No vocals", bundle: .module)
         case .guitarSolo: String(localized: "Guitar Solo", bundle: .module)
         }
     }

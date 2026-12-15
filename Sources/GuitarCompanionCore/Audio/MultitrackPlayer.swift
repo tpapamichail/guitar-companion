@@ -36,6 +36,14 @@ public final class MultitrackPlayer {
     private let timePitch = AVAudioUnitTimePitch()
     private let limiter: AVAudioUnitEffect
     private let offline: Bool
+    private var meters: [StemKind: StemMeter] = [:]
+
+    /// Per-channel peak after the stem fader, before master gain and limiting.
+    public func meterLevel(for kind: StemKind) -> Float {
+        guard isPlaying else { return 0 }
+        return meters[kind]?.level(gain: mixer.effectiveGain(for: kind)) ?? 0
+    }
+
     private var tracks: [StemKind: (node: AVAudioPlayerNode, file: AVAudioFile)] = [:]
     /// Metronome lane, scheduled exactly like a stem so it follows seeks and loops.
     private var click: (node: AVAudioPlayerNode, file: AVAudioFile)?
@@ -152,6 +160,13 @@ public final class MultitrackPlayer {
             let node = AVAudioPlayerNode()
             engine.attach(node)
             engine.connect(node, to: submix, format: file.processingFormat)
+            if !offline {
+                let meter = StemMeter()
+                meters[kind] = meter
+                node.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, _ in
+                    meter.measure(buffer)
+                }
+            }
             tracks[kind] = (node, file)
         }
         engine.connect(countInNode, to: submix, format: busFormat)
@@ -167,7 +182,11 @@ public final class MultitrackPlayer {
         stopNodes()
         isPlaying = false
         engine.stop()
-        for (_, track) in tracks { engine.detach(track.node) }
+        for (kind, track) in tracks {
+            if meters[kind] != nil { track.node.removeTap(onBus: 0) }
+            engine.detach(track.node)
+        }
+        meters.removeAll()
         tracks.removeAll()
         if let click { engine.detach(click.node) }
         click = nil

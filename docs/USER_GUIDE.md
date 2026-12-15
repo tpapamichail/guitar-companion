@@ -17,11 +17,22 @@ Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
   are allowed to download. It needs yt-dlp and FFmpeg (`brew install yt-dlp ffmpeg`) and your
   confirmation; nothing behind a login, paywall or copy protection is
   downloaded. The page's title, artist and thumbnail (cropped to a square
-  around its centre) fill in the song's details; edit them with the pencil.
+  around its centre) fill in the song's details; edit them in the song menu (•••).
 
 ## 2. Separate
 
-Select a song and choose what to separate:
+Select a song, choose a goal, then press **Separate**. The app saves the
+initial mix with the song, even if you switch to another song while it works.
+
+| Goal | Separation | What you hear |
+|---|---|---|
+| Play along with the band | 6 stems | Everything except guitar |
+| Study the guitar part | 6 stems | Guitar only |
+| Remove vocals | Vocals / Instrumental | Instrumental |
+| Play with drums and bass | 4 stems | Rhythm section |
+
+**Advanced settings** lets you choose the mode and quality directly. Changing
+to a different mode clears the goal and starts with the full mix.
 
 | Mode | Parts | Model |
 |---|---|---|
@@ -33,10 +44,16 @@ The highest quality on offer is preselected; choose *Balanced* or *Fast* for a q
 
 The first use of a model downloads it (and for 4/6 stems converts it once);
 later separations work offline. A 3-minute song takes roughly 10–25 seconds
-on an M4. *Separate Again…* tries another mode and keeps your current stems
-until the new ones are ready.
+on an M4. Use **••• → Separate Again…** to try another mode. Cancelling
+restores the previous mix, position and loop if the song is still selected.
 
 ## 3. Practise
+
+* **Focus Mode** (⇧⌘F) hides the library and enlarges the chord display.
+  Press the shortcut again or choose **Show Library** to return.
+* The buttons above the waveform switch mixes. The **Mixer** and **Takes**
+  headings expand or collapse their controls. Meters show stem levels after
+  the channel fader, before master gain.
 
 * **Mixer**: volume, mute (M), solo (S) and pan per part. Presets such as
   *Guitar Practice* (everything except guitar) set it up in one click; save
@@ -48,10 +65,12 @@ until the new ones are ready.
   (a few seconds), the original part is not changed, and exports use the
   original.
 * **Speed** 50–150 % without changing pitch; **Transpose** ±12 semitones.
-* **Loops**: drag over the waveform, or press [ and ] at the playhead. Save
-  loops you return to.
-* **Tempo, key and chords** are estimated after separation. They are
-  estimates: faint chords and "≈" mean low confidence. Correct the tempo
+* **Loops**: drag over the waveform, or press [ and ] at the playhead. Drag either
+  handle to refine the loop. The bookmark saves it and the repeat button
+  opens saved loops.
+* **Tempo, key and chords** are estimated after separation.
+  The ≈ symbol marks low confidence. The main BPM follows playback speed.
+  Correct the original tempo
   (½×, 2×, ±1, Tap) and the key; set beat 1 with B.
 * **Metronome** (K) and a one- or two-bar **count-in** follow the song's beat,
   speed and loops.
@@ -62,7 +81,7 @@ Click **Guitar** in the toolbar (⇧⌘G).
 
 1. Connect your audio interface and turn on **Guitar Input**. macOS asks
    once for microphone access — this is how every app receives audio input.
-2. Pick the **Device** and the **Channel** your guitar is plugged into. A
+2. Expand **Device and buffer** and pick the **Device** and the **Channel** your guitar is plugged into. A
    smaller **Buffer** lowers the monitoring delay (shown in ms); raise it if
    you hear crackles. For the lowest delay, also choose your interface as the
    system sound output.
@@ -83,6 +102,12 @@ recording.
 
 If takes sound slightly early or late with your interface, change *Latency
 correction* in the Guitar window (positive moves future takes earlier).
+
+Before removing a song with takes, choose **Save Takes and Remove…** to
+copy all its aligned WAV files into a new folder outside the managed songs.
+Cancelling the folder picker or a failed copy keeps the song. **Delete Song
+and Takes** permanently removes the library copy and all its recordings.
+The original audio file stays untouched.
 
 ## 6. Export
 

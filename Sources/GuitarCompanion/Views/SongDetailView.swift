@@ -8,7 +8,7 @@ struct SongDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 14) {
                 header
                 if model.job?.songID == song.id {
                     SeparationProgressView()
@@ -23,61 +23,53 @@ struct SongDetailView: View {
                     SeparationSetupView(song: song)
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 860, alignment: .leading)
+            .padding(18)
+            .frame(maxWidth: model.focusMode ? 1250 : 930, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+        .onChange(of: model.job?.songID) { _, id in
+            if id == song.id { reseparateState.wrappedValue = false; model.focusMode = false }
         }
         .navigationTitle(song.title)
         .navigationSubtitle(song.artist)
     }
 
     private var header: some View {
-        HStack(alignment: .bottom, spacing: 18) {
-            ArtworkView(url: model.artworkURL(for: song), size: 120)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(song.title).font(.largeTitle.weight(.semibold)).foregroundStyle(.primary)
-                    .lineLimit(2).minimumScaleFactor(0.7)
-                Text(song.artist.isEmpty ? String(localized: "Unknown Artist", bundle: .module) : song.artist)
-                    .font(.title3).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 14) {
-                    if !song.album.isEmpty { Label(song.album, systemImage: "opticaldisc").lineLimit(1) }
-                    Label(TimeFormatting.clock(song.durationSeconds), systemImage: "clock").fixedSize()
-                    Label(String(format: "%.1f kHz", song.sampleRate / 1000), systemImage: "waveform").fixedSize()
-                }
-                if let separation = song.separation {
-                    Label(separation.modelName, systemImage: "cpu")
-                        .lineLimit(1).truncationMode(.middle)
-                        .help(String(localized: "Model used for separation", bundle: .module))
-                }
+        HStack(spacing: 12) {
+            ArtworkView(url: model.artworkURL(for: song), size: song.hasStems ? 54 : 76)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(song.title).font(.title2.weight(.semibold)).lineLimit(1).help(song.title)
+                let artist = song.artist.isEmpty ? String(localized: "Unknown Artist", bundle: .module) : song.artist
+                Text([artist, song.album, TimeFormatting.clock(song.durationSeconds)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .foregroundStyle(.secondary).lineLimit(1)
             }
-            .font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
-            .layoutPriority(1)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 8) {
-                HStack(spacing: 12) {
-                Button {
-                    model.editingInfo = song
-                } label: {
-                    Image(systemName: "pencil")
-                }
-                .buttonStyle(.borderless).font(.title2).foregroundStyle(.secondary)
-                .help(String(localized: "Edit Info…", bundle: .module))
-                .accessibilityLabel(Text("Edit Info…", bundle: .module))
-                Button {
-                    model.toggleFavorite(song)
-                } label: {
-                    Image(systemName: song.isFavorite ? "star.fill" : "star")
-                }
-                .buttonStyle(.borderless).font(.title2)
-                .foregroundStyle(song.isFavorite ? .yellow : .secondary)
-                .accessibilityLabel(Text(song.isFavorite ? "Remove from Favorites" : "Add to Favorites", bundle: .module))
-                }
+            Spacer(minLength: 0)
+            Button { model.toggleFavorite(song) } label: {
+                Image(systemName: song.isFavorite ? "star.fill" : "star")
+                    .foregroundStyle(song.isFavorite ? .yellow : .secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text(song.isFavorite ? "Remove from Favorites" : "Add to Favorites", bundle: .module))
+            if song.hasStems && model.job == nil { ExportMenu(song: song) }
+            Menu {
+                Button(String(localized: "Edit Info…", bundle: .module)) { model.editingInfo = song }
                 if song.hasStems && model.job == nil {
-                    ExportMenu(song: song)
                     Button(String(localized: "Separate Again…", bundle: .module)) { reseparateState.wrappedValue.toggle() }
-                        .buttonStyle(.link)
-                        .help(String(localized: "Process this song again, for example with 6 stems. The current stems are kept until the new ones are ready.", bundle: .module))
                 }
+                Divider()
+                Text(String(format: "%.1f kHz", song.sampleRate / 1000))
+                if let record = song.separation { Text(record.modelName) }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).fixedSize()
+            .accessibilityLabel(Text("Song options", bundle: .module))
+            if model.loadedSongID == song.id || model.focusMode {
+                Button { model.focusMode.toggle() } label: {
+                    Label(model.focusMode ? String(localized: "Show Library", bundle: .module)
+                                          : String(localized: "Focus Mode", bundle: .module),
+                          systemImage: model.focusMode ? "sidebar.left" : "arrow.up.left.and.arrow.down.right")
+                }
+                .fixedSize()
+                .help(String(localized: "Toggle focus (⇧⌘F)", bundle: .module))
             }
         }
     }
@@ -126,76 +118,121 @@ struct ExportMenu: View {
     }
 }
 
-/// Model and quality choice before separating. Only offers what the catalog supports.
+private extension PracticeGoal {
+    var title: String {
+        switch self {
+        case .playAlong: String(localized: "Play along with the band", bundle: .module)
+        case .studyGuitar: String(localized: "Study the guitar part", bundle: .module)
+        case .backing: String(localized: "Remove vocals", bundle: .module)
+        case .rhythm: String(localized: "Play with drums and bass", bundle: .module)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .playAlong: "guitars"
+        case .studyGuitar: "headphones"
+        case .backing: "mic.slash"
+        case .rhythm: "music.note.list"
+        }
+    }
+}
+
 struct SeparationSetupView: View {
     @Environment(AppModel.self) private var model
     let song: Song
     var onCancel: (() -> Void)?
 
     var body: some View {
-        @Bindable var model = model
         let selection = model.selection
         let chosen = selection.model(for: model.mode, tier: model.quality)
-        VStack(alignment: .leading, spacing: 16) {
-            Label(String(localized: "Separate Stems", bundle: .module), systemImage: "wand.and.rays")
-                .font(.title2.weight(.semibold))
-            Text("Extract the original recorded parts locally on your Mac. Nothing is uploaded.", bundle: .module)
-                .foregroundStyle(.secondary)
-
+        VStack(alignment: .leading, spacing: 14) {
+            Text("What do you want to do?", bundle: .module).font(.title2.weight(.semibold))
             if case .ready = model.workerStatus, !selection.availableModes.isEmpty {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                    GridRow {
-                        Text("Stems", bundle: .module).foregroundStyle(.secondary)
-                        Picker(selection: $model.mode) {
-                            ForEach(selection.availableModes, id: \.self) { Text($0.localizedName).tag($0) }
-                        } label: { EmptyView() }
-                        .labelsHidden().fixedSize()
-                    }
-                    GridRow {
-                        Text("Quality", bundle: .module).foregroundStyle(.secondary)
-                        Picker(selection: $model.quality) {
-                            ForEach(selection.availableTiers(for: model.mode), id: \.self) { Text($0.localizedName).tag($0) }
-                        } label: { EmptyView() }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    }
-                    if let chosen {
-                        GridRow {
-                            Text("Model", bundle: .module).foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(chosen.displayName)
-                                Text(modelNote(chosen))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Text(chosen.stems.map(\.localizedName).joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.tertiary)
-                            }
-                        }
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(PracticeGoal.allCases, id: \.self) { goal in
+                        goalButton(goal, available: selection.availableGoals.contains(goal))
                     }
                 }
-                ForEach(selection.unavailableModels) { unavailable in
-                    Label(String(format: String(localized: "%@ needs the model converter. Run scripts/setup-worker.sh to install it.", bundle: .module), unavailable.displayName),
-                          systemImage: "info.circle")
-                        .font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup(String(localized: "Advanced settings", bundle: .module)) {
+                    advanced(selection, chosen: chosen)
                 }
-                Button {
-                    model.startSeparation(for: song)
-                } label: {
-                    Label(String(localized: "Separate", bundle: .module), systemImage: "play.circle.fill")
-                        .padding(.horizontal, 8)
+                if let chosen {
+                    Text(modelNote(chosen)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(chosen == nil || model.job != nil)
-                if let onCancel {
-                    Button(String(localized: "Cancel", bundle: .module), action: onCancel)
+                HStack {
+                    Button { model.startSeparation(for: song) } label: {
+                        Label(String(localized: "Separate", bundle: .module), systemImage: "wand.and.stars")
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .disabled(chosen == nil || model.job != nil || !model.canChangeSongFiles(song))
+                    if let onCancel { Button(String(localized: "Cancel", bundle: .module), action: onCancel) }
+                    Spacer()
+                    Text((model.practiceGoal?.preset ?? .originalMix).localizedName)
+                        .font(.callout.weight(.medium)).foregroundStyle(Theme.ink)
                 }
                 if model.job != nil {
-                    Text("Another song is being separated.", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                    Text("Another song is being separated.", bundle: .module).font(.callout)
+                } else if !model.canChangeSongFiles(song) {
+                    Text("Finish recording or saving before separating.", bundle: .module).font(.callout)
                 }
             } else {
                 WorkerStatusView()
             }
+            Text("Extract the original recorded parts locally on your Mac. Nothing is uploaded.", bundle: .module)
+                .font(.callout).foregroundStyle(.secondary)
         }
         .padding(20)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
+    }
+
+    private func goalButton(_ goal: PracticeGoal, available: Bool) -> some View {
+        let selected = model.practiceGoal == goal
+        return Button { model.chooseGoal(goal) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: goal.symbol).font(.title2).frame(width: 26).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(goal.title).font(.body.weight(.semibold))
+                    Text(available ? goal.mode.localizedName : String(localized: "Model unavailable", bundle: .module))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? Theme.ink : Color.secondary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+            .background(selected ? Theme.accent.opacity(0.13) : Color.secondary.opacity(0.07),
+                        in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(selected ? Theme.ink : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .disabled(!available)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func advanced(_ selection: ModelSelection, chosen: SeparationModel?) -> some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 10) {
+            Picker(String(localized: "Stems", bundle: .module), selection: $model.mode) {
+                ForEach(selection.availableModes, id: \.self) { Text($0.localizedName).tag($0) }
+            }.fixedSize()
+            let tiers = selection.availableTiers(for: model.mode)
+            if tiers.count > 1 {
+                Picker(String(localized: "Quality", bundle: .module), selection: $model.quality) {
+                    ForEach(tiers, id: \.self) { Text($0.localizedName).tag($0) }
+                }.pickerStyle(.segmented).fixedSize()
+            }
+            if let chosen {
+                Text(chosen.displayName).fontWeight(.medium)
+                Text(chosen.stems.map(\.localizedName).joined(separator: " · ")).foregroundStyle(.secondary)
+            }
+            ForEach(selection.unavailableModels) { unavailable in
+                Label(String(format: String(localized: "%@ needs the model converter. Run scripts/setup-worker.sh to install it.", bundle: .module), unavailable.displayName),
+                      systemImage: "info.circle").font(.caption)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
     }
 }
 

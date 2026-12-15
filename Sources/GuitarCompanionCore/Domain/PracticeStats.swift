@@ -115,3 +115,16 @@ public struct PracticeStats: Sendable {
             .prefix(5).map { $0 }
     }
 }
+
+public enum PracticeDuration: Equatable, Sendable {
+    case seconds(Int), minutes(Int), hours(Int, minutes: Int)
+
+    public init(seconds: Double) {
+        if seconds > 0 && seconds.rounded() < 60 {
+            self = .seconds(max(1, Int(seconds.rounded())))
+        } else {
+            let minutes = max(0, Int((seconds / 60).rounded()))
+            self = minutes < 60 ? .minutes(minutes) : .hours(minutes / 60, minutes: minutes % 60)
+        }
+    }
+}

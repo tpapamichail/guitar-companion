@@ -72,6 +72,21 @@ public struct RigSettings: Codable, Hashable, Sendable {
         return s
     }
 
+    /// Change the tone without changing interface, plug-in or monitoring volume.
+    public func applyingTone(_ preset: Preset) -> Self {
+        var result = Self.preset(preset)
+        result.inputDeviceUID = inputDeviceUID
+        result.inputChannel = inputChannel
+        result.bufferFrames = bufferFrames
+        result.latencyNudgeMS = latencyNudgeMS
+        result.monitoring = monitoring
+        result.outputVolume = outputVolume
+        result.plugin = plugin
+        return result
+    }
+
+    public var activeTone: Preset? { Preset.allCases.first { applyingTone($0) == self } }
+
     /// Every value limited to its valid range.
     public var clamped: RigSettings {
         var s = self

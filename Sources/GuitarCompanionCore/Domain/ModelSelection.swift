@@ -34,3 +34,31 @@ public struct ModelSelection: Sendable {
         return tiers.contains(preferred) ? preferred : tiers.last
     }
 }
+
+/// A musical intent determines both the separation job and the initial routing.
+public enum PracticeGoal: CaseIterable, Sendable {
+    case playAlong, studyGuitar, backing, rhythm
+
+    public var mode: SeparationMode {
+        switch self {
+        case .playAlong, .studyGuitar: .band6
+        case .backing: .vocals
+        case .rhythm: .band4
+        }
+    }
+
+    public var preset: PracticePreset {
+        switch self {
+        case .playAlong: .guitarPractice
+        case .studyGuitar: .guitarSolo
+        case .backing: .withoutVocals
+        case .rhythm: .rhythmSection
+        }
+    }
+}
+
+extension ModelSelection {
+    public var availableGoals: [PracticeGoal] {
+        PracticeGoal.allCases.filter { availableModes.contains($0.mode) }
+    }
+}

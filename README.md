@@ -44,7 +44,7 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   (15 ms, equal power) so the wrap does not click.
 * **Tempo, beat grid, key and chords**, estimated on the Mac after separation
   (drums drive the tempo; harmony ignores drums and vocals). Every estimate
-  shows its uncertainty (≈ tempo, faint chords, confidence in tooltips) and can
+  shows its uncertainty (≈ tempo, ≈ on uncertain chords, confidence in tooltips) and can
   be corrected: half/double/±1 BPM, tap tempo, "beat 1 here", key picker.
   Chords and key are shown as heard after transposition.
 * Metronome on the beat grid and a 1–2 bar count-in, both following the
@@ -139,13 +139,13 @@ re-downloading it in integration tests.
 
 1. **Import Audio…** (⌘O) or drop files onto the window. Your original file
    is copied into the library and never modified.
-2. Select the song, choose *Vocals / Instrumental* or *6 stems*, press
-   **Separate**. The first run downloads (and for 6 stems converts) the model;
-   later runs are offline. *Separate Again…* re-runs with another model and
-   keeps the old stems until the new ones are ready.
-3. Practice: pick a preset (e.g. *Guitar Practice* to play along without the
-   original guitar), slow down, drag over the waveform to loop a passage,
-   save loops you return to.
+2. Select a goal and press **Separate**. *Play along with the band* selects
+   six stems and mutes the guitar. Advanced settings expose mode and quality.
+   The first run downloads the model. Later runs work offline. The song menu
+   (•••) offers *Separate Again…* and keeps the previous stems until success.
+3. Switch mixes above the waveform. Use **Focus Mode** (⇧⌘F) to hide the
+   library. Drag a loop and adjust its handles, then save it with the bookmark.
+   The large tempo follows playback speed and the smaller number is the original.
 4. **Export** the vocals, the backing track or your mix as WAV, FLAC or MP3.
 5. **Guitar** (toolbar or ⇧⌘G) opens the guitar window: switch on the input
    (macOS asks for microphone access once), pick the interface and channel,
@@ -166,6 +166,7 @@ re-downloading it in integration tests.
 | B | beat 1 at the playhead |
 | R | record / stop take |
 | ⇧⌘G | guitar window |
+| ⇧⌘F | toggle Focus Mode |
 | ⌘O | import |
 
 ## Privacy
