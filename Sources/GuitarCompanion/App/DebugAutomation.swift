@@ -32,6 +32,14 @@ enum DebugAutomation {
             snapshot(dir, "1-imported")
             guard let song = model.selectedSong else { report("FAIL import"); NSApp.terminate(nil); return }
             report("imported \(song.title) \(song.durationSeconds)s")
+            model.editingInfo = song
+            try? await Task.sleep(for: .seconds(0.8))
+            snapshot(dir, "1b-edit-info", window: "")
+            model.editingInfo = nil
+            model.updateInfo(of: song, title: "Funk Practice", artist: "Test Band", album: "Loops")
+            try? await Task.sleep(for: .seconds(0.5))
+            report("info: \(model.selectedSong?.title ?? "-") / \(model.selectedSong?.artist ?? "-") / \(model.selectedSong?.album ?? "-")")
+            snapshot(dir, "1c-renamed")
             if let mode = defaults.string(forKey: "GCDebugMode").flatMap(SeparationMode.init(rawValue:)) {
                 model.mode = mode
                 if let tier = model.selection.availableTiers(for: mode).first { model.quality = tier }
@@ -129,7 +137,8 @@ enum DebugAutomation {
 
     static func snapshot(_ dir: URL, _ name: String, window title: String? = nil) {
         guard let window = NSApp.windows.first(where: {
-                  $0.isVisible && $0.contentView != nil && (title == nil || $0.title == title) }),
+                  $0.isVisible && $0.contentView != nil && (title == nil || $0.title == title)
+                      && (title != "" || $0.isSheet) }),
               let view = window.contentView else { return }
         // Force a full redraw so appearance changes reach layer-backed scroll views.
         view.needsDisplay = true

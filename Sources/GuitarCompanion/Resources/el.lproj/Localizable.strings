@@ -266,3 +266,9 @@
 "Only freely accessible media can be downloaded: no logins, paywalls or copy protection are bypassed. The audio is imported into your library and the download is deleted." = "Λαμβάνεται μόνο ελεύθερα προσβάσιμο υλικό: δεν παρακάμπτονται συνδέσεις, συνδρομές ή προστασία αντιγραφής. Ο ήχος εισάγεται στη βιβλιοθήκη και το αρχείο λήψης διαγράφεται.";
 "This optional feature needs yt-dlp and FFmpeg. Install them with Homebrew (brew install yt-dlp ffmpeg) and open this window again." = "Αυτή η προαιρετική λειτουργία χρειάζεται το yt-dlp και το FFmpeg. Εγκαταστήστε τα με το Homebrew (brew install yt-dlp ffmpeg) και ανοίξτε ξανά αυτό το παράθυρο.";
 "https://…" = "https://…";
+
+/* Song info */
+"Album" = "Άλμπουμ";
+"Edit Info…" = "Επεξεργασία στοιχείων…";
+"Save" = "Αποθήκευση";
+"Song Info" = "Στοιχεία τραγουδιού";

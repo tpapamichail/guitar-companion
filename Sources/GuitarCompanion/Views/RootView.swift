@@ -49,6 +49,7 @@ struct RootView: View {
             return true
         }
         .sheet(isPresented: $model.isURLImportPresented) { WebImportSheet() }
+        .sheet(item: $model.editingInfo) { song in SongInfoSheet(song: song) }
         .alert(item: $model.alert) { content in
             if content.offerLog {
                 Alert(title: Text(content.title), message: Text(content.message),
@@ -158,6 +159,7 @@ struct SongListView: View {
             SongRow(song: song)
                 .tag(song.id)
                 .contextMenu {
+                    Button(String(localized: "Edit Info…", bundle: .module)) { model.editingInfo = song }
                     Button(song.isFavorite ? String(localized: "Remove from Favorites", bundle: .module)
                                            : String(localized: "Add to Favorites", bundle: .module)) {
                         model.toggleFavorite(song)

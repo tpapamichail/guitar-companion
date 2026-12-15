@@ -54,6 +54,15 @@ struct SongDetailView: View {
             .layoutPriority(1)
             Spacer()
             VStack(alignment: .trailing, spacing: 8) {
+                HStack(spacing: 12) {
+                Button {
+                    model.editingInfo = song
+                } label: {
+                    Image(systemName: "pencil")
+                }
+                .buttonStyle(.borderless).font(.title2).foregroundStyle(.secondary)
+                .help(String(localized: "Edit Info…", bundle: .module))
+                .accessibilityLabel(Text("Edit Info…", bundle: .module))
                 Button {
                     model.toggleFavorite(song)
                 } label: {
@@ -62,6 +71,7 @@ struct SongDetailView: View {
                 .buttonStyle(.borderless).font(.title2)
                 .foregroundStyle(song.isFavorite ? .yellow : .secondary)
                 .accessibilityLabel(Text(song.isFavorite ? "Remove from Favorites" : "Add to Favorites", bundle: .module))
+                }
                 if song.hasStems && model.job == nil {
                     ExportMenu(song: song)
                     Button(String(localized: "Separate Again…", bundle: .module)) { reseparateState.wrappedValue.toggle() }
@@ -239,5 +249,52 @@ struct SeparationProgressView: View {
             .padding(20)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
         }
+    }
+}
+
+/// Edits a song's title, artist and album.
+struct SongInfoSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let song: Song
+    private let titleState: State<String>
+    private let artistState: State<String>
+    private let albumState: State<String>
+
+    init(song: Song) {
+        self.song = song
+        titleState = State(initialValue: song.title)
+        artistState = State(initialValue: song.artist)
+        albumState = State(initialValue: song.album)
+    }
+
+    var body: some View {
+        let title = titleState.wrappedValue.trimmingCharacters(in: .whitespaces)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Song Info", bundle: .module).font(.title2.weight(.semibold))
+            Form {
+                TextField(String(localized: "Title", bundle: .module), text: titleState.projectedValue)
+                TextField(String(localized: "Artist", bundle: .module), text: artistState.projectedValue)
+                TextField(String(localized: "Album", bundle: .module), text: albumState.projectedValue)
+            }
+            if !song.originalPath.isEmpty {
+                Text(song.originalPath).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            }
+            HStack {
+                Spacer()
+                Button(String(localized: "Cancel", bundle: .module), role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(String(localized: "Save", bundle: .module)) {
+                    model.updateInfo(of: song, title: titleState.wrappedValue, artist: artistState.wrappedValue,
+                                     album: albumState.wrappedValue)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(title.isEmpty)
+            }
+        }
+        .padding(22)
+        .frame(width: 440)
     }
 }

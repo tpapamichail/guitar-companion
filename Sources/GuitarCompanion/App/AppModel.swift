@@ -82,6 +82,7 @@ final class AppModel {
     var isImporting = false
     /// Optional web import (yt-dlp installed separately).
     var isURLImportPresented = false
+    var editingInfoID: UUID?
     var urlImportTask: Task<Void, Never>?
     /// yt-dlp, usable only together with FFmpeg (audio is decoded to WAV).
     var ytDlp: URL? { ToolLocator.ffmpeg() == nil ? nil : ToolLocator.ytDlp() }
@@ -164,6 +165,17 @@ final class AppModel {
             alert = AlertContent(title: String(localized: "Some files could not be imported", bundle: .module),
                                  message: failures.joined(separator: "\n"))
         }
+    }
+
+    /// Song whose title / artist / album sheet is open.
+    var editingInfo: Song? {
+        get { editingInfoID.flatMap { id in songs.first { $0.id == id } } }
+        set { editingInfoID = newValue?.id }
+    }
+
+    func updateInfo(of song: Song, title: String, artist: String, album: String) {
+        guard let current = songs.first(where: { $0.id == song.id }) else { return }
+        do { save(try current.withInfo(title: title, artist: artist, album: album)) } catch { show(error) }
     }
 
     func toggleFavorite(_ song: Song) {
