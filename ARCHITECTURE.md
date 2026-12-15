@@ -18,6 +18,8 @@
 │              WorkerLocator (launch config, minimal env)                           │
 │   Audio      MultitrackPlayer (AVAudioEngine, sample-aligned transport, loops,    │
 │              speed/pitch), Waveform (Accelerate peak decimation)                  │
+│   Analysis   TempoEstimator, KeyEstimator, ChordEstimator (Accelerate),           │
+│              SongAnalysis (detected + user corrections), TapTempo, ClickTrack     │
 │   Export     MixdownExporter (Accelerate, two-pass clip protection, WAV/FLAC/MP3, │
 │              optional speed/pitch via TimePitchRenderer), ExportSelection         │
 └──────────────────────────────────────┬────────────────────────────────────────────┘
@@ -51,6 +53,8 @@
 | 16 | **Playhead uses the host clock in realtime** | The engine's render time disappears when macOS stops the engine for a device change; host time keeps running, so the player resumes at the right frame. |
 | 17 | **Worker `HOME` is `WorkerHome/` in the app folder** | MLX helpers write tuning and conversion caches under `$HOME`; they stay with the app's data and are removed with it. Demucs conversions go to `Models/demucs-mlx`. |
 | 18 | **MP3 through FFmpeg, optional** | macOS has no MP3 encoder. FFmpeg is found only in fixed install locations and run with an argument array; WAV/FLAC need nothing extra. |
+| 19 | **Music analysis in Swift with Accelerate, not in the worker** | No extra Python dependencies (librosa would pull numba/scipy); it is unit-tested with synthetic signals and runs without the worker. Tempo: spectral-flux onsets, autocorrelation with a prior around 120 BPM, joint period/phase comb search. Key: chroma vs. Krumhansl–Kessler profiles. Chords: triad templates + Viterbi. |
+| 20 | **The metronome is a click-track file scheduled like a stem** | It inherits sample-accurate sync, loops, crossfades and speed changes for free. Count-in delays every lane by N beats at the shared start time. |
 
 ## Data layout
 

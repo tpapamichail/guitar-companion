@@ -26,9 +26,12 @@ Done:
 Open: quality check on real songs by the user; verify the BS-RoFormer SW
 weight licence.
 
-## Phase 3 — Intelligent practice
-BPM, key and chord estimates with confidence and manual correction;
-metronome and count-in; library improvements; more keyboard shortcuts.
+## Phase 3 — Intelligent practice ✅
+Tempo/beat grid, key and chord estimates with confidence and manual
+correction (verified: Apple Loops test mix detected at 125.0 BPM, true 125);
+metronome and count-in; artist filter; shortcuts K, T, B.
+Limits: major/minor triads only (no 7ths, sus, slash chords); constant tempo
+(no tempo maps); 4/4 assumed for bar accents (beats per bar stored for later).
 
 ## Phase 4 — Guitar studio
 Audio interface input, low-latency monitoring, recording, tuner, Audio Unit

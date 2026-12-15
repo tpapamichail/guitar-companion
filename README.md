@@ -8,7 +8,7 @@ multitrack mixer. No accounts, no cloud, no telemetry.
 The app **extracts** existing recorded parts. It never synthesizes, clones
 or imitates any voice.
 
-## Status: Phase 2 (music practice)
+## Status: Phase 3 (intelligent practice)
 
 Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 
@@ -35,6 +35,14 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   (one `AVAudioUnitTimePitch` after the stem submix, so stems cannot drift).
   Speed, pitch and loops are saved per song. Loop boundaries are crossfaded
   (15 ms, equal power) so the wrap does not click.
+* **Tempo, beat grid, key and chords**, estimated on the Mac after separation
+  (drums drive the tempo; harmony ignores drums and vocals). Every estimate
+  shows its uncertainty (≈ tempo, faint chords, confidence in tooltips) and can
+  be corrected: half/double/±1 BPM, tap tempo, "beat 1 here", key picker.
+  Chords and key are shown as heard after transposition.
+* Metronome on the beat grid and a 1–2 bar count-in, both following the
+  practice speed, loops and seeks.
+* Library sidebar lists artists to filter by.
 * Save named mixes per song ("My Mixes"), rename and delete them.
 * Export vocals, backing track, the current mix, any single stem or all stems
   to a new folder, as 24-bit WAV, FLAC or 320 kbit/s MP3 (MP3 needs FFmpeg) —
@@ -114,6 +122,9 @@ re-downloading it in integration tests.
 | [ / ] | loop start / end at the playhead |
 | `\` | clear loop |
 | − / = | slower / faster (5 %) |
+| K | metronome on / off |
+| T | tap tempo |
+| B | beat 1 at the playhead |
 | ⌘O | import |
 
 ## Privacy
