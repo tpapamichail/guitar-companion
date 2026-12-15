@@ -8,6 +8,26 @@ multitrack mixer. No accounts, no cloud, no telemetry.
 The app **extracts** existing recorded parts. It never synthesizes, clones
 or imitates any voice.
 
+## Install with Homebrew
+
+On an **Apple Silicon Mac running macOS 15 or later**:
+
+```sh
+brew install --cask tpapamichail/tap/guitar-companion
+open -a "Guitar Companion"
+```
+
+The [Homebrew tap](https://github.com/tpapamichail/homebrew-tap) installs
+FFmpeg and the [release app](https://github.com/tpapamichail/guitar-companion/releases/latest)
+with Python, MLX and the model converter included. Models download on first use.
+Version 0.1.0 is ad-hoc signed and has no Apple notarization. If macOS blocks
+the first launch, review [Apple's guidance](https://support.apple.com/en-us/102445)
+before deciding whether to open the app.
+
+Use `brew upgrade --cask guitar-companion` to update or
+`brew uninstall --cask guitar-companion` to remove the app. Your songs,
+takes and models stay in `~/Library/Application Support/GuitarCompanion`.
+
 ## Status: Phase 5 (distribution) — all roadmap phases implemented
 
 Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
@@ -92,7 +112,7 @@ Distribution: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 See [ROADMAP.md](ROADMAP.md) for what comes next and
 [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
-## Requirements
+## Requirements for building from source
 
 * Apple Silicon Mac, macOS 15 or newer.
 * Xcode **or** the Command Line Tools (`xcode-select --install`). Swift 6.
@@ -106,7 +126,7 @@ See [ROADMAP.md](ROADMAP.md) for what comes next and
   ~340 MB without.
 * Memory: 16 GB works for vocals; 24 GB recommended for 6 stems.
 
-Nothing is installed system-wide: Python packages live in `worker/.venv`,
+In a development build, Python packages live in `worker/.venv`,
 models and the library in `~/Library/Application Support/GuitarCompanion`.
 
 ## Build and run
