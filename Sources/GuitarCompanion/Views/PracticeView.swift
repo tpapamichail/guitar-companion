@@ -249,23 +249,34 @@ struct TempoKeyBar: View {
     private func tempo(_ analysis: SongAnalysis) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "metronome").foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(format: "%@%.0f BPM", analysis.bpmOverride == nil && analysis.bpmConfidence < 0.5 ? "≈" : "",
-                            analysis.practiceBPM(rate: model.practice.rate)))
-                    .font(.headline).monospacedDigit()
-                if model.practice.rate != 1 {
-                    Text(String(format: String(localized: "Original %.0f", bundle: .module), analysis.bpm))
-                        .font(.caption).foregroundStyle(.secondary)
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                let time = model.player.currentTime
+                let uncertain = analysis.bpmOverride == nil && analysis.bpmConfidence < 0.5
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(format: "%@%.0f BPM", uncertain ? "≈" : "",
+                                analysis.practiceBPM(rate: model.practice.rate, at: time)))
+                        .font(.headline).monospacedDigit()
+                    if model.practice.rate != 1 {
+                        Text(String(format: String(localized: "Original %.0f", bundle: .module),
+                                    analysis.practiceBPM(rate: 1, at: time)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
-                .help(analysis.bpmOverride != nil ? String(localized: "Set by you", bundle: .module)
+            .help(analysis.bpmOverride != nil ? String(localized: "Set by you", bundle: .module)
                       : String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .module),
                                Int(analysis.bpmConfidence * 100)))
             Menu {
-                Button(String(localized: "Half Tempo", bundle: .module)) { model.halveTempo() }
-                Button(String(localized: "Double Tempo", bundle: .module)) { model.doubleTempo() }
-                Button(String(localized: "+1 BPM", bundle: .module)) { model.setTempo(analysis.bpm.rounded() + 1) }
-                Button(String(localized: "−1 BPM", bundle: .module)) { model.setTempo(analysis.bpm.rounded() - 1) }
+                if analysis.detectedBeats != nil {
+                    Toggle(isOn: Binding(get: { analysis.followsTempoChanges }, set: { model.followTempoChanges($0) })) {
+                        Text("Follow tempo changes", bundle: .module)
+                    }
+                    Divider()
+                }
+                Button(String(localized: "Half Tempo", bundle: .module)) { model.adjustTempo { $0 / 2 } }
+                Button(String(localized: "Double Tempo", bundle: .module)) { model.adjustTempo { $0 * 2 } }
+                Button(String(localized: "+1 BPM", bundle: .module)) { model.adjustTempo { $0.rounded() + 1 } }
+                Button(String(localized: "−1 BPM", bundle: .module)) { model.adjustTempo { $0.rounded() - 1 } }
                 Divider()
                 Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
                 Divider()

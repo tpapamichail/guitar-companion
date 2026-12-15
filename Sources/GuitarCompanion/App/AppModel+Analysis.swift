@@ -64,12 +64,18 @@ extension AppModel {
     // MARK: Corrections
 
     func setTempo(_ bpm: Double) {
-        let clamped = min(max(bpm, 30), 300)
-        updateAnalysis { $0.bpmOverride = abs(clamped - $0.detectedBPM) < 0.01 ? nil : clamped }
+        updateAnalysis { $0.setFixedTempo(bpm) }
     }
 
-    func halveTempo() { if let bpm = analysis?.bpm { setTempo(bpm / 2) } }
-    func doubleTempo() { if let bpm = analysis?.bpm { setTempo(bpm * 2) } }
+    func adjustTempo(_ transform: (Double) -> Double) {
+        guard let analysis else { return }
+        setTempo(transform(analysis.practiceBPM(rate: 1, at: player.currentTime)))
+    }
+
+    func followTempoChanges(_ enabled: Bool) {
+        if enabled { updateAnalysis { $0.bpmOverride = nil } }
+        else { adjustTempo { $0 } }
+    }
 
     func tap() {
         if let bpm = tapTempo.tap(at: ProcessInfo.processInfo.systemUptime) { setTempo(bpm.rounded()) }
@@ -115,8 +121,7 @@ extension AppModel {
             return
         }
         player.countIn = practice.countInBars > 0
-            ? CountIn(beats: practice.countInBars * analysis.beatsPerBar, bpm: analysis.bpm,
-                      beatsPerBar: analysis.beatsPerBar) : nil
+            ? CountIn(bars: practice.countInBars, analysis: analysis) : nil
 
         let directory = paths.songDirectory(for: id)
         let url = directory.appendingPathComponent(analysis.clickTrackFileName)

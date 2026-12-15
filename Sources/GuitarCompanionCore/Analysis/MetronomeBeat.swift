@@ -13,15 +13,25 @@ public struct MetronomeBeat: Equatable, Sendable {
         guard elapsed >= 0, bpm > 0, beatsPerBar > 0, rate > 0 else { return nil }
         let beats = elapsed * bpm / 60
         let index = Int(floor(beats))
-        let position = ((index - barOffset) % beatsPerBar + beatsPerBar) % beatsPerBar
         let seconds = (beats - Double(index)) * 60 / bpm / Double(rate)
+        return make(index: index, seconds: seconds, beatsPerBar: beatsPerBar, barOffset: barOffset, countingIn: countingIn)
+    }
+
+    static func make(index: Int, seconds: Double, beatsPerBar: Int, barOffset: Int, countingIn: Bool) -> MetronomeBeat {
+        let position = ((index - barOffset) % beatsPerBar + beatsPerBar) % beatsPerBar
         return MetronomeBeat(number: position + 1, pulse: max(0, 1 - seconds / 0.15), isCountingIn: countingIn)
     }
 }
 
 extension SongAnalysis {
     public func metronomeBeat(at time: Double, rate: Float = 1) -> MetronomeBeat? {
-        MetronomeBeat.at(time - firstBeat, bpm: bpm, beatsPerBar: beatsPerBar, barOffset: barOffset,
-                         rate: rate, countingIn: false)
+        if let map = beatMap {
+            let i = map.index(at: time)
+            guard i >= map.start, beatsPerBar > 0, rate > 0 else { return nil }
+            return MetronomeBeat.make(index: i - map.start, seconds: max(0, time - map.time(i)) / Double(rate),
+                                      beatsPerBar: beatsPerBar, barOffset: barOffset, countingIn: false)
+        }
+        return MetronomeBeat.at(time - firstBeat, bpm: bpm, beatsPerBar: beatsPerBar, barOffset: barOffset,
+                                 rate: rate, countingIn: false)
     }
 }

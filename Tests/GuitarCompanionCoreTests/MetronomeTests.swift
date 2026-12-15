@@ -217,4 +217,48 @@ extension MetronomePlaybackTests {
         _ = try p.renderOffline(seconds: 0.6)
         #expect(p.metronomeBeat(for: grid) == nil)
     }
+
+    @Test func adaptiveClickFollowsTheIrregularGridAfterSeeking() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        var a = grid
+        a.detectedBeats = [0.25, 0.75, 1.25, 1.7, 2.1, 2.5, 2.9, 3.3, 3.7]
+        let url = dir.appendingPathComponent(a.clickTrackFileName)
+        let partial = url.appendingPathExtension("partial")
+        let clicks = a.clickGrid(duration: p.duration)
+        try ClickTrack.write(to: partial, beats: clicks.beats, downbeats: clicks.downbeats,
+                             frames: p.length, sampleRate: p.sampleRate)
+        try FileManager.default.moveItem(at: partial, to: url)
+        try p.setClickTrack(url)
+        p.metronomeEnabled = true
+        p.seek(to: 1)
+        p.play()
+        let found = onsets(try p.renderOffline(seconds: 1.12))
+        #expect(found.count == 3)
+        for (t, expected) in zip(found, [0.25, 0.7, 1.1]) { #expect(abs(t - expected) < 0.02) }
+        let light = try #require(p.metronomeBeat(for: a))
+        #expect(light.number == 1 && light.pulse > 0.75)
+    }
+
+    @Test func countInAndDisplayedTempoUseTheLoopEntryTempo() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        var a = grid
+        a.detectedBeats = [0.25, 0.75, 1.25, 1.75, 2.15, 2.55, 2.95, 3.35, 3.75]
+        #expect(abs(a.practiceBPM(rate: 0.5, at: 1.75) - 75) < 0.01)
+        p.countIn = CountIn(bars: 1, analysis: a)
+        p.loop = LoopRegion(start: 1.75, end: 3.8)
+        p.play()
+        let found = onsets(try p.renderOffline(seconds: 1.22))
+        #expect(found.count == 4)
+        for (t, expected) in zip(found, [0.0, 0.4, 0.8, 1.2]) { #expect(abs(t - expected) < 0.02) }
+        let light = try #require(p.metronomeBeat(for: a))
+        #expect(light.number == 4 && light.pulse > 0.75 && light.isCountingIn)
+        _ = try p.renderOffline(seconds: 0.48)
+        #expect(abs(p.currentTime - 1.85) < 0.02)
+        a.bpmOverride = 90
+        #expect(a.practiceBPM(rate: 1, at: 1.75) == 90)
+    }
 }
