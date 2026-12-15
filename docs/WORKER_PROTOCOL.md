@@ -22,7 +22,8 @@ Every request has a non-empty string `id`, echoed on every related event.
 | `hello`       | –                                           | `hello` |
 | `list_models` | –                                           | `models` |
 | `separate`    | `input`, `output_dir` (absolute paths), `model` (catalog id) | `accepted`, `status`*, `progress`*, then exactly one of `result` / `error` / `cancelled` |
-| `cancel`      | `id` = the separate job id                  | the job ends with `cancelled` |
+| `transcribe`  | `input` (absolute vocals path), `language` (supported code or `auto`) | `accepted`, then `transcription`, `error` or `cancelled` |
+| `cancel`      | `id` = the running job id                   | the job ends with `cancelled` |
 | `shutdown`    | –                                           | worker cancels any job and exits 0 |
 
 `output_dir` must not exist; the worker creates it and removes it again on
@@ -31,7 +32,7 @@ failure or cancellation, so a partial result is never left behind.
 ## Events (worker → app)
 
 ```jsonc
-{"type":"hello","id":"…","protocol":1,"worker_version":"0.1.0","mlx_device":"gpu:0","separator_version":"0.1.20"}
+{"type":"hello","id":"…","protocol":1,"worker_version":"0.1.0","transcription":true,"mlx_device":"gpu:0","separator_version":"0.1.20"}
 {"type":"models","id":"…","models":[{"id":"zfturbo-vocals-v1","display_name":"…","architecture":"MelBand-RoFormer",
   "mode":"vocals","stems":["vocals","instrumental"],"quality_tiers":["balanced"],"approx_download_mb":68,
   "license_note":"…","installed":true,"requires_conversion":false,"available":true}]}
@@ -39,6 +40,7 @@ failure or cancellation, so a partial result is never left behind.
 {"type":"status","id":"…","stage":"downloading_model|loading_model|separating|finalizing"}
 {"type":"progress","id":"…","stage":"downloading_model|separating","fraction":0.42}
 {"type":"result","id":"…","stems":{"vocals":"/abs/vocals.wav","instrumental":"/abs/instrumental.wav"},"elapsed_s":2.07}
+{"type":"transcription","id":"…","words":[{"word":"Hello","start":1.02,"end":1.56}]}
 {"type":"error","id":"…","code":"…","message":"…"}
 {"type":"cancelled","id":"…"}
 ```
@@ -53,7 +55,14 @@ such a model is neither converted yet nor convertible (worker installed
 without the `convert` extra); the app lists it as unavailable with the reason.
 A failed or cancelled load removes the files it created in the model folder.
 
-Error codes: `protocol_error` (id may be null), `busy` (a job is already
+The client checks the optional `transcription` capability in `hello` before
+sending `transcribe`. Cohere Transcribe 2 Nano runs on the same job thread
+as separation, releasing the separator first. It returns verbatim words in
+source seconds. The Swift core groups them into timed lyric lines. Cancellation
+discards the result immediately on the client. The worker checks cancellation
+before loading, before inference and after inference.
+
+Error codes: `transcription_failed`, `protocol_error` (id may be null), `busy` (a job is already
 running — one job at a time), `unknown_model`, `input_not_found`,
 `output_exists`, `converter_missing` (model needs conversion, PyTorch not
 installed), `model_load_failed`, `separation_failed`, `internal_error`.
@@ -64,7 +73,7 @@ installed), `model_load_failed`, `separation_failed`, `internal_error`.
   long-lived job thread, because MLX streams are thread-local and a model
   loaded by one job must stay usable by the next.
 * The worker is idle again before it writes a job's terminal event
-  (`result`, `error`, `cancelled`), so the next job may be sent immediately.
+  (`result`, `transcription`, `error`, `cancelled`), so the next job may be sent immediately.
 * A catalog entry may combine model stems after separation (`mixdowns`):
   the vocals *max* tier runs BS-RoFormer SW and sums its five non-vocal
   stems into `instrumental`, in the source's WAV sample format.

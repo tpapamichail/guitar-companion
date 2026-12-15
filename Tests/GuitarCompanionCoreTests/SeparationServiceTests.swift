@@ -39,6 +39,19 @@ private struct Fixture {
         #expect(try f.store.allSongs() == [updated])
     }
 
+    @Test func initialMixIsPersistedAndLatestSongInfoSurvives() async throws {
+        let f = try Fixture(); defer { try? FileManager.default.removeItem(at: f.root) }
+        var edited = f.song
+        edited.title = "Renamed"
+        try f.store.upsert(edited)
+        let updated = try await f.service.separate(song: f.song, model: okModel, quality: .balanced,
+                                                   initialPreset: .withoutVocals) { _ in }
+        #expect(updated.title == "Renamed")
+        #expect(updated.mixer?[.vocals].isMuted == true)
+        #expect(updated.mixer?.stabilizeBacking == true)
+        #expect(try f.store.allSongs() == [updated])
+    }
+
     @Test func reprocessingReplacesPreviousStems() async throws {
         let f = try Fixture(); defer { try? FileManager.default.removeItem(at: f.root) }
         let first = try await f.service.separate(song: f.song, model: okModel, quality: .balanced) { _ in }

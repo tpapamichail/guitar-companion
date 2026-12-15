@@ -34,6 +34,7 @@ extension AppModel {
                     song = withArtwork
                 }
                 reloadSongs()
+                query.clearFilters()
                 selectedSongID = song.id
             } catch is CancellationError {
             } catch {

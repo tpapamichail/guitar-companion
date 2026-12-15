@@ -76,6 +76,9 @@ enum DebugAutomation {
             } else {
                 model.updateMixer { $0[.instrumental].isMuted = true; $0[.vocals].volume = 0.7 }
                 let before = model.player.currentTime
+                model.updateMixer { $0.stabilizeBacking = true }
+                for _ in 0..<200 where model.backingTask != nil { try? await Task.sleep(for: .milliseconds(50)) }
+                report("steady backing on=\(model.mixer?.stabilizeBacking == true) playing=\(model.player.isPlaying)")
                 model.setVocalLeveling(true)
                 try? await Task.sleep(for: .milliseconds(100))
                 let busy = model.isLevelingVocals
@@ -102,6 +105,31 @@ enum DebugAutomation {
                 report("metronome=\(model.practice.metronome) countIn=\(model.practice.countInBars)")
             } else {
                 report("FAIL analysis did not finish")
+            }
+            if let path = defaults.string(forKey: "GCDebugLyrics"), var track = model.selectedSong {
+                model.stopPlayback()
+                model.setLoop(nil)
+                track.lyrics = try? Lyrics.read(URL(fileURLWithPath: path))
+                model.save(track)
+                model.seek(to: 9)
+                model.practiceDisplay = .lyrics
+                try? await Task.sleep(for: .seconds(0.7))
+                snapshot(dir, "lyrics")
+                model.editingLyrics = true
+                try? await Task.sleep(for: .seconds(0.7))
+                snapshot(dir, "lyrics-editor", window: "")
+                model.editingLyrics = false
+                model.practiceDisplay = .songbook
+                model.setPitch(2)
+                try? await Task.sleep(for: .seconds(0.7))
+                snapshot(dir, "songbook")
+                model.focusMode = true
+                model.seek(to: 15)
+                try? await Task.sleep(for: .seconds(0.7))
+                snapshot(dir, "songbook-focus")
+                report("lyrics: \(track.lyrics != nil)")
+                NSApp.terminate(nil)
+                return
             }
             // Phase 4: a synthetic take through the real alignment path, then the studio UI.
             model.setLoop(nil)

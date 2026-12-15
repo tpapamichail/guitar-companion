@@ -8,33 +8,18 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
-        } content: {
-            SongListView()
-                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
-        } detail: {
-            Group {
-                if model.showStatistics {
-                    StatisticsView()
-                } else if let song = model.selectedSong {
-                    SongDetailView(song: song)
-                } else {
-                    EmptyLibraryView()
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if model.loadedSongID != nil { TransportBar() }
-            }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        model.showGuitarPanel.toggle()
-                    } label: {
-                        Label(String(localized: "Guitar", bundle: .module), systemImage: "guitars")
-                    }
-                    .help(String(localized: "Guitar input, tuner and effects", bundle: .module))
+        Group {
+            if model.focusMode {
+                detail
+            } else {
+                NavigationSplitView {
+                    SidebarView()
+                        .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
+                } content: {
+                    SongListView()
+                        .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
+                } detail: {
+                    detail
                 }
             }
         }
@@ -66,8 +51,32 @@ struct RootView: View {
         }
         .onChange(of: model.selectedSongID) { _, new in
             if new != nil { model.showStatistics = false }
+            model.focusMode = false
             if let song = model.selectedSong, song.hasStems, model.job?.songID != song.id {
                 model.loadPlayer(for: song)
+            }
+        }
+    }
+
+    private var detail: some View {
+        Group {
+            if model.showStatistics {
+                StatisticsView()
+            } else if let song = model.selectedSong {
+                SongDetailView(song: song).id(song.id)
+            } else {
+                EmptyLibraryView()
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.loadedSongID != nil { TransportBar() }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.showGuitarPanel.toggle() } label: {
+                    Label(String(localized: "Guitar", bundle: .module), systemImage: "guitars")
+                }
+                .help(String(localized: "Guitar input, tuner and effects", bundle: .module))
             }
         }
     }
@@ -174,11 +183,13 @@ struct SongListView: View {
                     }
                     if song.hasStems {
                         Button(String(localized: "Delete Generated Stems", bundle: .module)) { model.deleteStems(of: song) }
+                            .disabled(!model.canChangeSongFiles(song))
                     }
                     Divider()
                     Button(String(localized: "Remove from Library…", bundle: .module), role: .destructive) {
                         pendingDeletion = song
                     }
+                    .disabled(!model.canChangeSongFiles(song))
                 }
         }
         .searchable(text: $model.query.search, placement: .sidebar,
@@ -196,7 +207,13 @@ struct SongListView: View {
             }
         }
         .overlay {
-            if model.visibleSongs.isEmpty {
+            if model.visibleSongs.isEmpty && model.query.isFiltered {
+                ContentUnavailableView {
+                    Label(String(localized: "No matches", bundle: .module), systemImage: "magnifyingglass")
+                } actions: {
+                    Button(String(localized: "Clear filters", bundle: .module)) { model.query.clearFilters() }
+                }
+            } else if model.visibleSongs.isEmpty {
                 ContentUnavailableView {
                     Label(String(localized: "No Songs", bundle: .module), systemImage: "music.note")
                 } description: {
@@ -207,9 +224,19 @@ struct SongListView: View {
         .confirmationDialog(Text("Remove this song from the library?", bundle: .module),
                             isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
                             presenting: pendingDeletion) { song in
-            Button(String(localized: "Remove", bundle: .module), role: .destructive) { model.delete(song) }
-        } message: { _ in
-            Text("The library copy and generated stems are deleted. Your original audio file is not touched.", bundle: .module)
+            if !song.takes.isEmpty {
+                Button(String(localized: "Save Takes and Remove…", bundle: .module)) { model.backupAndDelete(song) }
+                Button(String(localized: "Delete Song and Takes", bundle: .module), role: .destructive) { model.delete(song) }
+            } else {
+                Button(String(localized: "Remove", bundle: .module), role: .destructive) { model.delete(song) }
+            }
+            Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
+        } message: { song in
+            if !song.takes.isEmpty {
+                Text(String(format: String(localized: "Removing “%@” permanently deletes the library copy, stems and recordings (%d). Save the recordings as WAV files first to keep them. Your original audio is untouched.", bundle: .module), song.title, song.takes.count))
+            } else {
+                Text("The library copy and generated stems are deleted. Your original audio file is not touched.", bundle: .module)
+            }
         }
     }
 }
@@ -227,14 +254,28 @@ struct SongRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
+            if model.backingUpSongID == song.id {
+                ProgressView().controlSize(.small).accessibilityLabel(Text("Saving takes…", bundle: .module))
+            }
             if song.isFavorite {
                 Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
                     .accessibilityLabel(Text("Favorite", bundle: .module))
             }
-            if song.hasStems {
-                Image(systemName: "square.stack.3d.up.fill").font(.caption).foregroundStyle(Theme.accent)
-                    .help(String(localized: "Stems available", bundle: .module))
-            }
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(TimeFormatting.clock(song.durationSeconds)).font(.caption.monospacedDigit())
+                if let job = model.job, job.songID == song.id {
+                    if let fraction = job.fraction {
+                        ProgressView(value: fraction).frame(width: 40)
+                    } else {
+                        ProgressView().controlSize(.mini)
+                    }
+                } else if song.hasStems {
+                    Label(String(song.stems.count), systemImage: "square.stack.3d.up.fill")
+                        .font(.caption.weight(.medium)).foregroundStyle(.primary)
+                        .help(song.stemSummary.map(\.localizedName).joined(separator: " · "))
+                        .accessibilityLabel(Text(song.stemSummary.map(\.localizedName).joined(separator: ", ")))
+                }
+            }.fixedSize()
         }
         .padding(.vertical, 3)
     }

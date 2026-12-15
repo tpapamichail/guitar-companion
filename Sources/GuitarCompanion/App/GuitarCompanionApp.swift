@@ -100,6 +100,12 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("r", modifiers: [])
             .disabled(!model.studio.isRecording && model.studio.recordingBlockReason != nil)
+            Button(model.focusMode ? String(localized: "Show Library", bundle: .module)
+                                   : String(localized: "Focus Mode", bundle: .module)) {
+                model.focusMode.toggle()
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(!model.focusMode && (model.loadedSongID == nil || model.loadedSongID != model.selectedSongID || model.showStatistics))
             Button(String(localized: "Show Guitar Panel", bundle: .module)) { model.showGuitarPanel.toggle() }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
         }

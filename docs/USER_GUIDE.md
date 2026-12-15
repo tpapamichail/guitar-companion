@@ -2,8 +2,8 @@
 
 Guitar Companion lets you practise along with the original recording of a
 song: it separates the recorded vocals, drums, bass, guitar and other parts
-on your Mac, and you choose what to hear. Nothing is uploaded; no voices are
-generated or imitated.
+on your Mac, and you choose what to hear. Your audio stays on your Mac. The app
+never generates or imitates voices.
 
 Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
 16 GB of memory recommended for 6-stem separation.
@@ -17,11 +17,22 @@ Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
   are allowed to download. It needs yt-dlp and FFmpeg (`brew install yt-dlp ffmpeg`) and your
   confirmation; nothing behind a login, paywall or copy protection is
   downloaded. The page's title, artist and thumbnail (cropped to a square
-  around its centre) fill in the song's details; edit them with the pencil.
+  around its centre) fill in the song's details; edit them in the song menu (•••).
 
 ## 2. Separate
 
-Select a song and choose what to separate:
+Select a song, choose a goal, then press **Separate**. The app saves the
+initial mix with the song, even if you switch to another song while it works.
+
+| Goal | Separation | What you hear |
+|---|---|---|
+| Play along with the band | 6 stems | Everything except guitar |
+| Study the guitar part | 6 stems | Guitar only |
+| Remove vocals | Vocals / Instrumental | Instrumental |
+| Play with drums and bass | 4 stems | Rhythm section |
+
+**Advanced settings** lets you choose the mode and quality directly. Changing
+to a different mode clears the goal and starts with the full mix.
 
 | Mode | Parts | Model |
 |---|---|---|
@@ -33,14 +44,29 @@ The highest quality on offer is preselected; choose *Balanced* or *Fast* for a q
 
 The first use of a model downloads it (and for 4/6 stems converts it once);
 later separations work offline. A 3-minute song takes roughly 10–25 seconds
-on an M4. *Separate Again…* tries another mode and keeps your current stems
-until the new ones are ready.
+on an M4. Use **••• → Separate Again…** to try another mode. Cancelling
+restores the previous mix, position and loop if the song is still selected.
 
 ## 3. Practise
+
+* **Focus Mode** (⇧⌘F) hides the library and enlarges the chord display.
+  Press the shortcut again or choose **Show Library** to return.
+* The buttons above the waveform switch mixes. The **Mixer** and **Takes**
+  headings expand or collapse their controls. Meters show stem levels after
+  the channel fader, before master gain.
 
 * **Mixer**: volume, mute (M), solo (S) and pan per part. Presets such as
   *Guitar Practice* (everything except guitar) set it up in one click; save
   your own mixes under *My Mixes*.
+* **Steady music during vocals** helps when the backing gets quieter as
+  the singer comes in. It starts on for new *Remove vocals* jobs. For an
+  existing song, choose *Without Vocals* and try the switch in the mixer.
+  No new separation is needed. It looks for repeated dips and nearby music
+  with little singing. It can leave the audio unchanged when that evidence
+  is missing. Switch it off if a dip is part of the arrangement.
+  The first use caches a copy of each affected backing part next to the
+  stems. Both *Current Mix* and *Backing Track* exports follow the switch.
+  Individual stem exports always use the original parts.
 * **Even out vocal volume** (in the mixer, when the song has a vocals part):
   a solo voice naturally swings between soft and loud phrases. This switch
   plays a leveled copy instead: quiet phrases are raised (up to +20 dB),
@@ -48,13 +74,56 @@ until the new ones are ready.
   (a few seconds), the original part is not changed, and exports use the
   original.
 * **Speed** 50–150 % without changing pitch; **Transpose** ±12 semitones.
-* **Loops**: drag over the waveform, or press [ and ] at the playhead. Save
-  loops you return to.
-* **Tempo, key and chords** are estimated after separation. They are
-  estimates: faint chords and "≈" mean low confidence. Correct the tempo
+* **Loops**: drag over the waveform, or press [ and ] at the playhead. Drag either
+  handle to refine the loop. The bookmark saves it and the repeat button
+  opens saved loops.
+* **Tempo, key and chords** are estimated after separation.
+  The ≈ symbol marks low confidence. The main BPM follows playback speed.
+  Correct the original tempo
   (½×, 2×, ±1, Tap) and the key; set beat 1 with B.
+* **Chord guide** shows the current and upcoming shapes in standard tuning.
+  Read strings from low E on the left to high E on the right. Skip strings
+  marked × and play open strings marked ○. Numbers 1–4 mean index through
+  little finger. A horizontal bar means a barre, and a number to the left
+  gives the starting fret. Transposing changes both diagrams.
+* **When to change** — prepare the shape on the right. The dot moves toward
+  the ring over the final four beats. Play as it reaches the ring and the
+  new chord lights up on the left. The time above the line accounts for
+  playback speed. A dash means no clear chord. The timing follows the
+  estimated chord changes, including across A–B repeats and the count-in.
 * **Metronome** (K) and a one- or two-bar **count-in** follow the song's beat,
-  speed and loops.
+  speed and loops. The numbered lights mark the first beat of each bar in
+  orange and the remaining beats in teal. For a silent pulse, keep the
+  metronome on and turn the click volume down to zero.
+
+### Lyrics and chords
+
+After separation, choose **Lyrics** or **Lyrics + Chords** above the waveform.
+Open **Add Lyrics…** to paste text, import a UTF-8 LRC or TXT file up to 1 MB,
+or search LRCLIB. Check the title and artist before searching. Editing the
+search fields leaves your library metadata unchanged. Select a result to
+preview its text, then click **Save**. The pencil opens the editor again.
+Clear the text and click **Remove Lyrics** to remove the saved copy.
+
+When LRCLIB has no matching recording, choose **Transcribe Vocals** in the
+empty lyrics editor. You can also use it without searching first. Leave
+**Detect language** selected or choose the language of the song, such as
+Greek. The first use downloads about 570 MB. The Mac processes the isolated
+vocals locally with Cohere Transcribe 2 Nano. Review the draft, correct any
+misheard lyrics or line breaks and click **Save**. **Cancel** leaves saved
+lyrics unchanged. The model is trained for speech and can miss or repeat
+words in music. **Stop** discards the result immediately. The worker may
+still be finishing a download or inference before it accepts another job.
+
+* For synced playback, start each line with a timestamp such as
+  `[01:23.45]`. A timestamp with no text marks an instrumental break.
+  Without timestamps on every lyric line, the sheet displays as plain text.
+* Click a timed line to seek. Jumping outside an active loop clears it.
+  Turn off **Auto-scroll** to read ahead while the current line stays highlighted.
+* **Lyrics + Chords** shows the current chord even with plain text.
+  With timed lyrics it also places chord changes above the words, assuming
+  even spacing within each line. These positions are approximate. The chords
+  follow **Transpose**, and ≈ marks a low-confidence chord.
 
 ## 4. Guitar
 
@@ -62,7 +131,7 @@ Click **Guitar** in the toolbar (⇧⌘G).
 
 1. Connect your audio interface and turn on **Guitar Input**. macOS asks
    once for microphone access — this is how every app receives audio input.
-2. Pick the **Device** and the **Channel** your guitar is plugged into. A
+2. Expand **Device and buffer** and pick the **Device** and the **Channel** your guitar is plugged into. A
    smaller **Buffer** lowers the monitoring delay (shown in ms); raise it if
    you hear crackles. For the lowest delay, also choose your interface as the
    system sound output.
@@ -76,13 +145,23 @@ Click **Guitar** in the toolbar (⇧⌘G).
 ## 5. Record takes
 
 Press **R** (or the record button) while a song is open. Playback starts
-with the count-in if one is set; press R again to stop. Takes are placed in
-time with the song — at any speed or transposition — and play back with the
-stems. Mute, adjust or rename them under *Takes*. Clear an A–B loop before
-recording.
+with the count-in if one is set. Press **R** again or **Stop** to finish.
+The app releases the microphone when the take ends. If you turned on
+**Guitar Input** yourself, it stays on for tuning and monitoring. Click
+**Input on** in the playback bar to turn it off.
+
+Takes stay in time with the song at any speed or transposition and play
+back with the stems. Mute, adjust or rename them under *Takes*. Clear an
+A–B loop before recording.
 
 If takes sound slightly early or late with your interface, change *Latency
 correction* in the Guitar window (positive moves future takes earlier).
+
+Before removing a song with takes, choose **Save Takes and Remove…** to
+copy all its aligned WAV files into a new folder outside the managed songs.
+Cancelling the folder picker or a failed copy keeps the song. **Delete Song
+and Takes** permanently removes the library copy and all its recordings.
+The original audio file stays untouched.
 
 ## 6. Export
 
@@ -110,6 +189,7 @@ song is playing counts. It is stored on this Mac.
 
 ## Privacy
 
-All audio processing happens on your Mac. The app downloads only model
-weights, when a model is first used. There are no accounts, analytics or
-telemetry. Your library lives in `~/Library/Application Support/GuitarCompanion`.
+Audio processing happens on your Mac. Model downloads and web imports need
+network access. **Search LRCLIB** sends the title and artist to LRCLIB only
+when you click it. Saved lyrics work offline. There are no accounts, analytics
+or telemetry. Your library lives in `~/Library/Application Support/GuitarCompanion`.

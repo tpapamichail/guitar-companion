@@ -24,6 +24,12 @@ public struct LibraryQuery: Equatable, Sendable {
         self.artist = artist
     }
 
+    public var isFiltered: Bool {
+        section != .all || artist != nil || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public mutating func clearFilters() { self = LibraryQuery(sort: sort) }
+
     /// Distinct artist names for the sidebar (first spelling wins), sorted.
     public static func artists(in songs: [Song]) -> [String] {
         var seen: [String: String] = [:]

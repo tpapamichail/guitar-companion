@@ -43,12 +43,17 @@ public struct SavedMix: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     public var channels: [StemKind: ChannelState]
     public var masterVolume: Float
+    // Older saved mixes lack these settings.
+    public var stabilizeBacking: Bool?
+    public var vocalLeveling: Bool?
 
     public init(id: UUID = UUID(), name: String, mixer: MixerState) {
         self.id = id
         self.name = name
         self.channels = mixer.channels
         self.masterVolume = mixer.masterVolume
+        self.stabilizeBacking = mixer.stabilizeBacking
+        self.vocalLeveling = mixer.vocalLeveling
     }
 }
 
@@ -58,6 +63,8 @@ extension MixerState {
         var result = MixerState(stems: stems)
         for kind in stems { result[kind] = mix.channels[kind] ?? ChannelState() }
         result.masterVolume = mix.masterVolume
+        result.stabilizeBacking = mix.stabilizeBacking ?? false
+        result.vocalLeveling = mix.vocalLeveling ?? false
         return result
     }
 

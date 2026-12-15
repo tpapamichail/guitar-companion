@@ -7,37 +7,89 @@ struct PracticeView: View {
     let song: Song
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(String(localized: "Practice", bundle: .module), systemImage: "metronome")
-                    .font(.title2.weight(.semibold))
-                CurrentChordView()
-                Spacer()
-                LoopControls()
+        VStack(spacing: 12) {
+            if let mixer = model.mixer { QuickMixBar(mixer: mixer) }
+            PracticeDisplayView(song: song)
+            VStack(spacing: 4) {
+                WaveformView().frame(height: model.focusMode ? 170 : 116)
+                if model.analysis != nil || model.analysisInProgress {
+                    ChordLaneView().frame(height: model.focusMode ? 36 : 28)
+                }
             }
-            WaveformView()
-                .frame(height: 92)
-            ChordLaneView()
-                .frame(height: 26)
             TempoKeyBar()
-            HStack(alignment: .top, spacing: 28) {
-                SpeedControl()
-                PitchControl()
-                Spacer(minLength: 0)
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    SpeedControl()
+                    PitchControl()
+                    Spacer(minLength: 0)
+                    LoopControls(song: song).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    LoopControls(song: song)
+                    HStack(alignment: .top, spacing: 24) { SpeedControl(); PitchControl() }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            SavedLoopsView(song: song)
         }
-        .padding(20)
+        .padding(16)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
+    }
+}
+
+private struct QuickMixBar: View {
+    @Environment(AppModel.self) private var model
+    let mixer: MixerState
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(PracticePreset.quickMixes(for: mixer.stems), id: \.self) { preset in
+                let selected = PracticePreset.matching(mixer) == preset
+                Button { model.applyPreset(preset) } label: {
+                    HStack(spacing: 6) {
+                        if selected { Image(systemName: "checkmark") }
+                        Text(preset.shortTitle)
+                    }
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: model.focusMode ? 42 : 34)
+                    .foregroundStyle(selected ? Theme.ink : Color.primary)
+                    .background(selected ? Theme.accent.opacity(0.18) : Color.secondary.opacity(0.09),
+                                in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+}
+
+private extension PracticePreset {
+    var shortTitle: String {
+        switch self {
+        case .originalMix: String(localized: "Full mix", bundle: .module)
+        case .guitarPractice: String(localized: "No guitar", bundle: .module)
+        case .guitarSolo: String(localized: "Guitar only", bundle: .module)
+        default: localizedName
+        }
     }
 }
 
 struct WaveformView: View {
     @Environment(AppModel.self) private var model
-    private let dragState = State<(start: Double, end: Double)?>(initialValue: nil)
-    private var drag: (start: Double, end: Double)? {
-        get { dragState.wrappedValue }
-        nonmutating set { dragState.wrappedValue = newValue }
+    private let dragState = State<LoopRegion?>(initialValue: nil)
+
+    private func region(for gesture: DragGesture.Value, width: CGFloat) -> LoopRegion? {
+        let duration = model.player.duration
+        guard width > 0, duration > 0 else { return nil }
+        let a = fraction(gesture.startLocation.x, width) * duration
+        let b = fraction(gesture.location.x, width) * duration
+        if let loop = model.loop {
+            let left = abs(a - loop.start), right = abs(a - loop.end)
+            if min(left, right) * width / duration <= 10 {
+                return loop.moving(left <= right ? .start : .end, to: b, duration: duration)
+            }
+        }
+        return LoopRegion(start: min(a, b), end: max(a, b))
     }
 
     var body: some View {
@@ -52,23 +104,21 @@ struct WaveformView: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    let a = fraction(value.startLocation.x, geo.size.width)
-                    let b = fraction(value.location.x, geo.size.width)
-                    drag = (min(a, b), max(a, b))
+                    dragState.wrappedValue = region(for: value, width: geo.size.width)
                 }
                 .onEnded { value in
-                    let duration = model.player.duration
-                    defer { drag = nil }
-                    if abs(value.translation.width) < 4 {
-                        model.seek(to: fraction(value.location.x, geo.size.width) * duration)
-                    } else if let drag, let region = LoopRegion(start: drag.start * duration, end: drag.end * duration) {
+                    defer { dragState.wrappedValue = nil }
+                    if abs(value.translation.width) < 3 {
+                        model.seek(to: fraction(value.location.x, geo.size.width) * model.player.duration)
+                    } else if let region = region(for: value, width: geo.size.width) {
                         model.setLoop(region)
                         model.seek(to: region.start)
                     }
                 })
         }
-        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .help(String(localized: "Drag a range to loop. Drag either handle to adjust it.", bundle: .module))
         .accessibilityElement()
         .accessibilityLabel(Text("Waveform. Click to seek, drag to set a loop.", bundle: .module))
     }
@@ -80,17 +130,11 @@ struct WaveformView: View {
     private func draw(context: GraphicsContext, size: CGSize, duration: Double, progress: Double) {
         let peaks = model.waveform
         let mid = size.height / 2
-        if let loop = model.loop {
+        let region = dragState.wrappedValue ?? model.loop
+        if let loop = region {
             let rect = CGRect(x: size.width * loop.start / duration, y: 0,
                               width: size.width * loop.duration / duration, height: size.height)
-            context.fill(Path(rect), with: .color(Theme.accent.opacity(0.18)))
-            for x in [rect.minX, rect.maxX] {
-                context.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)), with: .color(Theme.accent))
-            }
-        }
-        if let drag {
-            let rect = CGRect(x: size.width * drag.start, y: 0, width: size.width * (drag.end - drag.start), height: size.height)
-            context.fill(Path(rect), with: .color(Theme.accent.opacity(0.25)))
+            context.fill(Path(rect), with: .color(Theme.accent.opacity(0.22)))
         }
         if !peaks.isEmpty {
             let step = size.width / CGFloat(peaks.count)
@@ -120,12 +164,21 @@ struct WaveformView: View {
                 context.fill(bars, with: .color(.secondary.opacity(0.9)))
             }
         }
+        if let region {
+            for time in [region.start, region.end] {
+                let edge = size.width * time / duration
+                context.fill(Path(CGRect(x: edge - 1.5, y: 0, width: 3, height: size.height)), with: .color(Theme.ink))
+                let handle = CGRect(x: min(size.width - 12, max(0, edge - 6)), y: mid - 15, width: 12, height: 30)
+                context.fill(Path(roundedRect: handle, cornerRadius: 5), with: .color(Theme.ink))
+                context.fill(Path(CGRect(x: handle.midX - 1, y: mid - 7, width: 2, height: 14)), with: .color(Theme.panel))
+            }
+        }
         let x = size.width * progress
         context.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
     }
 }
 
-/// Detected chords under the waveform; faint when uncertain. Click to jump.
+/// Detected chords under the waveform. An approximation sign marks low confidence.
 struct ChordLaneView: View {
     @Environment(AppModel.self) private var model
 
@@ -141,15 +194,16 @@ struct ChordLaneView: View {
                                           height: size.height - 4)
                         let alpha = 0.25 + 0.55 * segment.confidence
                         context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Theme.accent.opacity(alpha * 0.45)))
-                        let label = Text(chord.transposed(by: model.transposition).name)
-                            .font(.caption2.weight(.semibold)).foregroundColor(.primary.opacity(alpha + 0.2))
+                        let name = (segment.isUncertain ? "≈" : "") + chord.transposed(by: model.transposition).name
+                        let label = Text(name)
+                            .font(.body.weight(.semibold)).foregroundColor(.primary)
                         var resolved = context.resolve(label)
-                        if resolved.measure(in: rect.size).width + 4 > rect.width {
+                        if resolved.measure(in: CGSize(width: .infinity, height: rect.height)).width + 4 > rect.width {
                             // Narrow segment: try a smaller size before giving up on the name.
-                            resolved = context.resolve(Text(chord.transposed(by: model.transposition).name)
-                                .font(.system(size: 8, weight: .semibold)).foregroundColor(.primary.opacity(alpha + 0.2)))
+                            resolved = context.resolve(Text(name)
+                                .font(.system(size: 8, weight: .semibold)).foregroundColor(.primary))
                         }
-                        if resolved.measure(in: rect.size).width + 2 <= rect.width {
+                        if resolved.measure(in: CGSize(width: .infinity, height: rect.height)).width + 2 <= rect.width {
                             context.draw(resolved, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
                         }
                     }
@@ -159,37 +213,12 @@ struct ChordLaneView: View {
                     let time = Double(location.x / max(geo.size.width, 1)) * duration
                     if let segment = analysis.chord(at: time) { model.seek(to: segment.start) }
                 }
-                .help(String(localized: "Detected chords (estimates; faint = less certain). Click to jump.", bundle: .module))
+                .help(String(localized: "≈ indicates an uncertain chord. Click to jump.", bundle: .module))
             } else if model.analysisInProgress {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text("Analysing tempo, key and chords…", bundle: .module).font(.caption).foregroundStyle(.secondary)
                 }
-            }
-        }
-    }
-}
-
-/// The chord at the playhead, large, with the next one.
-struct CurrentChordView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
-            if let analysis = model.analysis {
-                let now = model.player.currentTime
-                let current = analysis.chord(at: now)
-                let next = analysis.chords.first { $0.start > now && $0.chord != nil && $0.chord != current?.chord }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(current?.chord?.transposed(by: model.transposition).name ?? "–")
-                        .font(.title.weight(.bold)).monospaced()
-                        .foregroundStyle(Theme.accent.opacity(0.4 + 0.6 * (current?.confidence ?? 0)))
-                    if let chord = next?.chord {
-                        Text("→ \(chord.transposed(by: model.transposition).name)").font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.leading, 12)
-                .accessibilityLabel(Text("Current chord", bundle: .module))
             }
         }
     }
@@ -201,11 +230,17 @@ struct TempoKeyBar: View {
 
     var body: some View {
         if let analysis = model.analysis {
-            HStack(spacing: 14) {
-                tempo(analysis).fixedSize()
-                key(analysis).fixedSize()
-                Spacer(minLength: 0)
-                metronome.fixedSize()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    tempo(analysis).fixedSize()
+                    key(analysis).fixedSize()
+                    Spacer(minLength: 0)
+                    metronome(analysis).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack { tempo(analysis); Spacer(); key(analysis) }
+                    metronome(analysis)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.callout)
         }
@@ -214,8 +249,15 @@ struct TempoKeyBar: View {
     private func tempo(_ analysis: SongAnalysis) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "metronome").foregroundStyle(.secondary)
-            Text(String(format: "%@%.0f BPM", analysis.bpmOverride == nil && analysis.bpmConfidence < 0.5 ? "≈" : "", analysis.bpm))
-                .monospacedDigit().fontWeight(.semibold)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(String(format: "%@%.0f BPM", analysis.bpmOverride == nil && analysis.bpmConfidence < 0.5 ? "≈" : "",
+                            analysis.practiceBPM(rate: model.practice.rate)))
+                    .font(.headline).monospacedDigit()
+                if model.practice.rate != 1 {
+                    Text(String(format: String(localized: "Original %.0f", bundle: .module), analysis.bpm))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
                 .help(analysis.bpmOverride != nil ? String(localized: "Set by you", bundle: .module)
                       : String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .module),
                                Int(analysis.bpmConfidence * 100)))
@@ -261,7 +303,7 @@ struct TempoKeyBar: View {
         }
     }
 
-    private var metronome: some View {
+    private func metronome(_ analysis: SongAnalysis) -> some View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { model.practice.metronome }, set: { model.setMetronome($0) })) {
                 Label(String(localized: "Click", bundle: .module), systemImage: model.practice.metronome ? "metronome.fill" : "metronome")
@@ -269,6 +311,7 @@ struct TempoKeyBar: View {
             .toggleStyle(.button)
             .fixedSize()
             .help(String(localized: "Metronome on the beat grid (K)", bundle: .module))
+            MetronomeLights(analysis: analysis)
             Slider(value: Binding(get: { Double(model.practice.clickVolume) }, set: { model.setClickVolume(Float($0)) }), in: 0...1)
                 .frame(width: 70)
                 .accessibilityLabel(Text("Metronome volume", bundle: .module))
@@ -282,8 +325,48 @@ struct TempoKeyBar: View {
     }
 }
 
+/// Beat numbers hold their position when the click is off or paused.
+private struct MetronomeLights: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let analysis: SongAnalysis
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !model.isPlaying)) { _ in
+            let beat = model.player.metronomeBeat(for: analysis)
+            HStack(spacing: 4) {
+                ForEach(0..<analysis.beatsPerBar, id: \.self) { index in
+                    let active = beat?.number == index + 1
+                    let color = index == 0 ? Color.orange : Theme.accent
+                    let pulse = active && !reduceMotion ? beat?.pulse ?? 0 : 0
+                    Text(String(index + 1))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(active ? Color.black : Color.secondary)
+                        .frame(width: 21, height: 21)
+                        .background(active ? color : Color.secondary.opacity(0.10), in: Circle())
+                        .overlay {
+                            if index == 0 {
+                                Circle().strokeBorder(color.opacity(0.75), lineWidth: 1.5)
+                            }
+                        }
+                        .background(Circle().fill(color.opacity(pulse * 0.35)).padding(-4 * pulse))
+                }
+            }
+            .padding(.horizontal, 3)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Visual metronome", bundle: .module))
+            .accessibilityValue(beat.map {
+                String(format: String(localized: "Beat %d of %d", bundle: .module), $0.number, analysis.beatsPerBar)
+            } ?? "")
+        }
+        .help(String(localized: "Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero.", bundle: .module))
+    }
+}
+
 struct LoopControls: View {
     @Environment(AppModel.self) private var model
+    let song: Song
+    private let savedState = State(initialValue: false)
 
     var body: some View {
         HStack(spacing: 8) {
@@ -293,14 +376,25 @@ struct LoopControls: View {
                 .help(String(localized: "Set loop end at the playhead ( ] )", bundle: .module))
             if let loop = model.loop {
                 Text("\(TimeFormatting.clock(loop.start)) – \(TimeFormatting.clock(loop.end))")
-                    .monospacedDigit().font(.callout).foregroundStyle(Theme.accent)
+                    .monospacedDigit().font(.callout).foregroundStyle(Theme.ink)
                 Button { model.saveCurrentLoop() } label: { Image(systemName: "bookmark") }
                     .help(String(localized: "Save loop", bundle: .module))
                 Button { model.setLoop(nil) } label: { Image(systemName: "xmark.circle") }
                     .help(String(localized: "Clear loop", bundle: .module))
             } else {
-                Text("Drag on the waveform to loop a section", bundle: .module)
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Drag to loop", bundle: .module)
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if !song.loops.isEmpty {
+                Button { savedState.wrappedValue.toggle() } label: {
+                    Label(String(song.loops.count), systemImage: "repeat")
+                }
+                .accessibilityLabel(Text("Saved Loops", bundle: .module))
+                .help(String(localized: "Saved Loops", bundle: .module))
+                .popover(isPresented: savedState.projectedValue) {
+                    ScrollView { SavedLoopsView(song: song).padding() }
+                        .frame(width: 380, height: min(320, 70 + CGFloat(song.loops.count) * 32))
+                }
             }
         }
         .buttonStyle(.bordered)
@@ -324,7 +418,7 @@ struct SpeedControl: View {
                    in: 0.5...1.5)
                 .frame(width: 220)
                 .accessibilityLabel(Text("Playback speed", bundle: .module))
-            Text("Pitch is preserved", bundle: .module).font(.caption).foregroundStyle(.tertiary)
+            Text("Pitch is preserved", bundle: .module).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -344,7 +438,7 @@ struct PitchControl: View {
             Stepper(value: Binding(get: { Double(model.practice.pitchSemitones) },
                                    set: { model.setPitch(Float($0)) }),
                     in: -12...12, step: 1) {
-                Text("Semitones", bundle: .module).font(.caption).foregroundStyle(.tertiary)
+                Text("Semitones", bundle: .module).font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityLabel(Text("Transpose in semitones", bundle: .module))
         }

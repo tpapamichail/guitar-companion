@@ -12,6 +12,10 @@ public struct LibraryManager: Sendable {
     }
 
     public func delete(_ song: Song) throws {
+        // Reject stale confirmations if a take was saved while the dialog was open.
+        if let latest = try store.allSongs().first(where: { $0.id == song.id }), latest.takes != song.takes {
+            throw CocoaError(.fileWriteFileExists)
+        }
         try store.delete(id: song.id)
         let directory = paths.songDirectory(for: song.id)
         if FileManager.default.fileExists(atPath: directory.path) {
@@ -97,6 +101,36 @@ public struct LibraryManager: Sendable {
             }
         }
         return result
+    }
+
+    /// Copy the complete set before authorizing removal. Never reuse an existing
+    /// directory or place the backup under a managed song that might be deleted.
+    public func backupTakes(of song: Song, in parent: URL) throws -> URL {
+        let fm = FileManager.default
+        var relationship = FileManager.URLRelationship.other
+        try fm.getRelationship(&relationship, ofDirectoryAt: paths.songs,
+                               toItemAt: parent.resolvingSymlinksInPath())
+        guard relationship == .other, !song.takes.isEmpty else { throw CocoaError(.fileWriteInvalidFileName) }
+        let files = takeURLs(for: song)
+        let sources = try song.takes.map { take -> URL in
+            guard let url = files[take.id],
+                  try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            return url
+        }
+        func safeName(_ text: String) -> String {
+            String(text.prefix(48)).components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters))
+                .joined(separator: "-")
+        }
+        let folder = parent.appendingPathComponent("Takes - \(safeName(song.title)) - \(UUID().uuidString.prefix(8))",
+                                                   isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        for (index, file) in sources.enumerated() {
+            let name = "\(index + 1) - \(safeName(song.takes[index].name)).wav"
+            try fm.copyItem(at: file, to: folder.appendingPathComponent(name))
+        }
+        return folder
     }
 
     /// Removes a take from the song and deletes its file (only inside the song directory).

@@ -14,4 +14,17 @@ public struct LoopRegion: Codable, Hashable, Sendable {
     }
 
     public var duration: TimeInterval { end - start }
+
+    public func contains(_ time: TimeInterval) -> Bool { start <= time && time < end }
+}
+
+extension LoopRegion {
+    public enum Edge: Sendable { case start, end }
+
+    public func moving(_ edge: Edge, to time: Double, duration: Double) -> LoopRegion? {
+        switch edge {
+        case .start: LoopRegion(start: max(0, min(time, end - Self.minimumDuration)), end: end)
+        case .end: LoopRegion(start: start, end: min(duration, max(time, start + Self.minimumDuration)))
+        }
+    }
 }

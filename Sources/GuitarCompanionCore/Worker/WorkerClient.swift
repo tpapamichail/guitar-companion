@@ -77,6 +77,28 @@ public actor WorkerClient {
         return models
     }
 
+    public func transcribe(input: URL, language: String) async throws -> [TranscribedWord] {
+        guard Lyrics.transcriptionLanguages.contains(language), try await hello().supportsTranscription else {
+            throw TranscriptionError.unavailable
+        }
+        let id = Self.newID()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let event = try await request(.transcribe(id: id, input: input, language: language))
+            try Task.checkCancellation()
+            guard case .transcription(_, let words) = event else { throw WorkerClientError.unexpectedResponse }
+            return words
+        } onCancel: {
+            Task { await self.cancelTranscription(id: id) }
+        }
+    }
+
+    private func cancelTranscription(id: String) {
+        guard let continuation = oneShots.removeValue(forKey: id) else { return }
+        cancel(jobID: id)
+        continuation.resume(throwing: CancellationError())
+    }
+
     public func separate(input: URL, outputDir: URL, modelID: String) -> SeparationJob {
         let id = Self.newID()
         let (stream, continuation) = AsyncThrowingStream<SeparationUpdate, Error>.makeStream()
@@ -206,6 +228,7 @@ public actor WorkerClient {
 
     private func route(_ event: WorkerEvent) {
         guard let id = event.requestID else { return }
+        if case .accepted = event { return }
         if let oneShot = oneShots.removeValue(forKey: id) {
             if case .error(_, let code, let message) = event {
                 oneShot.resume(throwing: WorkerClientError.worker(code: code, message: message))

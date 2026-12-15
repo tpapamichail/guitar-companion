@@ -45,7 +45,11 @@ class MLXBackend:
     def load(self, filename: str, on_progress: ProgressCallback, token: CancelToken) -> None:
         from mlx_audio_separator import Separator
 
+        # In MLX 0.1.20 MDXC "overlap" is the stride in seconds. SW uses
+        # 9.29 s windows, so a 3.1 s stride blends about three predictions.
+        options = {"mdxc_params": {"overlap": 3.1}} if filename == "BS-Roformer-SW.ckpt" else {}
         sep = Separator(
+            **options,
             log_level=logging.WARNING,
             model_file_dir=str(self.model_dir),
             output_dir=str(self.model_dir),  # replaced per job

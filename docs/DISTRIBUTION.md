@@ -1,8 +1,9 @@
 # Building a distributable app
 
-Guitar Companion ships outside the Mac App Store, signed with a Developer ID
-and notarized by Apple. No Xcode is needed: the Command Line Tools include
-`codesign`, `notarytool` and `stapler`.
+Guitar Companion ships outside the Mac App Store. The initial Homebrew
+release (0.1.0) is ad-hoc signed. The Developer ID and Apple notarization
+steps below describe how to prepare a notarized release once credentials
+are available.
 
 ## 1. Self-contained build
 
@@ -70,7 +71,11 @@ validation for the interpreter because ad-hoc signatures have no Team ID.
 ## 4. Package
 
 ```sh
-ditto -c -k --keepParent "build/Guitar Companion.app" "build/Guitar Companion.zip"
+GC_RELEASE_APP="$PWD/build/Guitar Companion.app" scripts/test.sh
+VERSION=$(plutil -extract CFBundleShortVersionString raw "build/Guitar Companion.app/Contents/Info.plist")
+ZIP="build/GuitarCompanion-$VERSION-arm64.zip"
+ditto -c -k --norsrc --noextattr --keepParent "build/Guitar Companion.app" "$ZIP"
+shasum -a 256 "$ZIP"
 # or a disk image:
 hdiutil create -volname "Guitar Companion" -srcfolder "build/Guitar Companion.app" \
   -ov -format UDZO "build/Guitar Companion.dmg"
@@ -79,6 +84,22 @@ hdiutil create -volname "Guitar Companion" -srcfolder "build/Guitar Companion.ap
 Sign and notarize a DMG as well if you distribute one
 (`codesign --sign "$SIGN_IDENTITY" --timestamp file.dmg`, then
 `notarytool submit` and `stapler staple`).
+
+## 5. Publish the Homebrew cask
+
+Use a new app version and build number for each release. Build the full
+worker with conversion support. The release test starts it with an empty
+home, checks the model catalog and verifies the app signature after launch.
+
+1. Publish the ZIP as a GitHub release asset on the matching `v$VERSION`
+   tag in `tpapamichail/guitar-companion`. Keep published assets immutable.
+2. Update `version` and `sha256` in
+   [the cask](https://github.com/tpapamichail/homebrew-tap/blob/main/Casks/guitar-companion.rb).
+   Update the first-launch notice if signing changes. Keep the app's library
+   out of uninstall and zap rules because it contains user recordings.
+3. On a clean Mac, run `brew install --cask tpapamichail/tap/guitar-companion`
+   and launch the app. To verify the installed runtime from a checkout, run
+   `GC_RELEASE_APP="/Applications/Guitar Companion.app" scripts/test.sh`.
 
 ## Not yet verified
 

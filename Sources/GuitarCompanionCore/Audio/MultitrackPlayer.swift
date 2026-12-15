@@ -36,6 +36,14 @@ public final class MultitrackPlayer {
     private let timePitch = AVAudioUnitTimePitch()
     private let limiter: AVAudioUnitEffect
     private let offline: Bool
+    private var meters: [StemKind: StemMeter] = [:]
+
+    /// Per-channel peak after the stem fader, before master gain and limiting.
+    public func meterLevel(for kind: StemKind) -> Float {
+        guard isPlaying else { return 0 }
+        return meters[kind]?.level(gain: mixer.effectiveGain(for: kind)) ?? 0
+    }
+
     private var tracks: [StemKind: (node: AVAudioPlayerNode, file: AVAudioFile)] = [:]
     /// Metronome lane, scheduled exactly like a stem so it follows seeks and loops.
     private var click: (node: AVAudioPlayerNode, file: AVAudioFile)?
@@ -63,6 +71,7 @@ public final class MultitrackPlayer {
     public private(set) var sampleRate: Double = 44_100
     /// Length of the loaded stems in frames.
     public private(set) var length: AVAudioFramePosition = 0
+    private var scheduledCountIn: CountIn?
     private var startFrame: AVAudioFramePosition = 0
     private var generation = 0
     private var mixer = MixerState(stems: [])
@@ -152,6 +161,13 @@ public final class MultitrackPlayer {
             let node = AVAudioPlayerNode()
             engine.attach(node)
             engine.connect(node, to: submix, format: file.processingFormat)
+            if !offline {
+                let meter = StemMeter()
+                meters[kind] = meter
+                node.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, _ in
+                    meter.measure(buffer)
+                }
+            }
             tracks[kind] = (node, file)
         }
         engine.connect(countInNode, to: submix, format: busFormat)
@@ -167,7 +183,11 @@ public final class MultitrackPlayer {
         stopNodes()
         isPlaying = false
         engine.stop()
-        for (_, track) in tracks { engine.detach(track.node) }
+        for (kind, track) in tracks {
+            if meters[kind] != nil { track.node.removeTap(onBus: 0) }
+            engine.detach(track.node)
+        }
+        meters.removeAll()
         tracks.removeAll()
         if let click { engine.detach(click.node) }
         click = nil
@@ -180,20 +200,29 @@ public final class MultitrackPlayer {
     /// Plays `url` for a loaded stem from now on (e.g. a leveled vocals copy),
     /// keeping the position and sample alignment with the other stems.
     public func replaceStem(_ kind: StemKind, with url: URL) throws {
-        guard let track = tracks[kind] else { throw PlayerError.mismatchedStems("\(kind.rawValue) is not loaded") }
-        let file = try AVAudioFile(forReading: url)
-        guard file.length == length, file.processingFormat.sampleRate == sampleRate,
-              file.processingFormat.channelCount == track.file.processingFormat.channelCount else {
-            throw PlayerError.mismatchedStems("replacement for \(kind.rawValue) does not match the stems")
+        try replaceStems([kind: url])
+    }
+
+    /// Validate every lane before stopping playback, then reschedule just once.
+    public func replaceStems(_ urls: [StemKind: URL]) throws {
+        let files = try urls.mapValues { try AVAudioFile(forReading: $0) }
+        for (kind, file) in files {
+            guard let track = tracks[kind], file.length == length, file.processingFormat.sampleRate == sampleRate,
+                  file.processingFormat.channelCount == track.file.processingFormat.channelCount else {
+                throw PlayerError.mismatchedStems("replacement for \(kind.rawValue) does not match the stems")
+            }
         }
         let wasPlaying = isPlaying, frame = currentFrame
         if wasPlaying { stopNodes(); isPlaying = false }
-        tracks[kind] = (track.node, file)
+        for (kind, file) in files { tracks[kind]?.file = file }
         if wasPlaying { startAll(from: frame) } else { startFrame = frame }
     }
 
     /// Adds (or with nil removes) a metronome track the length of the stems.
     public func setClickTrack(_ url: URL?) throws {
+        // The click file is keyed by the beat grid. Reattaching the very
+        // same track would reschedule playback and interrupt a count-in.
+        guard click?.file.url != url else { return }
         let wasPlaying = isPlaying, frame = currentFrame
         if wasPlaying { stopNodes(); isPlaying = false }
         if let click { engine.detach(click.node) }
@@ -262,6 +291,46 @@ public final class MultitrackPlayer {
 
     public var currentTime: TimeInterval {
         Double(currentFrame) / sampleRate
+    }
+
+    /// Match the audible chord guide and round LRC boundaries to the same sample as seek().
+    public func lyricIndex(in rows: [Lyrics.Line]) -> Int? {
+        let frame = isPlaying ? wrappedFrame(audibleFrame) : currentFrame
+        return Lyrics.index(in: rows, at: (Double(frame) + 0.5) / sampleRate)
+    }
+
+    private var audibleFrame: AVAudioFramePosition {
+        rawFrame - AVAudioFramePosition((outputLatency * sampleRate * Double(rate)).rounded())
+    }
+
+    /// The count-in is scheduled independently of the song click. Use its
+    /// start frame even when playback starts halfway through a song or loop.
+    public func metronomeBeat(for analysis: SongAnalysis) -> MetronomeBeat? {
+        guard isPlaying else { return nil }
+        let heard = audibleFrame
+        // ClickTrack rounds each onset to its nearest sample.
+        if heard < startFrame {
+            guard let lead = scheduledCountIn else { return nil }
+            let elapsed = heard - startFrame + lead.frames(sampleRate: sampleRate)
+            return MetronomeBeat.at((Double(elapsed) + 0.5) / sampleRate, bpm: lead.bpm,
+                                    beatsPerBar: lead.beatsPerBar, barOffset: 0, rate: rate, countingIn: true)
+        }
+        guard metronomeEnabled else { return nil }
+        return analysis.metronomeBeat(at: (Double(wrappedFrame(heard)) + 0.5) / sampleRate, rate: rate)
+    }
+
+    /// Follow the sound at the output, including the count-in before a seek
+    /// position. Apply the latency correction before wrapping the loop.
+    public func chordGuide(for analysis: SongAnalysis, transpose: Int) -> ChordGuide {
+        guard isPlaying else {
+            return analysis.chordGuide(at: currentTime, loop: loop, rate: rate, transpose: transpose)
+        }
+        let heard = audibleFrame
+        let sinceStart = Double(heard - startFrame) / sampleRate
+        let time = Double(wrappedFrame(heard)) / sampleRate
+        return analysis.chordGuide(at: time, loop: loop, rate: rate, transpose: transpose,
+                                   leadIn: scheduledCountIn != nil ? max(0, -sinceStart) : 0,
+                                   justStarted: scheduledCountIn != nil && sinceStart >= 0 && sinceStart < 0.16 * Double(rate))
     }
 
     /// True while an A–B loop is being played.
@@ -336,7 +405,10 @@ public final class MultitrackPlayer {
 
     private var currentFrame: AVAudioFramePosition {
         guard isPlaying else { return min(startFrame, length) }
-        let raw = rawFrame
+        return wrappedFrame(rawFrame)
+    }
+
+    private func wrappedFrame(_ raw: AVAudioFramePosition) -> AVAudioFramePosition {
         if raw < startFrame { return startFrame }   // counting in
         if let loop = scheduledLoop, raw >= loop.end {
             return loop.start + (raw - loop.end) % (loop.end - loop.start)
@@ -369,10 +441,13 @@ public final class MultitrackPlayer {
 
         // Count-in: every song lane starts `lead` frames late; the clicks fill the gap.
         let lead: AVAudioFramePosition = countingIn ? (countIn?.frames(sampleRate: sampleRate) ?? 0) : 0
+        scheduledCountIn = lead > 0 ? countIn : nil
         if lead > 0, let countIn {
             let period = 60 / countIn.bpm
             let beats = (0..<countIn.beats).map { Double($0) * period }
-            countInNode.scheduleBuffer(ClickTrack.buffer(beats: beats, downbeats: [0], frames: lead, sampleRate: sampleRate), at: nil)
+            let downbeats = Set(stride(from: 0, to: countIn.beats, by: countIn.beatsPerBar))
+            countInNode.scheduleBuffer(ClickTrack.buffer(beats: beats, downbeats: downbeats, frames: lead,
+                                                        sampleRate: sampleRate), at: nil)
         }
         let delayed = lead > 0 ? AVAudioTime(sampleTime: lead, atRate: sampleRate) : nil
 
@@ -432,16 +507,18 @@ public final class MultitrackPlayer {
     private func scheduleLoopCopy(_ token: Int) {
         guard token == generation, let loop = scheduledLoop else { return }
         let body = AVAudioFrameCount(loop.end - loopTailLength - loop.start)
+        let scheduleNext: @Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.scheduleLoopCopy(token) }
+        }
         for (index, lane) in lanes.enumerated() {
-            let next: AVAudioNodeCompletionHandler? = index == 0 ? { [weak self] in
-                Task { @MainActor in self?.scheduleLoopCopy(token) }
-            } : nil
+            // Only the first lane queues another copy for the whole mix.
+            let next = index == 0 ? scheduleNext : nil
             if let tail = loopTails[lane.id] {
                 lane.node.scheduleSegment(lane.file, startingFrame: loop.start, frameCount: body, at: nil)
-                lane.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed) { _ in next?() }
+                lane.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed, completionHandler: next)
             } else {
                 lane.node.scheduleSegment(lane.file, startingFrame: loop.start, frameCount: body, at: nil,
-                                          completionCallbackType: .dataConsumed) { _ in next?() }
+                                          completionCallbackType: .dataConsumed, completionHandler: next)
             }
         }
     }

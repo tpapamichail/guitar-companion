@@ -51,6 +51,14 @@ import Testing
         mixer[.vocals].volume = 0.5
         mixer[.instrumental].isMuted = true
         mixer.masterVolume = 0.8
+        mixer.stabilizeBacking = true
+        mixer.vocalLeveling = true
+        let saved = SavedMix(name: "Backing", mixer: mixer)
+        #expect(MixerState(stems: stems).applying(saved).vocalLeveling)
+        #expect(MixerState(stems: stems).applying(saved).stabilizeBacking)
+        #expect(ExportSelection.withoutVocals.mixer(from: mixer).stabilizeBacking)
+        #expect(!ExportSelection.stem(.instrumental).mixer(from: mixer).stabilizeBacking)
+        #expect(!ExportSelection.vocalsOnly.mixer(from: mixer).stabilizeBacking)
         let data = try JSONEncoder().encode(mixer)
         #expect(try JSONDecoder().decode(MixerState.self, from: data) == mixer)
     }
@@ -67,6 +75,7 @@ import Testing
         let old = #"{"masterVolume":1,"channels":{"vocals":{"volume":0.9,"isMuted":false,"pan":0,"isSoloed":true}}}"#
         let mixer = try JSONDecoder().decode(MixerState.self, from: Data(old.utf8))
         #expect(mixer.vocalLeveling == false)
+        #expect(!mixer.stabilizeBacking)
         #expect(mixer[.vocals].volume == 0.9 && mixer[.vocals].isSoloed)
     }
 }

@@ -43,7 +43,7 @@ public final class GuitarRig {
         set { sink.dry = newValue }
     }
     public private(set) var plugin: AVAudioUnit?
-    public private(set) var isRunning = false
+    public var isRunning: Bool { engine.isRunning }
     public var sampleRate: Double { format.sampleRate }
 
     private let engine = AVAudioEngine()
@@ -108,12 +108,10 @@ public final class GuitarRig {
         configureDevice()
         engine.prepare()
         try engine.start()
-        isRunning = true
     }
 
     public func stop() {
         engine.stop()
-        isRunning = false
     }
 
     /// Estimated monitoring delay in seconds (input + output + both buffers).
@@ -146,7 +144,6 @@ public final class GuitarRig {
 
     /// Inserts an Audio Unit after the built-in effects (nil removes it).
     public func loadPlugin(_ reference: PluginReference?) async throws {
-        let wasRunning = isRunning
         var unit: AVAudioUnit?
         if let reference {
             do {
@@ -156,6 +153,8 @@ public final class GuitarRig {
                 throw RigError.pluginUnavailable
             }
         }
+        // A take can end while the Audio Unit is being instantiated.
+        let wasRunning = isRunning
         engine.stop()
         if let plugin { engine.detach(plugin) }
         plugin = unit

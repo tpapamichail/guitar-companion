@@ -9,112 +9,152 @@ struct GuitarPanel: View {
 
     var body: some View {
         let studio = model.studio
-        Form {
-            Section(String(localized: "Input", bundle: .module)) {
-                Toggle(String(localized: "Guitar Input", bundle: .module), isOn: Binding(
-                    get: { studio.isInputOn }, set: { on in Task { await studio.setInput(on) } }))
-                Picker(String(localized: "Device", bundle: .module), selection: Binding(
-                    get: { studio.settings.inputDeviceUID ?? "" },
-                    set: { studio.settings.inputDeviceUID = $0.isEmpty ? nil : $0; studio.restartInput() })) {
-                    Text("System Default", bundle: .module).tag("")
-                    ForEach(studio.inputDevices) { Text($0.name).tag($0.uid) }
-                }
-                Picker(String(localized: "Channel", bundle: .module), selection: Binding(
-                    get: { studio.settings.inputChannel },
-                    set: { studio.settings.inputChannel = $0; studio.restartInput() })) {
-                    ForEach(Array(channelCount(studio).enumerated()), id: \.offset) { index, _ in
-                        Text("Input \(index + 1)", bundle: .module).tag(index)
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(spacing: 12) {
+                    HStack {
+                        Image(systemName: "guitars").font(.title2).foregroundStyle(Theme.ink)
+                        Toggle(String(localized: "Guitar Input", bundle: .module), isOn: Binding(
+                            get: { studio.isInputOn }, set: { on in Task { await studio.setInput(on) } }))
+                            .toggleStyle(.switch).font(.headline)
+                        Spacer()
+                        if studio.isInputOn {
+                            Text(String(format: "%.1f ms", studio.latency * 1000)).monospacedDigit()
+                                .help(String(localized: "Monitoring latency", bundle: .module))
+                        }
+                    }
+                    if studio.isInputOn { LevelMeter(peak: studio.inputPeak, clipping: studio.isClipping) }
+                    TunerView()
+                    DisclosureGroup(String(localized: "Device and buffer", bundle: .module)) {
+                        hardware(studio)
                     }
                 }
-                Picker(String(localized: "Buffer", bundle: .module), selection: Binding(
-                    get: { studio.settings.bufferFrames },
-                    set: { studio.settings.bufferFrames = $0; studio.restartInput() })) {
-                    ForEach([64, 128, 256, 512, 1024], id: \.self) { Text("\($0)").tag($0) }
-                }
-                if studio.isInputOn {
-                    LabeledContent(String(localized: "Monitoring latency", bundle: .module)) {
-                        Text(String(format: "%.1f ms", studio.latency * 1000)).monospacedDigit()
-                    }
-                    LevelMeter(peak: studio.inputPeak, clipping: studio.isClipping)
-                }
-            }
+                .padding(16)
+                .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.corner))
 
-            Section(String(localized: "Tuner", bundle: .module)) {
-                TunerView()
-            }
-
-            Section(String(localized: "Amp & Effects", bundle: .module)) {
-                Picker(String(localized: "Preset", bundle: .module), selection: Binding<RigSettings.Preset?>(
-                    get: { nil }, set: { preset in if let preset { applyPreset(preset, studio) } })) {
-                    Text("Choose…", bundle: .module).tag(RigSettings.Preset?.none)
-                    Text("Clean", bundle: .module).tag(RigSettings.Preset?.some(.clean))
-                    Text("Crunch", bundle: .module).tag(RigSettings.Preset?.some(.crunch))
-                    Text("Lead", bundle: .module).tag(RigSettings.Preset?.some(.lead))
-                }
-                Toggle(String(localized: "Monitor Guitar", bundle: .module), isOn: Binding(
-                    get: { studio.settings.monitoring }, set: { studio.settings.monitoring = $0 }))
-                knob(String(localized: "Gain", bundle: .module), \.inputGainDB, RigSettings.gainRange, unit: "dB")
-                knob(String(localized: "Bass", bundle: .module), \.bass, RigSettings.toneRange, unit: "dB")
-                knob(String(localized: "Mid", bundle: .module), \.mid, RigSettings.toneRange, unit: "dB")
-                knob(String(localized: "Treble", bundle: .module), \.treble, RigSettings.toneRange, unit: "dB")
-                knob(String(localized: "Drive", bundle: .module), \.drive, 0...1, unit: "%")
-                knob(String(localized: "Delay", bundle: .module), \.delayMix, 0...1, unit: "%")
-                if studio.settings.delayMix > 0 {
-                    HStack(spacing: 10) {
-                        Text("Delay time", bundle: .module).frame(width: 92, alignment: .leading)
-                        Slider(value: Binding(get: { studio.settings.delayTime }, set: { studio.settings.delayTime = $0 }),
-                               in: RigSettings.delayTimeRange)
-                        Text(String(format: "%.0f ms", studio.settings.delayTime * 1000)).monospacedDigit()
-                            .foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+                VStack(spacing: 12) {
+                    HStack {
+                        Label(String(localized: "Amp & Effects", bundle: .module), systemImage: "hifispeaker")
+                            .font(.headline)
+                        Spacer()
+                        Toggle(String(localized: "Monitor Guitar", bundle: .module), isOn: Binding(
+                            get: { studio.settings.monitoring }, set: { studio.settings.monitoring = $0 }))
+                            .toggleStyle(.switch).controlSize(.small)
                     }
-                    knob(String(localized: "Feedback", bundle: .module), \.delayFeedback, 0...0.9, unit: "%")
+                    tones(studio)
+                    effects(studio)
                 }
-                knob(String(localized: "Reverb", bundle: .module), \.reverbMix, 0...1, unit: "%")
-                knob(String(localized: "Volume", bundle: .module), \.outputVolume, 0...1, unit: "%")
-            }
+                .padding(16)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
 
-            Section(String(localized: "Audio Unit", bundle: .module)) {
-                Picker(String(localized: "Effect", bundle: .module), selection: Binding(
-                    get: { studio.settings.plugin }, set: { studio.loadPlugin($0) })) {
-                    Text("None", bundle: .module).tag(PluginReference?.none)
-                    ForEach(studio.plugins) { info in
-                        Text("\(info.manufacturer) – \(info.name)").tag(PluginReference?.some(info.reference))
-                    }
+                DisclosureGroup(String(localized: "Audio Unit", bundle: .module)) {
+                    plugin(studio)
                 }
-                Button(String(localized: "Show Effect Interface", bundle: .module)) { studio.showPluginInterface() }
-                    .disabled(studio.rig?.plugin == nil)
-            }
+                DisclosureGroup(String(localized: "Recording", bundle: .module)) {
+                    recordingSettings(studio)
+                }
+            }.padding(16)
+        }
+        .onAppear { studio.refreshDevices() }
+    }
 
-            Section(String(localized: "Recording", bundle: .module)) {
-                LabeledContent(String(localized: "Latency correction", bundle: .module)) {
-                    Stepper(value: Binding(get: { studio.settings.latencyNudgeMS }, set: { studio.settings.latencyNudgeMS = $0 }),
-                            in: -200...200, step: 1) {
-                        Text(String(format: "%+.0f ms", studio.settings.latencyNudgeMS)).monospacedDigit()
+    private func tones(_ studio: StudioModel) -> some View {
+        HStack(spacing: 6) {
+            ForEach(RigSettings.Preset.allCases, id: \.self) { tone in
+                let selected = studio.settings.activeTone == tone
+                Button { studio.settings = studio.settings.applyingTone(tone) } label: {
+                    HStack(spacing: 4) {
+                        if selected { Image(systemName: "checkmark") }
+                        Text(tone.rawValue.capitalized)
                     }
+                    .font(.system(.body, design: .rounded, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .foregroundStyle(selected ? Theme.ink : Color.primary)
+                    .background(selected ? Theme.accent.opacity(0.18) : Color.secondary.opacity(0.1),
+                                in: RoundedRectangle(cornerRadius: 8))
                 }
-                Text("Measured input and output latency is compensated automatically. Increase the correction if takes sound late, decrease it if they sound early.", bundle: .module)
-                    .font(.caption).foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .formStyle(.grouped)
-        .onAppear { studio.refreshDevices() }
+    }
+
+    private func hardware(_ studio: StudioModel) -> some View {
+        VStack {
+            Picker(String(localized: "Device", bundle: .module), selection: Binding(
+                get: { studio.settings.inputDeviceUID ?? "" },
+                set: { studio.settings.inputDeviceUID = $0.isEmpty ? nil : $0; studio.restartInput() })) {
+                Text("System Default", bundle: .module).tag("")
+                ForEach(studio.inputDevices) { Text($0.name).tag($0.uid) }
+            }
+            Picker(String(localized: "Channel", bundle: .module), selection: Binding(
+                get: { studio.settings.inputChannel },
+                set: { studio.settings.inputChannel = $0; studio.restartInput() })) {
+                ForEach(Array(channelCount(studio).enumerated()), id: \.offset) { index, _ in
+                    Text("Input \(index + 1)", bundle: .module).tag(index)
+                }
+            }
+            Picker(String(localized: "Buffer", bundle: .module), selection: Binding(
+                get: { studio.settings.bufferFrames },
+                set: { studio.settings.bufferFrames = $0; studio.restartInput() })) {
+                ForEach([64, 128, 256, 512, 1024], id: \.self) { Text("\($0)").tag($0) }
+            }
+        }.padding(.top, 8)
+    }
+
+    private func effects(_ studio: StudioModel) -> some View {
+        VStack(spacing: 9) {
+            knob(String(localized: "Gain", bundle: .module), \.inputGainDB, RigSettings.gainRange, unit: "dB")
+            knob(String(localized: "Bass", bundle: .module), \.bass, RigSettings.toneRange, unit: "dB")
+            knob(String(localized: "Mid", bundle: .module), \.mid, RigSettings.toneRange, unit: "dB")
+            knob(String(localized: "Treble", bundle: .module), \.treble, RigSettings.toneRange, unit: "dB")
+            knob(String(localized: "Drive", bundle: .module), \.drive, 0...1, unit: "%")
+            knob(String(localized: "Delay", bundle: .module), \.delayMix, 0...1, unit: "%")
+            if studio.settings.delayMix > 0 {
+                HStack(spacing: 10) {
+                    Text("Delay time", bundle: .module).frame(width: 92, alignment: .leading)
+                    Slider(value: Binding(get: { studio.settings.delayTime }, set: { studio.settings.delayTime = $0 }),
+                           in: RigSettings.delayTimeRange)
+                    Text(String(format: "%.0f ms", studio.settings.delayTime * 1000)).monospacedDigit()
+                        .foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+                }
+                knob(String(localized: "Feedback", bundle: .module), \.delayFeedback, 0...0.9, unit: "%")
+            }
+            knob(String(localized: "Reverb", bundle: .module), \.reverbMix, 0...1, unit: "%")
+            knob(String(localized: "Volume", bundle: .module), \.outputVolume, 0...1, unit: "%")
+        }
+    }
+
+    private func plugin(_ studio: StudioModel) -> some View {
+        VStack {
+            Picker(String(localized: "Effect", bundle: .module), selection: Binding(
+                get: { studio.settings.plugin }, set: { studio.loadPlugin($0) })) {
+                Text("None", bundle: .module).tag(PluginReference?.none)
+                ForEach(studio.plugins) { info in
+                    Text("\(info.manufacturer) – \(info.name)").tag(PluginReference?.some(info.reference))
+                }
+            }
+            Button(String(localized: "Show Effect Interface", bundle: .module)) { studio.showPluginInterface() }
+                .disabled(studio.rig?.plugin == nil)
+        }
+    }
+
+    private func recordingSettings(_ studio: StudioModel) -> some View {
+        VStack {
+            LabeledContent(String(localized: "Latency correction", bundle: .module)) {
+                Stepper(value: Binding(get: { studio.settings.latencyNudgeMS }, set: { studio.settings.latencyNudgeMS = $0 }),
+                        in: -200...200, step: 1) {
+                    Text(String(format: "%+.0f ms", studio.settings.latencyNudgeMS)).monospacedDigit()
+                }
+            }
+            Text("Measured input and output latency is compensated automatically. Increase the correction if takes sound late, decrease it if they sound early.", bundle: .module)
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func channelCount(_ studio: StudioModel) -> [Int] {
         let device = studio.inputDevices.first { $0.uid == (studio.settings.inputDeviceUID ?? AudioDevices.defaultInputUID) }
         return Array(0..<max(1, device?.inputChannels ?? 1))
-    }
-
-    private func applyPreset(_ preset: RigSettings.Preset, _ studio: StudioModel) {
-        var s = RigSettings.preset(preset)
-        // Keep the hardware choices; replace only the sound.
-        s.inputDeviceUID = studio.settings.inputDeviceUID
-        s.inputChannel = studio.settings.inputChannel
-        s.bufferFrames = studio.settings.bufferFrames
-        s.latencyNudgeMS = studio.settings.latencyNudgeMS
-        s.monitoring = studio.settings.monitoring
-        s.plugin = studio.settings.plugin
-        studio.settings = s
     }
 
     private func knob(_ title: String, _ key: WritableKeyPath<RigSettings, Float>, _ range: ClosedRange<Float>,
@@ -163,10 +203,10 @@ struct TunerView: View {
             if let reading = studio.tuning {
                 let inTune = abs(reading.cents) < 5
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(reading.noteName).font(.system(size: 48, weight: .semibold, design: .rounded))
+                    Text(reading.noteName).font(.system(size: 60, weight: .semibold, design: .rounded))
                     Text("\(reading.octave)").font(.title3).foregroundStyle(.secondary)
                 }
-                .foregroundStyle(inTune ? Theme.accent : .primary)
+                .foregroundStyle(inTune ? Theme.ink : .primary)
                 CentsGauge(cents: reading.cents)
                     .frame(height: 22)
                 HStack {
@@ -178,10 +218,13 @@ struct TunerView: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text(studio.isInputOn ? String(localized: "Play a single string", bundle: .module)
-                                      : String(localized: "Turn on the guitar input to tune", bundle: .module))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 96)
+                VStack(spacing: 10) {
+                    Image(systemName: "tuningfork").font(.largeTitle).foregroundStyle(Theme.ink)
+                    Text(studio.isInputOn ? String(localized: "Play a single string", bundle: .module)
+                                          : String(localized: "Turn on the guitar input to tune", bundle: .module))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 84)
             }
             Stepper(value: Binding(get: { model.studio.reference }, set: { model.studio.reference = $0 }),
                     in: 430...450, step: 1) {
@@ -200,6 +243,13 @@ struct CentsGauge: View {
         GeometryReader { geo in
             let x = geo.size.width / 2 + CGFloat(max(-50, min(50, cents)) / 50) * geo.size.width / 2
             ZStack {
+                HStack(spacing: 0) {
+                    ForEach(0..<21, id: \.self) { tick in
+                        Rectangle().fill(tick == 10 ? Theme.ink : Color.secondary.opacity(0.5))
+                            .frame(width: 1, height: tick.isMultiple(of: 5) ? 18 : 8)
+                        if tick != 20 { Spacer(minLength: 0) }
+                    }
+                }
                 Capsule().fill(.quaternary).frame(height: 4)
                 Rectangle().fill(.secondary).frame(width: 1)
                 Capsule().fill(abs(cents) < 5 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.orange))
@@ -213,6 +263,7 @@ struct CentsGauge: View {
 /// Recorded takes of the loaded song.
 struct TakesView: View {
     @Environment(AppModel.self) private var model
+    private let expandedState = State(initialValue: false)
     let song: Song
     private let renamingState = State<Take?>(initialValue: nil)
     private let newNameState = State<String>(initialValue: "")
@@ -222,56 +273,69 @@ struct TakesView: View {
         let studio = model.studio
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(String(localized: "Takes", bundle: .module), systemImage: "record.circle")
-                    .font(.title2.weight(.semibold))
+                Button { expandedState.wrappedValue.toggle() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: expandedState.wrappedValue ? "chevron.down" : "chevron.right")
+                            .font(.caption.weight(.bold)).frame(width: 12)
+                        Label(String(localized: "Takes", bundle: .module), systemImage: "record.circle")
+                        Text(String(song.takes.count)).foregroundStyle(.secondary)
+                    }
+                    .font(.title3.weight(.semibold))
+                }
+                .buttonStyle(.plain)
                 Spacer()
                 if studio.isProcessingTake { ProgressView().controlSize(.small) }
                 RecordButton()
             }
-            if song.takes.isEmpty {
-                Text("Record yourself playing along. Takes are aligned to the song and play back with the stems.", bundle: .module)
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            ForEach(song.takes) { take in
-                HStack(spacing: 12) {
-                    Button {
-                        model.updateTake(take, in: song) { $0.isMuted.toggle() }
-                    } label: {
-                        Image(systemName: take.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .frame(width: 20)
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(take.isMuted ? .secondary : Theme.accent)
-                    .accessibilityLabel(Text(take.isMuted ? "Unmute" : "Mute", bundle: .module))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(take.name).font(.body.weight(.medium))
-                        Text("\(TimeFormatting.clock(take.start))–\(TimeFormatting.clock(take.end)) · \(Int((take.rate * 100).rounded()))% · \(take.date.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Slider(value: Binding(get: { Double(take.volume) },
-                                          set: { v in model.updateTake(take, in: song) { $0.volume = Float(v) } }),
-                           in: 0...1.5)
-                        .frame(width: 140)
-                        .accessibilityLabel(Text("Take volume", bundle: .module))
-                    Menu {
-                        Button(String(localized: "Rename…", bundle: .module)) {
-                            newNameState.wrappedValue = take.name
-                            renamingState.wrappedValue = take
-                        }
-                        Button(String(localized: "Delete…", bundle: .module), role: .destructive) {
-                            deletingState.wrappedValue = take
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
+            if expandedState.wrappedValue {
+                if song.takes.isEmpty {
+                    Text("Record yourself playing along. Takes are aligned to the song and play back with the stems.", bundle: .module)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 2)
+                ForEach(song.takes) { take in
+                    HStack(spacing: 12) {
+                        Button {
+                            model.updateTake(take, in: song) { $0.isMuted.toggle() }
+                        } label: {
+                            Image(systemName: take.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .frame(width: 20)
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(take.isMuted ? .secondary : Theme.accent)
+                        .accessibilityLabel(Text(take.isMuted ? "Unmute" : "Mute", bundle: .module))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(take.name).font(.body.weight(.medium))
+                            Text("\(TimeFormatting.clock(take.start))–\(TimeFormatting.clock(take.end)) · \(Int((take.rate * 100).rounded()))% · \(take.date.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Slider(value: Binding(get: { Double(take.volume) },
+                                              set: { v in model.updateTake(take, in: song) { $0.volume = Float(v) } }),
+                               in: 0...1.5)
+                            .frame(width: 140)
+                            .accessibilityLabel(Text("Take volume", bundle: .module))
+                        Menu {
+                            Button(String(localized: "Rename…", bundle: .module)) {
+                                newNameState.wrappedValue = take.name
+                                renamingState.wrappedValue = take
+                            }
+                            Button(String(localized: "Delete…", bundle: .module), role: .destructive) {
+                                deletingState.wrappedValue = take
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
-        .padding(20)
+        .padding(16)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
+        .onChange(of: song.takes.count) { old, new in
+            if new > old { expandedState.wrappedValue = true }
+        }
         .alert(Text("Rename Take", bundle: .module), isPresented: Binding(
             get: { renamingState.wrappedValue != nil }, set: { if !$0 { renamingState.wrappedValue = nil } })) {
             TextField(String(localized: "Name", bundle: .module), text: Binding(
@@ -319,6 +383,8 @@ struct StatisticsView: View {
 
     var body: some View {
         let stats = model.studio.stats
+        let useSeconds = stats.lastDays.allSatisfy { $0.seconds < 60 }
+        let unit = useSeconds ? String(localized: "Seconds", bundle: .module) : String(localized: "Minutes", bundle: .module)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Text("Practice Statistics", bundle: .module).font(.largeTitle.weight(.semibold))
@@ -333,7 +399,7 @@ struct StatisticsView: View {
                     Text("Last 7 days", bundle: .module).font(.title3.weight(.semibold))
                     Chart(stats.lastDays, id: \.date) { day in
                         BarMark(x: .value(String(localized: "Day", bundle: .module), day.date, unit: .day),
-                                y: .value(String(localized: "Minutes", bundle: .module), day.seconds / 60))
+                                y: .value(unit, useSeconds ? day.seconds : day.seconds / 60))
                             .foregroundStyle(Theme.accent)
                             .cornerRadius(4)
                     }
@@ -342,7 +408,7 @@ struct StatisticsView: View {
                             AxisValueLabel(format: .dateTime.weekday(.abbreviated))
                         }
                     }
-                    .chartYAxisLabel(String(localized: "Minutes", bundle: .module))
+                    .chartYAxisLabel(unit)
                     .frame(height: 200)
                 }
                 .padding(20)
@@ -386,9 +452,11 @@ struct StatisticsView: View {
     }
 
     private func duration(_ seconds: Double) -> String {
-        let minutes = Int((seconds / 60).rounded())
-        return minutes < 60 ? String(localized: "\(minutes) min", bundle: .module)
-                            : String(localized: "\(minutes / 60) h \(minutes % 60) min", bundle: .module)
+        switch PracticeDuration(seconds: seconds) {
+        case .seconds(let seconds): String(format: String(localized: "%d sec", bundle: .module), seconds)
+        case .minutes(let minutes): String(localized: "\(minutes) min", bundle: .module)
+        case .hours(let hours, let minutes): String(localized: "\(hours) h \(minutes) min", bundle: .module)
+        }
     }
 }
 

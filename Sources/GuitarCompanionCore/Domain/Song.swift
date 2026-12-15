@@ -40,6 +40,8 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     public var practice = PracticeSettings()
     public var mixes: [SavedMix] = []
     public var analysis: SongAnalysis?
+    /// Original editable LRC or plain text, independent of the current separation.
+    public var lyrics: String?
     /// Guitar recordings aligned to the song, newest last.
     public var takes: [Take] = []
 
@@ -58,6 +60,7 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         self.dateImported = dateImported
     }
 
+    public var stemSummary: [StemKind] { stems.keys.sorted() }
     public var hasStems: Bool { !stems.isEmpty }
 
     /// Folder (relative to the song directory) holding the current stems.
@@ -86,6 +89,7 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         loops = try c.decodeIfPresent([SavedLoop].self, forKey: .loops) ?? []
         practice = try c.decodeIfPresent(PracticeSettings.self, forKey: .practice) ?? PracticeSettings()
         mixes = try c.decodeIfPresent([SavedMix].self, forKey: .mixes) ?? []
+        lyrics = try c.decodeIfPresent(String.self, forKey: .lyrics)
         analysis = try c.decodeIfPresent(SongAnalysis.self, forKey: .analysis)
         takes = try c.decodeIfPresent([Take].self, forKey: .takes) ?? []
     }
