@@ -69,6 +69,7 @@
 | 27 | **Web import shells out to a user-installed yt-dlp** | Keeps a fast-moving downloader out of the bundle and its licence/maintenance out of the app. Argument array, `--ignore-config`, no cookies or credentials, output path must stay inside a temporary folder, explicit permission confirmation. |
 | 28 | **Vocals at maximum quality = BS-RoFormer SW mixed down to two stems** | Reuses the 6-stem model already on disk instead of adding a download; summing the model's own non-vocal stems keeps vocals + instrumental consistent with the 6-stem result. The mix is attenuated only when it would clip, matching the separator's threshold. |
 | 29 | **All jobs on one worker thread** | MLX streams are thread-local: a model loaded on one thread failed on the next job's thread (`There is no Stream(gpu, 0) in current thread`), which broke every second separation with the same model in one worker session. |
+| 30 | **Vocal leveling renders a copy offline instead of a realtime compressor** | Apple's AUDynamicsProcessor held a fixed ~1.8:1 ratio (20 dB of phrase difference stayed 11 dB whatever the settings). Offline leveling can look ahead (no pumping), gate pauses and breaths, and is unit-testable; the player swaps the vocals lane's file without losing position. The stem itself is never modified. |
 
 ## Data layout
 

@@ -54,4 +54,19 @@ import Testing
         let data = try JSONEncoder().encode(mixer)
         #expect(try JSONDecoder().decode(MixerState.self, from: data) == mixer)
     }
+
+    @Test func vocalLevelingIsOffByDefaultAndRoundTrips() throws {
+        var mixer = MixerState(stems: [.vocals, .instrumental])
+        #expect(mixer.vocalLeveling == false)
+        mixer.vocalLeveling = true
+        let data = try JSONEncoder().encode(mixer)
+        #expect(try JSONDecoder().decode(MixerState.self, from: data).vocalLeveling == true)
+    }
+
+    @Test func mixesSavedBeforeVocalLevelingStillDecode() throws {
+        let old = #"{"masterVolume":1,"channels":{"vocals":{"volume":0.9,"isMuted":false,"pan":0,"isSoloed":true}}}"#
+        let mixer = try JSONDecoder().decode(MixerState.self, from: Data(old.utf8))
+        #expect(mixer.vocalLeveling == false)
+        #expect(mixer[.vocals].volume == 0.9 && mixer[.vocals].isSoloed)
+    }
 }

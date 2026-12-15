@@ -177,6 +177,21 @@ public final class MultitrackPlayer {
         if offline, engine.isInManualRenderingMode { engine.disableManualRenderingMode() }
     }
 
+    /// Plays `url` for a loaded stem from now on (e.g. a leveled vocals copy),
+    /// keeping the position and sample alignment with the other stems.
+    public func replaceStem(_ kind: StemKind, with url: URL) throws {
+        guard let track = tracks[kind] else { throw PlayerError.mismatchedStems("\(kind.rawValue) is not loaded") }
+        let file = try AVAudioFile(forReading: url)
+        guard file.length == length, file.processingFormat.sampleRate == sampleRate,
+              file.processingFormat.channelCount == track.file.processingFormat.channelCount else {
+            throw PlayerError.mismatchedStems("replacement for \(kind.rawValue) does not match the stems")
+        }
+        let wasPlaying = isPlaying, frame = currentFrame
+        if wasPlaying { stopNodes(); isPlaying = false }
+        tracks[kind] = (track.node, file)
+        if wasPlaying { startAll(from: frame) } else { startFrame = frame }
+    }
+
     /// Adds (or with nil removes) a metronome track the length of the stems.
     public func setClickTrack(_ url: URL?) throws {
         let wasPlaying = isPlaying, frame = currentFrame

@@ -116,6 +116,33 @@ private func signal(_ i: Int, _ sr: Double) -> Float {
         #expect(gains.allSatisfy { abs($0) < 0.5 }, "segment gains (dB): \(gains)")
     }
 
+    @Test func replacingAStemKeepsPositionAndAlignment() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let stems = try makeCancellingStems(dir)
+        let copy = dir.appendingPathComponent("vocals-copy.wav")
+        try FileManager.default.copyItem(at: stems[.vocals]!, to: copy)
+        let player = try MultitrackPlayer(offlineRendering: true)
+        try player.load(stems: stems)
+        player.play()
+        _ = try player.renderOffline(seconds: 0.4)
+        let before = player.currentTime
+        try player.replaceStem(.vocals, with: copy)
+        #expect(player.isPlaying)
+        #expect(abs(player.currentTime - before) < 0.01)
+        // Still sample-aligned with the instrumental: the two cancel out.
+        #expect(rms(try player.renderOffline(seconds: 0.5)) < 1e-5)
+    }
+
+    @Test func replacingAStemRejectsAMismatchedFile() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let player = try MultitrackPlayer(offlineRendering: true)
+        try player.load(stems: try makeCancellingStems(dir))
+        let short = dir.appendingPathComponent("short.wav")
+        try writeTone(to: short, seconds: 1)
+        #expect(throws: PlayerError.self) { try player.replaceStem(.vocals, with: short) }
+        #expect(throws: PlayerError.self) { try player.replaceStem(.guitar, with: short) }
+    }
+
     @Test func reportsDurationAndCurrentTime() throws {
         let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let player = try MultitrackPlayer(offlineRendering: true)

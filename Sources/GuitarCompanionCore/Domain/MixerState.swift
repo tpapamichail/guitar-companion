@@ -16,9 +16,20 @@ public struct MixerState: Codable, Hashable, Sendable {
 
     public var channels: [StemKind: ChannelState]
     public var masterVolume: Float = 1
+    /// Evens out loud and quiet vocal phrases during playback (the files are untouched).
+    public var vocalLeveling = false
 
     public init(stems: [StemKind]) {
         channels = Dictionary(uniqueKeysWithValues: stems.map { ($0, ChannelState()) })
+    }
+
+    private enum CodingKeys: String, CodingKey { case channels, masterVolume, vocalLeveling }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        channels = try c.decode([StemKind: ChannelState].self, forKey: .channels)
+        masterVolume = try c.decodeIfPresent(Float.self, forKey: .masterVolume) ?? 1
+        vocalLeveling = try c.decodeIfPresent(Bool.self, forKey: .vocalLeveling) ?? false
     }
 
     public var stems: [StemKind] { channels.keys.sorted() }

@@ -108,4 +108,35 @@ import Testing
         #expect(updated.artworkFileName == "artwork.jpg")
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("artwork.png").path))
     }
+
+    @Test func leveledVocalsAreRenderedOnceNextToTheVocalsStem() async throws {
+        let (root, _, _, manager, song, _) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vocals = try #require(manager.stemURLs(for: song)[.vocals])
+        let original = try Data(contentsOf: vocals)
+        let url = try await manager.leveledVocals(for: song)
+        #expect(url.deletingLastPathComponent() == vocals.deletingLastPathComponent())
+        #expect(url.lastPathComponent == "vocals.leveled.wav")
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(try Data(contentsOf: vocals) == original)
+        let created = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        _ = try await manager.leveledVocals(for: song)  // cached: not rendered again
+        #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == created)
+    }
+
+    @Test func leveledVocalsNeedAVocalsStem() async throws {
+        let (root, _, _, manager, song, _) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var noVocals = song
+        noVocals.stems = [:]
+        await #expect(throws: (any Error).self) { try await manager.leveledVocals(for: noVocals) }
+    }
+
+    @Test func deletingStemsAlsoRemovesLeveledVocals() async throws {
+        let (root, _, _, manager, song, _) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await manager.leveledVocals(for: song)
+        _ = try manager.deleteStems(of: song)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
 }
