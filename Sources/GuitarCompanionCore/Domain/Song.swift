@@ -36,6 +36,8 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     public var isFavorite = false
     public var dateImported: Date
     public var lastPracticed: Date?
+    public var loops: [SavedLoop] = []
+    public var practice = PracticeSettings()
 
     public init(id: UUID, title: String, artist: String, album: String, durationSeconds: Double,
                 sampleRate: Double, sourceFileName: String, originalPath: String,
@@ -53,4 +55,26 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var hasStems: Bool { !stems.isEmpty }
+
+    /// Tolerates documents written by earlier versions (missing newer keys).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        artist = try c.decode(String.self, forKey: .artist)
+        album = try c.decode(String.self, forKey: .album)
+        durationSeconds = try c.decode(Double.self, forKey: .durationSeconds)
+        sampleRate = try c.decode(Double.self, forKey: .sampleRate)
+        sourceFileName = try c.decode(String.self, forKey: .sourceFileName)
+        originalPath = try c.decode(String.self, forKey: .originalPath)
+        artworkFileName = try c.decodeIfPresent(String.self, forKey: .artworkFileName)
+        stems = try c.decodeIfPresent([StemKind: String].self, forKey: .stems) ?? [:]
+        separation = try c.decodeIfPresent(SeparationRecord.self, forKey: .separation)
+        mixer = try c.decodeIfPresent(MixerState.self, forKey: .mixer)
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        dateImported = try c.decode(Date.self, forKey: .dateImported)
+        lastPracticed = try c.decodeIfPresent(Date.self, forKey: .lastPracticed)
+        loops = try c.decodeIfPresent([SavedLoop].self, forKey: .loops) ?? []
+        practice = try c.decodeIfPresent(PracticeSettings.self, forKey: .practice) ?? PracticeSettings()
+    }
 }
