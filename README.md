@@ -55,8 +55,8 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 * **Guitar chord guide** with numbered diagrams for all 24 major and minor
   triads in standard tuning. A moving dot cues the next change over the
   final four beats, following speed, loops and count-in.
-* Metronome on the beat grid and a 1–2 bar count-in, both following the
-  practice speed, loops and seeks.
+* Audible and visual metronome with a 1–2 bar count-in. Numbered beats
+  follow practice speed, loops and seeks even with the click volume at zero.
 * Library sidebar lists artists to filter by.
 * Save named mixes per song ("My Mixes"), rename and delete them.
 * Export vocals, backing track, the current mix, any single stem or all stems
@@ -187,9 +187,10 @@ used by mlx-audio-separator — plus the separator's model index from GitHub. Th
 no analytics or telemetry. Checkpoints are loaded with
 `torch.load(weights_only=True)` (no pickled code is executed).
 
-The microphone (guitar input) is opened only when you switch on *Guitar
-Input*; captured audio is written only to takes you record, inside the
-library folder. Practice statistics stay in the local database.
+Recording opens the microphone if needed and releases it when the take
+ends. If you switched on *Guitar Input* manually, it stays active for
+tuning and monitoring until you switch it off. Only recorded takes are
+saved to the library folder. Practice statistics stay in the local database.
 
 ## Licenses
 

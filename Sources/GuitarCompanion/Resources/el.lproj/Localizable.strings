@@ -321,3 +321,10 @@
 "Low E to high E. × = mute, ○ = open. Fingers 1–4 run from index to little finger. A bar means one finger covers several strings." = "Από τη χαμηλή Μι έως την ψηλή Μι. × = σβηστή, ○ = ανοιχτή. Οι αριθμοί 1–4 δείχνουν τα δάχτυλα από τον δείκτη έως το μικρό. Η οριζόντια γραμμή δείχνει μπαρέ.";
 "Frets from low E to high E" = "Τάστα από τη χαμηλή Μι έως την ψηλή Μι";
 "muted" = "σβηστή";
+
+/* Input and visual metronome */
+"Input on" = "Ενεργή είσοδος";
+"Turn off guitar input and monitoring" = "Απενεργοποίηση εισόδου κιθάρας και παρακολούθησης";
+"Visual metronome" = "Οπτικός μετρονόμος";
+"Beat %d of %d" = "Χτύπος %d από %d";
+"Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero." = "Το πορτοκαλί δείχνει τον πρώτο χτύπο. Για οπτικό παλμό χωρίς ήχο, ενεργοποίησε τον μετρονόμο και χαμήλωσε την έντασή του στο μηδέν.";

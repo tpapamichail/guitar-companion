@@ -140,3 +140,81 @@ private func onsets(_ b: AVAudioPCMBuffer, threshold: Float = 0.05) -> [Double] 
         #expect(abs((onsets(out, threshold: 0.1).first ?? -1) - 1.0) < 0.02)
     }
 }
+
+extension MetronomePlaybackTests {
+    private var grid: SongAnalysis {
+        SongAnalysis(stemsFolder: "job", detectedBPM: 120, bpmConfidence: 1, detectedFirstBeat: 0.25,
+                     detectedKey: nil, keyConfidence: 0, chords: [])
+    }
+
+    @Test func visualClickFollowsAudioIncludingMuteSpeedLoopAndPause() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        p.rate = 0.5
+        p.loop = LoopRegion(start: 0, end: 1)
+        p.play()
+        #expect(p.metronomeBeat(for: grid) == nil)
+        p.metronomeEnabled = true
+        p.clickVolume = 0
+        _ = try p.renderOffline(seconds: 0.4)
+        #expect(p.metronomeBeat(for: grid) == nil)
+        _ = try p.renderOffline(seconds: 0.12)
+        let first = try #require(p.metronomeBeat(for: grid))
+        #expect(first.number == 1 && first.isDownbeat && first.pulse > 0.7)
+        _ = try p.renderOffline(seconds: 0.25)
+        #expect(p.metronomeBeat(for: grid)?.pulse == 0)
+        _ = try p.renderOffline(seconds: 0.75)
+        #expect(p.metronomeBeat(for: grid)?.number == 2)
+        _ = try p.renderOffline(seconds: 1)
+        #expect(p.metronomeBeat(for: grid)?.number == 1)
+        p.metronomeEnabled = false
+        #expect(p.metronomeBeat(for: grid) == nil)
+        p.metronomeEnabled = true
+        p.pause()
+        #expect(p.metronomeBeat(for: grid) == nil)
+    }
+
+    @Test func visualClickUsesCorrectedDownbeatAndBarLength() throws {
+        var a = grid
+        a.beatsPerBar = 3
+        a.bpmOverride = 60
+        a.setBeatOne(at: 2.25)
+        #expect(a.metronomeBeat(at: 0.25)?.number == 2)
+        #expect(a.metronomeBeat(at: 2.25)?.isDownbeat == true)
+        #expect(a.metronomeBeat(at: 4.25)?.number == 3)
+        #expect(a.metronomeBeat(at: 5.25)?.number == 1)
+        #expect(a.metronomeBeat(at: 2.35, rate: 1.5)!.pulse > a.metronomeBeat(at: 2.35, rate: 0.5)!.pulse)
+    }
+
+    @Test func twoBarCountInShowsAndAccentsEachBarEvenWithSongClickOff() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let p = try player(dir, stemTone: false)
+        p.countIn = CountIn(beats: 8, bpm: 120)
+        p.seek(to: 1.5)
+        p.play()
+        let first = try #require(p.metronomeBeat(for: grid))
+        #expect(first.isCountingIn && first.number == 1)
+        let audio = try p.renderOffline(seconds: 2.02)
+        let secondBar = try #require(p.metronomeBeat(for: grid))
+        #expect(secondBar.isCountingIn && secondBar.isDownbeat)
+        let samples = audio.floatChannelData![0]
+        // The output chain can shift phase. Check the click frequencies.
+        func strength(_ hz: Double, at start: Int) -> Double {
+            var real = 0.0, imaginary = 0.0
+            for i in 0..<882 {
+                let angle = Double(i) * 2 * .pi * hz / 44_100
+                real += Double(samples[start + i]) * cos(angle)
+                imaginary += Double(samples[start + i]) * sin(angle)
+            }
+            return hypot(real, imaginary)
+        }
+        for start in [0, 88_200] {
+            #expect(strength(1600, at: start) > strength(1000, at: start))
+        }
+        #expect(strength(1000, at: 22_050) > strength(1600, at: 22_050))
+        _ = try p.renderOffline(seconds: 1.5)
+        #expect(p.metronomeBeat(for: grid)?.number == 4)
+        _ = try p.renderOffline(seconds: 0.6)
+        #expect(p.metronomeBeat(for: grid) == nil)
+    }
+}

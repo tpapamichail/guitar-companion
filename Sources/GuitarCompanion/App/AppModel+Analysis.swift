@@ -115,7 +115,8 @@ extension AppModel {
             return
         }
         player.countIn = practice.countInBars > 0
-            ? CountIn(beats: practice.countInBars * analysis.beatsPerBar, bpm: analysis.bpm) : nil
+            ? CountIn(beats: practice.countInBars * analysis.beatsPerBar, bpm: analysis.bpm,
+                      beatsPerBar: analysis.beatsPerBar) : nil
 
         let directory = paths.songDirectory(for: id)
         let url = directory.appendingPathComponent(analysis.clickTrackFileName)

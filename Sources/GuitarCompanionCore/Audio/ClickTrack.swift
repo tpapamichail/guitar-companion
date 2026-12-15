@@ -4,7 +4,9 @@ import Foundation
 public struct CountIn: Hashable, Sendable {
     public var beats: Int
     public var bpm: Double
-    public init(beats: Int, bpm: Double) {
+    public var beatsPerBar: Int
+    public init(beats: Int, bpm: Double, beatsPerBar: Int = 4) {
+        self.beatsPerBar = max(1, beatsPerBar)
         self.beats = beats
         self.bpm = bpm
     }

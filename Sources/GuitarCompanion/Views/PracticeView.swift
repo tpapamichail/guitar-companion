@@ -235,11 +235,11 @@ struct TempoKeyBar: View {
                     tempo(analysis).fixedSize()
                     key(analysis).fixedSize()
                     Spacer(minLength: 0)
-                    metronome.fixedSize()
+                    metronome(analysis).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { tempo(analysis); Spacer(); key(analysis) }
-                    metronome
+                    metronome(analysis)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.callout)
@@ -303,7 +303,7 @@ struct TempoKeyBar: View {
         }
     }
 
-    private var metronome: some View {
+    private func metronome(_ analysis: SongAnalysis) -> some View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { model.practice.metronome }, set: { model.setMetronome($0) })) {
                 Label(String(localized: "Click", bundle: .module), systemImage: model.practice.metronome ? "metronome.fill" : "metronome")
@@ -311,6 +311,7 @@ struct TempoKeyBar: View {
             .toggleStyle(.button)
             .fixedSize()
             .help(String(localized: "Metronome on the beat grid (K)", bundle: .module))
+            MetronomeLights(analysis: analysis)
             Slider(value: Binding(get: { Double(model.practice.clickVolume) }, set: { model.setClickVolume(Float($0)) }), in: 0...1)
                 .frame(width: 70)
                 .accessibilityLabel(Text("Metronome volume", bundle: .module))
@@ -321,6 +322,44 @@ struct TempoKeyBar: View {
             } label: { EmptyView() }
             .labelsHidden().fixedSize()
         }
+    }
+}
+
+/// Beat numbers hold their position when the click is off or paused.
+private struct MetronomeLights: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let analysis: SongAnalysis
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !model.isPlaying)) { _ in
+            let beat = model.player.metronomeBeat(for: analysis)
+            HStack(spacing: 4) {
+                ForEach(0..<analysis.beatsPerBar, id: \.self) { index in
+                    let active = beat?.number == index + 1
+                    let color = index == 0 ? Color.orange : Theme.accent
+                    let pulse = active && !reduceMotion ? beat?.pulse ?? 0 : 0
+                    Text(String(index + 1))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(active ? Color.black : Color.secondary)
+                        .frame(width: 21, height: 21)
+                        .background(active ? color : Color.secondary.opacity(0.10), in: Circle())
+                        .overlay {
+                            if index == 0 {
+                                Circle().strokeBorder(color.opacity(0.75), lineWidth: 1.5)
+                            }
+                        }
+                        .background(Circle().fill(color.opacity(pulse * 0.35)).padding(-4 * pulse))
+                }
+            }
+            .padding(.horizontal, 3)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Visual metronome", bundle: .module))
+            .accessibilityValue(beat.map {
+                String(format: String(localized: "Beat %d of %d", bundle: .module), $0.number, analysis.beatsPerBar)
+            } ?? "")
+        }
+        .help(String(localized: "Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero.", bundle: .module))
     }
 }
 

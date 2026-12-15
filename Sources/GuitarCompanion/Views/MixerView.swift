@@ -240,6 +240,16 @@ struct TransportBar: View {
             .help(model.studio.recordingBlockReason ?? String(localized: "Record a take (R)", bundle: .module))
             .accessibilityLabel(Text(model.studio.isRecording ? "Stop Recording" : "Record", bundle: .module))
 
+            if model.studio.isInputOn && !model.studio.isRecording {
+                Button { Task { await model.studio.setInput(false) } } label: {
+                    Label(String(localized: "Input on", bundle: .module), systemImage: "mic.fill")
+                        .foregroundStyle(.orange)
+                }
+                .fixedSize()
+                .help(String(localized: "Turn off guitar input and monitoring", bundle: .module))
+                .accessibilityLabel(Text("Turn off guitar input and monitoring", bundle: .module))
+            }
+
             TimelineView(.periodic(from: .now, by: 1.0 / 20)) { _ in
                 let duration = model.player.duration
                 let current = scrubbing ?? model.player.currentTime
