@@ -98,6 +98,12 @@ defaults (no credentials).
 
 ## Toolchain notes (Command Line Tools only)
 
+* Swift 6.4 looks for testing libraries under the Xcode directory layout
+  ([SwiftPM #10557](https://github.com/swiftlang/swift-package-manager/issues/10557)).
+  On affected installations, the build and test scripts point SwiftPM
+  at local links under `.build/CommandLineTools`. Packaging removes the
+  extra runtime search path before signing. Other toolchains use their
+  default developer directory.
 * `swift test` may fail to find the swift-testing macro plugin intermittently;
   `scripts/test.sh` passes `-plugin-path` explicitly.
 * On the macOS 27 SDK `@State` is a macro whose plugin ships only with Xcode.

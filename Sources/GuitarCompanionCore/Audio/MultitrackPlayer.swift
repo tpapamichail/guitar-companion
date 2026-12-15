@@ -293,6 +293,12 @@ public final class MultitrackPlayer {
         Double(currentFrame) / sampleRate
     }
 
+    /// Match the audible chord guide and round LRC boundaries to the same sample as seek().
+    public func lyricIndex(in rows: [Lyrics.Line]) -> Int? {
+        let frame = isPlaying ? wrappedFrame(audibleFrame) : currentFrame
+        return Lyrics.index(in: rows, at: (Double(frame) + 0.5) / sampleRate)
+    }
+
     private var audibleFrame: AVAudioFramePosition {
         rawFrame - AVAudioFramePosition((outputLatency * sampleRate * Double(rate)).rounded())
     }
@@ -501,16 +507,18 @@ public final class MultitrackPlayer {
     private func scheduleLoopCopy(_ token: Int) {
         guard token == generation, let loop = scheduledLoop else { return }
         let body = AVAudioFrameCount(loop.end - loopTailLength - loop.start)
+        let scheduleNext: @Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.scheduleLoopCopy(token) }
+        }
         for (index, lane) in lanes.enumerated() {
-            let next: AVAudioNodeCompletionHandler? = index == 0 ? { [weak self] in
-                Task { @MainActor in self?.scheduleLoopCopy(token) }
-            } : nil
+            // Only the first lane queues another copy for the whole mix.
+            let next = index == 0 ? scheduleNext : nil
             if let tail = loopTails[lane.id] {
                 lane.node.scheduleSegment(lane.file, startingFrame: loop.start, frameCount: body, at: nil)
-                lane.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed) { _ in next?() }
+                lane.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed, completionHandler: next)
             } else {
                 lane.node.scheduleSegment(lane.file, startingFrame: loop.start, frameCount: body, at: nil,
-                                          completionCallbackType: .dataConsumed) { _ in next?() }
+                                          completionCallbackType: .dataConsumed, completionHandler: next)
             }
         }
     }

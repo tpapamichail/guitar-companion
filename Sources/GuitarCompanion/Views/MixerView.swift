@@ -329,7 +329,7 @@ struct SettingsView: View {
                 Button(String(localized: "Show Worker Log", bundle: .module)) { model.revealWorkerLog() }
             }
             Section(String(localized: "Privacy", bundle: .module)) {
-                Text("All audio processing happens on this Mac. No analytics or telemetry are collected. The network is used only to download model weights when you request a separation.", bundle: .module)
+                Text("All audio processing happens on this Mac. No analytics or telemetry are collected. Network access is used for model downloads, web imports and optional lyrics searches on LRCLIB.", bundle: .module)
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

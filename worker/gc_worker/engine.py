@@ -37,6 +37,21 @@ class SeparationEngine:
         self.has_converter = globals()["converter_available"]() if converter_available is None else converter_available
         self._loaded: str | None = None
 
+    def transcribe(self, input_path: str, language: str, token: CancelToken) -> list[dict]:
+        token.check()
+        if not Path(input_path).is_file():
+            raise EngineError("input_not_found", "Vocals file not found")
+        if self._loaded is not None:
+            self.backend.unload()
+            self._loaded = None
+        try:
+            from .transcription import transcribe
+            return transcribe(self.model_dir, input_path, language, token)
+        except JobCancelled:
+            raise
+        except Exception as exc:
+            raise EngineError("transcription_failed", str(exc)) from exc
+
     def separate(self, input_path: str, output_dir: str, model_id: str,
                  emit: Emit, token: CancelToken) -> dict[str, str]:
         spec = find_model(model_id)

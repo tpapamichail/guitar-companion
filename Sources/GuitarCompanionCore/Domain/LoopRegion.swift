@@ -14,6 +14,8 @@ public struct LoopRegion: Codable, Hashable, Sendable {
     }
 
     public var duration: TimeInterval { end - start }
+
+    public func contains(_ time: TimeInterval) -> Bool { start <= time && time < end }
 }
 
 extension LoopRegion {

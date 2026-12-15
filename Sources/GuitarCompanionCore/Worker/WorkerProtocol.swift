@@ -6,13 +6,14 @@ public enum WorkerRequest: Sendable {
     case hello(id: String)
     case listModels(id: String)
     case separate(id: String, input: URL, outputDir: URL, modelID: String)
+    case transcribe(id: String, input: URL, language: String)
     case cancel(id: String)
     case shutdown(id: String)
 
     public var id: String {
         switch self {
         case .hello(let id), .listModels(let id), .cancel(let id), .shutdown(let id): id
-        case .separate(let id, _, _, _): id
+        case .separate(let id, _, _, _), .transcribe(let id, _, _): id
         }
     }
 
@@ -23,6 +24,8 @@ public enum WorkerRequest: Sendable {
         case .listModels(let id): object = ["type": "list_models", "id": id]
         case .cancel(let id): object = ["type": "cancel", "id": id]
         case .shutdown(let id): object = ["type": "shutdown", "id": id]
+        case let .transcribe(id, input, language):
+            object = ["type": "transcribe", "id": id, "input": input.path, "language": language]
         case let .separate(id, input, outputDir, modelID):
             object = ["type": "separate", "id": id, "input": input.path,
                       "output_dir": outputDir.path, "model": modelID]
@@ -37,6 +40,7 @@ public struct WorkerInfo: Equatable, Sendable {
     public var protocolVersion: Int
     public var device: String
     public var separatorVersion: String?
+    public var supportsTranscription = false
 }
 
 public struct SeparationModel: Equatable, Sendable, Identifiable, Codable {
@@ -107,6 +111,7 @@ public enum SeparationStage: String, Sendable, Equatable {
 public enum WorkerEvent: Equatable, Sendable {
     case hello(id: String, info: WorkerInfo)
     case models(id: String, [SeparationModel])
+    case transcription(id: String, words: [TranscribedWord])
     case accepted(id: String)
     case status(id: String, stage: SeparationStage)
     case progress(id: String, stage: SeparationStage, fraction: Double)
@@ -119,6 +124,7 @@ public enum WorkerEvent: Equatable, Sendable {
         switch self {
         case .hello(let id, _), .models(let id, _), .accepted(let id), .status(let id, _),
              .progress(let id, _, _), .result(let id, _, _), .cancelled(let id): id
+        case .transcription(let id, _): id
         case .error(let id, _, _): id
         case .unknown: nil
         }
@@ -133,13 +139,20 @@ public enum WorkerEvent: Equatable, Sendable {
         case ("hello", let id?):
             return .hello(id: id, info: WorkerInfo(protocolVersion: obj["protocol"] as? Int ?? 0,
                                                    device: obj["mlx_device"] as? String ?? "unknown",
-                                                   separatorVersion: obj["separator_version"] as? String))
+                                                   separatorVersion: obj["separator_version"] as? String,
+                                                   supportsTranscription: obj["transcription"] as? Bool ?? false))
         case ("models", let id?):
             guard let list = obj["models"],
                   let data = try? JSONSerialization.data(withJSONObject: list),
                   let models = try? JSONDecoder().decode([SeparationModel].self, from: data)
             else { return .unknown(raw) }
             return .models(id: id, models)
+        case ("transcription", let id?):
+            struct Payload: Decodable { let words: [TranscribedWord] }
+            guard let payload = try? JSONDecoder().decode(Payload.self, from: line) else {
+                return .error(id: id, code: "transcription_failed", message: "Invalid transcription")
+            }
+            return .transcription(id: id, words: payload.words)
         case ("accepted", let id?):
             return .accepted(id: id)
         case ("status", let id?):
