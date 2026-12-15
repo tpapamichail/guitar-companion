@@ -1,6 +1,6 @@
 """Curated model catalog exposed to the app.
 
-Only models verified end-to-end on the MLX backend are listed. Each entry
+The public catalog contains individual models and multi-pass recipes. Each entry
 declares exactly which stems it produces, so the app never offers a
 separation mode the model cannot deliver. Models shipped as PyTorch
 checkpoints are converted once to MLX safetensors (needs the optional
@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import Any
 
 
+SW_STRIDE_SECONDS = 3.1
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     id: str
@@ -23,7 +26,7 @@ class ModelSpec:
     architecture: str
     mode: str              # "vocals" | "band4" | "band6"
     stems: tuple[str, ...]  # lower-case canonical stem names, output order
-    quality_tiers: tuple[str, ...]  # "fast" | "balanced" | "max"
+    quality_tiers: tuple[str, ...]  # "fast" | "balanced" | "max" | "studio"
     approx_download_mb: int
     license_note: str
     # Files (globs, relative to the model dir) that prove the model is usable.
@@ -36,12 +39,16 @@ class ModelSpec:
     # (delivered stem, model stems summed into it), applied after separation.
     mixdowns: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
+    # Studio recipes run these models sequentially. Internal specialists are
+    # never advertised as standalone jobs.
+    passes: tuple[ModelSpec, ...] = ()
+
     def __post_init__(self) -> None:
         if not self.model_stems:
             object.__setattr__(self, "model_stems", self.stems)
 
 
-CATALOG: tuple[ModelSpec, ...] = (
+_SINGLE_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="zfturbo-vocals-v1",
         filename="mel-roformer-zfturbo-vocals-v1-mlx",
@@ -111,6 +118,48 @@ CATALOG: tuple[ModelSpec, ...] = (
 )
 
 
+KIM = ModelSpec(
+    id="kim", filename="vocals_mel_band_roformer.ckpt",
+    display_name="Kimberley Jensen Vocals", architecture="MelBand-RoFormer",
+    mode="vocals", stems=("vocals", "other"), quality_tiers=(),
+    approx_download_mb=914, license_note="Kimberley Jensen vocals weights via python-audio-separator",
+    installed_globs=("vocals_mel_band_roformer.safetensors", "vocals_mel_band_roformer.yaml"),
+    requires_conversion=True,
+)
+BECRUILY = ModelSpec(
+    id="becruily", filename="becruily_guitar.ckpt",
+    display_name="Becruily Guitar", architecture="MelBand-RoFormer",
+    mode="band6", stems=("guitar", "other"), quality_tiers=(),
+    approx_download_mb=46, license_note="Becruily guitar weights via Hugging Face",
+    installed_globs=("becruily_guitar.safetensors", "becruily_guitar.yaml"),
+    requires_conversion=True,
+)
+
+
+def _studio(mode: str) -> ModelSpec:
+    sw = next(m for m in _SINGLE_MODELS if m.id == "bs-roformer-sw")
+    ft = next(m for m in _SINGLE_MODELS if m.id == "htdemucs-ft")
+    passes = (sw, KIM)
+    stems = ("vocals", "instrumental")
+    if mode != "vocals":
+        passes += (ft,)
+        stems = ft.stems
+    if mode == "band6":
+        passes += (BECRUILY,)
+        stems = sw.stems
+    return ModelSpec(
+        id=f"studio-{mode}", filename="", mode=mode, stems=stems, quality_tiers=("studio",),
+        display_name=f"Studio Quality ({len(stems)} stems)", architecture="Ensemble",
+        approx_download_mb=sum(m.approx_download_mb for m in passes),
+        license_note=" · ".join(m.license_note for m in passes),
+        installed_globs=tuple(pattern for m in passes for pattern in m.installed_globs),
+        requires_conversion=True, passes=passes,
+    )
+
+
+CATALOG = _SINGLE_MODELS + tuple(_studio(mode) for mode in ("vocals", "band4", "band6"))
+
+
 def find_model(model_id: str) -> ModelSpec | None:
     return next((m for m in CATALOG if m.id == model_id), None)
 
@@ -138,7 +187,8 @@ def model_entries(model_dir: Path, converter_available: bool | None = None) -> l
             "mode": m.mode,
             "stems": list(m.stems),
             "quality_tiers": list(m.quality_tiers),
-            "approx_download_mb": m.approx_download_mb,
+            "approx_download_mb": (sum(p.approx_download_mb for p in m.passes if not is_installed(p, model_dir))
+                                   if m.passes else m.approx_download_mb),
             "license_note": m.license_note,
             "installed": is_installed(m, model_dir),
             "requires_conversion": m.requires_conversion,

@@ -158,6 +158,10 @@ struct SeparationSetupView: View {
                     advanced(selection, chosen: chosen)
                 }
                 if let chosen {
+                    if model.quality == .studio {
+                        Label(String(localized: "Studio Quality combines several models and takes longer.", bundle: .module),
+                              systemImage: "waveform").font(.callout)
+                    }
                     Text(modelNote(chosen)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
@@ -228,7 +232,7 @@ struct SeparationSetupView: View {
                 Text(chosen.displayName).fontWeight(.medium)
                 Text(chosen.stems.map(\.localizedName).joined(separator: " · ")).foregroundStyle(.secondary)
             }
-            ForEach(selection.unavailableModels) { unavailable in
+            ForEach(selection.unavailableModels(for: model.mode)) { unavailable in
                 Label(String(format: String(localized: "%@ needs the model converter. Run scripts/setup-worker.sh to install it.", bundle: .module), unavailable.displayName),
                       systemImage: "info.circle").font(.caption)
             }

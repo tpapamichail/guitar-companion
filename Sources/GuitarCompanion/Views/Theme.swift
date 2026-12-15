@@ -68,6 +68,7 @@ extension QualityTier {
         case .fast: String(localized: "Fast", bundle: .module)
         case .balanced: String(localized: "Balanced", bundle: .module)
         case .max: String(localized: "Maximum quality", bundle: .module)
+        case .studio: String(localized: "Studio Quality", bundle: .module)
         }
     }
 }

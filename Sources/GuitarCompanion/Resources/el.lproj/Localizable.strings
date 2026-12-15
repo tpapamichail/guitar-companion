@@ -362,3 +362,6 @@
 "Transcription is unavailable. Update the worker and try again." = "Η μεταγραφή δεν είναι διαθέσιμη. Ενημερώστε τον worker και δοκιμάστε ξανά.";
 "The worker is busy. Try again shortly." = "Η μηχανή AI είναι απασχολημένη. Δοκιμάστε ξανά σε λίγο.";
 "Transcription failed. Check the vocals and the model download." = "Η μεταγραφή απέτυχε. Ελέγξτε τα φωνητικά και τη λήψη του μοντέλου.";
+
+"Studio Quality" = "Ποιότητα στούντιο";
+"Studio Quality combines several models and takes longer." = "Η ποιότητα στούντιο συνδυάζει πολλά μοντέλα και χρειάζεται περισσότερο χρόνο.";

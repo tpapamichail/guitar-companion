@@ -11,6 +11,11 @@ public struct ModelSelection: Sendable {
         self.unavailableModels = models.filter { !$0.isAvailable }
     }
 
+    /// Explain missing modes globally, but only show one Studio notice.
+    public func unavailableModels(for mode: SeparationMode) -> [SeparationModel] {
+        unavailableModels.filter { $0.mode == mode || !$0.qualityTiers.contains(.studio) }
+    }
+
     public var availableModes: [SeparationMode] {
         [.vocals, .band4, .band6].filter { mode in models.contains { $0.mode == mode } }
     }
@@ -23,15 +28,16 @@ public struct ModelSelection: Sendable {
         models.first { $0.mode == mode && $0.qualityTiers.contains(tier) }
     }
 
-    /// The tier offered first: the highest quality the mode has.
+    /// Studio can require several large downloads. Keep it opt-in.
     public func defaultTier(for mode: SeparationMode) -> QualityTier? {
-        availableTiers(for: mode).last
+        let tiers = availableTiers(for: mode)
+        return tiers.last { $0 != .studio } ?? tiers.last
     }
 
-    /// The preferred tier when the mode offers it, otherwise the highest quality on offer.
+    /// The preferred tier when the mode offers it, otherwise the usual default.
     public func tier(for mode: SeparationMode, preferring preferred: QualityTier) -> QualityTier? {
         let tiers = availableTiers(for: mode)
-        return tiers.contains(preferred) ? preferred : tiers.last
+        return tiers.contains(preferred) ? preferred : defaultTier(for: mode)
     }
 }
 

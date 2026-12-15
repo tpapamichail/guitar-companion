@@ -40,11 +40,11 @@ to a different mode clears the goal and starts with the full mix.
 | 4 stems | vocals, drums, bass, other | HT-Demucs (Fast or Maximum quality) |
 | 6 stems | vocals, drums, bass, guitar, piano, other | BS-RoFormer SW |
 
-The highest quality on offer is preselected; choose *Balanced* or *Fast* for a quicker, smaller model.
+**Studio Quality** is optional for all three modes. Choose your goal first, then select **Advanced settings → Quality → Studio Quality**. Studio uses several passes to isolate vocals and, in band modes, individual instruments. Select six stems for the dedicated guitar model. The first run downloads missing models and converts them on your Mac. Each goal still starts with its usual quality setting.
 
 The first use of a model downloads it (and for 4/6 stems converts it once);
-later separations work offline. A 3-minute song takes roughly 10–25 seconds
-on an M4. Use **••• → Separate Again…** to try another mode. Cancelling
+later separations work offline. The standard modes take roughly 10–25 seconds for a 3-minute song
+on an M4. Allow extra time for Studio. Use **••• → Separate Again…** to try another mode. Cancelling
 restores the previous mix, position and loop if the song is still selected.
 
 ## 3. Practise

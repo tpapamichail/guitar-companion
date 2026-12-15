@@ -64,6 +64,16 @@ import Testing
         #expect(models.first?.stems.count == 6)
     }
 
+    @Test func decodesStudioQualityAndPersistsSeparation() throws {
+        let ev = decode(#"{"type":"models","id":"l","models":[{"id":"studio-band6","display_name":"Studio","architecture":"Ensemble","mode":"band6","stems":["vocals","drums","bass","guitar","piano","other"],"quality_tiers":["studio"],"approx_download_mb":1996,"license_note":"","installed":false,"requires_conversion":true,"available":true}]}"#)
+        guard case .models(_, let models) = ev else { Issue.record("got \(ev)"); return }
+        let tier = try #require(models.first?.qualityTiers.first)
+        let record = SeparationRecord(modelID: "studio-band6", modelName: "Studio", quality: tier,
+                                      date: Date(), elapsedSeconds: 30)
+        let restored = try JSONDecoder().decode(SeparationRecord.self, from: JSONEncoder().encode(record))
+        #expect(restored.quality.rawValue == "studio")
+    }
+
     @Test func malformedLineBecomesUnknown() {
         #expect(decode("not json") == .unknown("not json"))
         #expect(decode(#"{"type":"surprise","id":"x"}"#) == .unknown(#"{"type":"surprise","id":"x"}"#))
