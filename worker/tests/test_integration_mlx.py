@@ -93,6 +93,22 @@ def test_worker_separates_vocals_on_gpu(tmp_path, model_dir):
         proc.kill()
 
 
+def test_worker_reuses_loaded_model_for_a_second_job(tmp_path, model_dir):
+    song = tmp_path / "song.wav"
+    make_wav(song, seconds=6)
+    proc = spawn(model_dir)
+    try:
+        for rid in ("first", "second"):
+            send(proc, {"type": "separate", "id": rid, "input": str(song),
+                        "output_dir": str(tmp_path / rid), "model": "zfturbo-vocals-v1"})
+            result, events = read_until(proc, {"result", "error", "cancelled"})
+            assert result["type"] == "result", events[-3:]
+        send(proc, {"type": "shutdown", "id": "s"})
+        assert proc.wait(30) == 0
+    finally:
+        proc.kill()
+
+
 def test_worker_cancels_running_job(tmp_path, model_dir):
     song = tmp_path / "long.wav"
     make_wav(song, seconds=120)
@@ -145,6 +161,41 @@ def test_worker_separates_four_stems_on_gpu(tmp_path, model_dir, model_id):
         assert list(result["stems"]) == ["vocals", "drums", "bass", "other"]
         assert {frames(p) for p in result["stems"].values()} == {frames(str(song))}
         assert is_installed(find_model(model_id), model_dir)
+        send(proc, {"type": "shutdown", "id": "s"})
+        assert proc.wait(30) == 0
+    finally:
+        proc.kill()
+
+
+def test_worker_separates_vocals_at_max_quality_with_sw(tmp_path, model_dir):
+    if not (model_dir / "BS-Roformer-SW.safetensors").exists():
+        pytest.skip("BS-Roformer-SW not converted in GC_TEST_MODEL_DIR (700 MB download)")
+    import numpy as np
+    song = tmp_path / "band.wav"
+    make_wav(song, seconds=20)
+    out = tmp_path / "stems2"
+    proc = spawn(model_dir)
+    try:
+        send(proc, {"type": "separate", "id": "v", "input": str(song),
+                    "output_dir": str(out), "model": "bs-roformer-sw-vocals"})
+        result, events = read_until(proc, {"result", "error", "cancelled"})
+        assert result["type"] == "result", events[-3:]
+        assert list(result["stems"]) == ["vocals", "instrumental"]
+        assert sorted(p.name for p in out.iterdir()) == ["instrumental.wav", "vocals.wav"]
+        assert {frames(p) for p in result["stems"].values()} == {frames(str(song))}
+
+        def pcm(path):
+            with wave.open(str(path)) as w:
+                return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float64)
+        # The same model in six-stem mode: instrumental must be the sum of
+        # its non-vocal stems, and vocals must be its vocal stem.
+        send(proc, {"type": "separate", "id": "b", "input": str(song),
+                    "output_dir": str(tmp_path / "stems6"), "model": "bs-roformer-sw"})
+        six, events = read_until(proc, {"result", "error", "cancelled"})
+        assert six["type"] == "result", events[-3:]
+        others = sum(pcm(p) for stem, p in six["stems"].items() if stem != "vocals")
+        assert np.abs(pcm(result["stems"]["instrumental"]) - others).max() <= 2
+        assert np.array_equal(pcm(result["stems"]["vocals"]), pcm(six["stems"]["vocals"]))
         send(proc, {"type": "shutdown", "id": "s"})
         assert proc.wait(30) == 0
     finally:

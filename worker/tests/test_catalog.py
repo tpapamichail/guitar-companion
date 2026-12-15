@@ -88,3 +88,21 @@ def test_demucs_models_are_installed_once_converted_into_model_dir(tmp_path):
 def test_each_mode_tier_pair_maps_to_one_model():
     pairs = [(m.mode, t) for m in CATALOG for t in m.quality_tiers]
     assert len(pairs) == len(set(pairs))
+
+
+def test_vocals_max_tier_uses_six_stem_sw_model_mixed_to_two_stems():
+    vocals = [m for m in CATALOG if m.mode == "vocals" and "max" in m.quality_tiers]
+    assert len(vocals) == 1
+    spec = vocals[0]
+    assert spec.filename == "BS-Roformer-SW.ckpt"
+    assert spec.stems == ("vocals", "instrumental")
+    assert spec.model_stems == ("vocals", "drums", "bass", "guitar", "piano", "other")
+    assert spec.mixdowns == (("instrumental", ("drums", "bass", "guitar", "piano", "other")),)
+    assert spec.installed_globs == find_model("bs-roformer-sw").installed_globs
+    assert spec.requires_conversion is True
+
+
+def test_plain_models_write_exactly_their_stems():
+    spec = find_model("zfturbo-vocals-v1")
+    assert spec.model_stems == spec.stems
+    assert spec.mixdowns == ()

@@ -44,6 +44,11 @@ enum DebugAutomation {
                 model.mode = mode
                 if let tier = model.selection.availableTiers(for: mode).first { model.quality = tier }
             }
+            if let tier = defaults.string(forKey: "GCDebugQuality").flatMap(QualityTier.init(rawValue:)) {
+                model.quality = tier
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+            snapshot(dir, "1d-setup")
             model.startSeparation(for: song)
             var captured = false
             while model.job != nil {

@@ -158,3 +158,45 @@ def test_six_stem_model_returns_all_six_stems(tmp_path, song):
     engine = SeparationEngine(tmp_path / "m", FakeBackend(), converter_available=True)
     result = run(engine, song, tmp_path / "o", [], model="bs-roformer-sw")
     assert list(result) == ["vocals", "drums", "bass", "guitar", "piano", "other"]
+
+
+class WavBackend(FakeBackend):
+    """Writes a constant-valued 16-bit stereo WAV per stem (value = index * 0.01)."""
+
+    def separate(self, input_path, output_dir, names, on_progress, token):
+        import wave
+        self.names = dict(names)
+        for i, stem in enumerate(names.values(), start=1):
+            value = int(i * 0.01 * 32767).to_bytes(2, "little", signed=True)
+            with wave.open(str(Path(output_dir) / f"{stem}.wav"), "wb") as w:
+                w.setnchannels(2)
+                w.setsampwidth(2)
+                w.setframerate(44100)
+                w.writeframes(value * 2 * 8)
+
+
+def test_vocals_max_mixes_non_vocal_stems_into_instrumental(tmp_path, song):
+    import wave
+    backend = WavBackend()
+    engine = SeparationEngine(tmp_path / "m", backend, converter_available=True)
+    result = run(engine, song, tmp_path / "o", [], model="bs-roformer-sw-vocals")
+    assert result == {
+        "vocals": str(tmp_path / "o" / "vocals.wav"),
+        "instrumental": str(tmp_path / "o" / "instrumental.wav"),
+    }
+    assert list(backend.names) == ["vocals", "drums", "bass", "guitar", "piano", "other"]
+    assert backend.loaded == ["BS-Roformer-SW.ckpt"]
+    assert sorted(p.name for p in (tmp_path / "o").iterdir()) == ["instrumental.wav", "vocals.wav"]
+    with wave.open(result["instrumental"]) as w:
+        first = int.from_bytes(w.readframes(1)[:2], "little", signed=True)
+    # drums..other were written with 0.02 + 0.03 + 0.04 + 0.05 + 0.06 = 0.20
+    assert abs(first / 32767 - 0.20) < 5 / 32767
+
+
+def test_switching_between_sw_modes_does_not_reload_the_model(tmp_path, song):
+    backend = WavBackend()
+    engine = SeparationEngine(tmp_path / "m", backend, converter_available=True)
+    run(engine, song, tmp_path / "o1", [], model="bs-roformer-sw")
+    run(engine, song, tmp_path / "o2", [], model="bs-roformer-sw-vocals")
+    assert backend.loaded == ["BS-Roformer-SW.ckpt"]
+    assert backend.unloaded == 0

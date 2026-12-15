@@ -16,7 +16,11 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   with title, artist, album, duration, sample rate and artwork.
 * Vocals / instrumental separation on the GPU with
   [mlx-audio-separator](https://github.com/ssmall256/mlx-audio-separator) 0.1.20
-  (Mel-Band RoFormer, ZFTurbo vocals v1, pre-converted MLX weights).
+  (Mel-Band RoFormer, ZFTurbo vocals v1, pre-converted MLX weights), or at
+  *Maximum quality* with BS-RoFormer SW: the instrumental is the sum of its
+  five non-vocal stems, so it reuses the 6-stem model (no extra download).
+  On a real song where ZFTurbo returned a muffled vocal (active in 45 of
+  165 s, −29.5 dB RMS), SW kept it audible in 120 of 165 s at −21.5 dB.
 * **6-stem separation** — vocals, drums, bass, guitar, piano, other — with
   BS-RoFormer SW. Its PyTorch checkpoint is downloaded once (~700 MB) and
   converted locally to MLX; separation itself runs on MLX only.

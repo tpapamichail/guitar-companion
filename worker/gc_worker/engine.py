@@ -8,6 +8,7 @@ from typing import Any, Callable, Protocol
 
 from .catalog import ModelSpec, converter_available, find_model, is_available, is_installed
 from .progress import CancelToken, JobCancelled, ProgressCallback
+from .stem_mix import mix_wavs
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -57,7 +58,7 @@ class SeparationEngine:
         emit({"type": "status", "stage": "separating"})
         on_progress = self._progress(emit, "separating")
 
-        names = {stem: stem for stem in spec.stems}
+        names = {stem: stem for stem in spec.model_stems}
         out.mkdir(parents=True)
         try:
             self.backend.separate(input_path, str(out), names, on_progress, token)
@@ -69,12 +70,27 @@ class SeparationEngine:
             raise EngineError("separation_failed", str(exc)) from exc
 
         emit({"type": "status", "stage": "finalizing"})
+        try:
+            self._apply_mixdowns(spec, out)
+        except Exception as exc:
+            shutil.rmtree(out, ignore_errors=True)
+            raise EngineError("separation_failed", f"Could not combine stems: {exc}") from exc
         result = {stem: str(out / f"{stem}.{self.output_ext}") for stem in spec.stems}
         missing = [p for p in result.values() if not Path(p).is_file()]
         if missing:
             shutil.rmtree(out, ignore_errors=True)
             raise EngineError("separation_failed", f"Missing stem output: {missing}")
         return result
+
+    def _apply_mixdowns(self, spec: ModelSpec, out: Path) -> None:
+        if not spec.mixdowns:
+            return
+        path = lambda stem: out / f"{stem}.{self.output_ext}"
+        for target, sources in spec.mixdowns:
+            mix_wavs([path(s) for s in sources], path(target))
+        for stem in spec.model_stems:
+            if stem not in spec.stems:
+                path(stem).unlink(missing_ok=True)
 
     @staticmethod
     def _progress(emit: Emit, stage: str) -> ProgressCallback:

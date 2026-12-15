@@ -30,6 +30,15 @@ class ModelSpec:
     installed_globs: tuple[str, ...] = ()
     # True when first use converts a PyTorch checkpoint (needs the converter extra).
     requires_conversion: bool = False
+    # Stems the model itself writes; defaults to ``stems``. Differs when
+    # ``mixdowns`` combine some of them into one delivered stem.
+    model_stems: tuple[str, ...] = ()
+    # (delivered stem, model stems summed into it), applied after separation.
+    mixdowns: tuple[tuple[str, tuple[str, ...]], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.model_stems:
+            object.__setattr__(self, "model_stems", self.stems)
 
 
 CATALOG: tuple[ModelSpec, ...] = (
@@ -44,6 +53,21 @@ CATALOG: tuple[ModelSpec, ...] = (
         approx_download_mb=68,
         license_note="Pre-converted MLX weights from mlx-community on Hugging Face",
         installed_globs=("mel-roformer-zfturbo-vocals-v1-mlx/*.safetensors",),
+    ),
+    ModelSpec(
+        id="bs-roformer-sw-vocals",
+        filename="BS-Roformer-SW.ckpt",
+        display_name="BS-RoFormer SW (vocals / instrumental)",
+        architecture="BS-RoFormer",
+        mode="vocals",
+        stems=("vocals", "instrumental"),
+        quality_tiers=("max",),
+        approx_download_mb=700,
+        license_note="Checkpoint by jarredou via the UVR model repository; converted locally to MLX",
+        installed_globs=("BS-Roformer-SW.safetensors",),
+        requires_conversion=True,
+        model_stems=("vocals", "drums", "bass", "guitar", "piano", "other"),
+        mixdowns=(("instrumental", ("drums", "bass", "guitar", "piano", "other")),),
     ),
     ModelSpec(
         id="bs-roformer-sw",

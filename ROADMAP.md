@@ -22,6 +22,8 @@ Done:
   `htdemucs_6s` was evaluated and rejected (guitar 3.1 dB, piano 0.3 dB SDR).
 * Loop-boundary crossfade; named mixes; MP3, single-stem, all-stems export and
   export at practice speed/pitch.
+* Vocals/instrumental at maximum quality with BS-RoFormer SW (non-vocal stems
+  summed into the instrumental), added after ZFTurbo muffled a real song's vocal.
 
 Open: quality check on real songs by the user; verify the BS-RoFormer SW
 weight licence.

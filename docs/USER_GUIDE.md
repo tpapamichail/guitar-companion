@@ -24,7 +24,7 @@ Select a song and choose what to separate:
 
 | Mode | Parts | Model |
 |---|---|---|
-| Vocals / Instrumental | 2 | Mel-Band RoFormer (fast, best vocals) |
+| Vocals / Instrumental | 2 | Balanced: Mel-Band RoFormer (fast, 68 MB). Maximum quality: BS-RoFormer SW (same model as 6 stems; use it when the vocal sounds muffled or too quiet) |
 | 4 stems | vocals, drums, bass, other | HT-Demucs (Fast or Maximum quality) |
 | 6 stems | vocals, drums, bass, guitar, piano, other | BS-RoFormer SW |
 

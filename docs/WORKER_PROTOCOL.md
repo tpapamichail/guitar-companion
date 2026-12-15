@@ -60,7 +60,14 @@ installed), `model_load_failed`, `separation_failed`, `internal_error`.
 
 ## Concurrency, cancellation, memory
 
-* One control loop reads stdin; a separation runs on one job thread.
+* One control loop reads stdin; every separation runs on the same
+  long-lived job thread, because MLX streams are thread-local and a model
+  loaded by one job must stay usable by the next.
+* The worker is idle again before it writes a job's terminal event
+  (`result`, `error`, `cancelled`), so the next job may be sent immediately.
+* A catalog entry may combine model stems after separation (`mixdowns`):
+  the vocals *max* tier runs BS-RoFormer SW and sums its five non-vocal
+  stems into `instrumental`, in the source's WAV sample format.
 * Cancellation is cooperative: the worker replaces the library's `tqdm`
   progress loops with a reporter that raises between chunks (sub-second
   latency on M4). The app can always fall back to terminating the process.
