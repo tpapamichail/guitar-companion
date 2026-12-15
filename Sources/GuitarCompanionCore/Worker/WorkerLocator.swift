@@ -24,8 +24,10 @@ public enum WorkerLocator {
             "PYTHONUNBUFFERED": "1",
             "HOME": paths.workerHome.path,
         ]
+        // Writing .pyc files inside the signed app invalidates the resource seal.
+        let flags = python == embedded ? ["-I", "-B"] : ["-I"]
         return WorkerLaunch(executable: URL(fileURLWithPath: python),
-                            arguments: ["-I", "-m", "gc_worker", "--model-dir", paths.models.path],
+                            arguments: flags + ["-m", "gc_worker", "--model-dir", paths.models.path],
                             environment: env,
                             stderrLog: paths.logs.appendingPathComponent("worker.log"))
     }

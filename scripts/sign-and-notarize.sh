@@ -46,7 +46,7 @@ if [[ -d "$APP/Contents/Resources/worker" ]]; then
   done < <(find "$APP/Contents/Resources/worker" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) -print0)
   echo "Signed $count worker binaries"
   # Signing changed the binaries; keep the packages' integrity records in step.
-  "$APP/Contents/Resources/worker/python/bin/python3" -I "$ROOT/scripts/refresh-record-hashes.py" \
+  "$APP/Contents/Resources/worker/python/bin/python3" -I -B "$ROOT/scripts/refresh-record-hashes.py" \
     "$APP/Contents/Resources/worker/python/lib/python3.12/site-packages"
 fi
 

@@ -32,6 +32,8 @@ cp -R "$BIN/GuitarCompanion_GuitarCompanion.bundle" "$APP/Contents/Resources/"
 # and must not record a path from the build machine.
 WORKER_KEY="  <key>GCWorkerPython</key><string>$PYTHON</string>"
 if [[ "$EMBED_WORKER" == "1" ]]; then
+  # SwiftPM leaves absolute paths to object files in the release debug map.
+  if [[ "$CONFIG" == "release" ]]; then strip -S "$APP/Contents/MacOS/GuitarCompanion"; fi
   "$ROOT/scripts/bundle-worker.sh" "$APP/Contents/Resources/worker" ${WORKER_FLAGS:-}
   WORKER_KEY=""
 fi

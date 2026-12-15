@@ -11,3 +11,6 @@ scripts/check-localization.py el || { echo "Missing Greek strings (above)." >&2;
 if [[ "${SKIP_PYTHON:-0}" != "1" ]]; then
   (cd worker && uv run pytest -q)
 fi
+if [[ -n "${GC_RELEASE_APP:-}" ]]; then
+  python3 scripts/test-release.py "$GC_RELEASE_APP"
+fi

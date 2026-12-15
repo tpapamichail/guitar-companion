@@ -53,7 +53,7 @@ import Testing
         let launch = try #require(WorkerLocator.launch(paths: paths, environment: [:],
                                                        info: ["GCWorkerPython": "/plist/python"], resources: resources))
         #expect(launch.executable == resources.appendingPathComponent("worker/python/bin/python3"))
-        #expect(launch.arguments.first == "-I")
+        #expect(launch.arguments.prefix(2) == ["-I", "-B"])  // Keep Python bytecode out of the signed bundle.
     }
 
     @Test func environmentOverrideStillWinsOverTheEmbeddedRuntime() throws {
