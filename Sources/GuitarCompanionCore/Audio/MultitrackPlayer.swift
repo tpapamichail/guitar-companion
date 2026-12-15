@@ -231,6 +231,7 @@ public final class MultitrackPlayer {
         let token = generation
         var frame = requested
         scheduledLoop = nil
+        loopTails = [:]
         if let loop {
             let bounds = (start: self.frame(loop.start), end: self.frame(loop.end))
             if bounds.end - bounds.start > 0 {
@@ -243,11 +244,26 @@ public final class MultitrackPlayer {
         let remaining = AVAudioFrameCount(max(0, end - frame))
         guard remaining > 0 else { isPlaying = false; return }
 
-        for (index, track) in tracks.values.enumerated() {
-            track.node.scheduleSegment(track.file, startingFrame: frame, frameCount: remaining, at: nil,
-                                       completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                guard index == 0 else { return }
-                Task { @MainActor in self?.segmentFinished(token) }
+        if let loop = scheduledLoop {
+            loopTails = makeLoopTails(start: loop.start, end: loop.end)
+            let bodyEnd = loop.end - loopTailLength
+            for (kind, track) in tracks {
+                if frame < bodyEnd {
+                    track.node.scheduleSegment(track.file, startingFrame: frame,
+                                               frameCount: AVAudioFrameCount(bodyEnd - frame), at: nil)
+                }
+                if let tail = loopTails[kind] {
+                    let skip = AVAudioFrameCount(max(0, frame - bodyEnd))
+                    track.node.scheduleBuffer(skip == 0 ? tail : Self.slice(tail, from: skip), at: nil)
+                }
+            }
+        } else {
+            for (index, track) in tracks.values.enumerated() {
+                track.node.scheduleSegment(track.file, startingFrame: frame, frameCount: remaining, at: nil,
+                                           completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                    guard index == 0 else { return }
+                    Task { @MainActor in self?.segmentFinished(token) }
+                }
             }
         }
         if let loop = scheduledLoop {
@@ -279,14 +295,72 @@ public final class MultitrackPlayer {
 
     private func scheduleLoopCopy(_ token: Int) {
         guard token == generation, let loop = scheduledLoop else { return }
-        let count = AVAudioFrameCount(loop.end - loop.start)
-        for (index, track) in tracks.values.enumerated() {
-            track.node.scheduleSegment(track.file, startingFrame: loop.start, frameCount: count, at: nil,
-                                       completionCallbackType: .dataConsumed) { [weak self] _ in
-                guard index == 0 else { return }
+        let body = AVAudioFrameCount(loop.end - loopTailLength - loop.start)
+        let first = tracks.keys.min()
+        for (kind, track) in tracks {
+            let next: AVAudioNodeCompletionHandler? = kind == first ? { [weak self] in
                 Task { @MainActor in self?.scheduleLoopCopy(token) }
+            } : nil
+            if let tail = loopTails[kind] {
+                track.node.scheduleSegment(track.file, startingFrame: loop.start, frameCount: body, at: nil)
+                track.node.scheduleBuffer(tail, at: nil, completionCallbackType: .dataConsumed) { _ in next?() }
+            } else {
+                track.node.scheduleSegment(track.file, startingFrame: loop.start, frameCount: body, at: nil,
+                                           completionCallbackType: .dataConsumed) { _ in next?() }
             }
         }
+    }
+
+    // MARK: - Loop crossfade
+
+    /// Length of the equal-power crossfade at the loop boundary.
+    private static let loopCrossfadeSeconds = 0.015
+    /// Crossfaded last frames of the loop, per stem (empty when no crossfade fits).
+    private var loopTails: [StemKind: AVAudioPCMBuffer] = [:]
+    private var loopTailLength: AVAudioFramePosition {
+        loopTails.values.first.map { AVAudioFramePosition($0.frameLength) } ?? 0
+    }
+
+    /// The loop's last `n` frames blended into the `n` frames just before its
+    /// start, so the wrap continues into the start without a discontinuity.
+    /// Timing is unchanged: the tail replaces, not extends, the loop's end.
+    private func makeLoopTails(start: AVAudioFramePosition, end: AVAudioFramePosition) -> [StemKind: AVAudioPCMBuffer] {
+        let n = min(AVAudioFramePosition(Self.loopCrossfadeSeconds * sampleRate), start, (end - start) / 4)
+        guard n > 0 else { return [:] }
+        var tails: [StemKind: AVAudioPCMBuffer] = [:]
+        for (kind, track) in tracks {
+            guard let reader = try? AVAudioFile(forReading: track.file.url),
+                  let outgoing = Self.read(reader, from: end - n, count: n),
+                  let incoming = Self.read(reader, from: start - n, count: n) else { return [:] }
+            for ch in 0..<Int(outgoing.format.channelCount) {
+                let out = outgoing.floatChannelData![ch], inc = incoming.floatChannelData![ch]
+                for i in 0..<Int(n) {
+                    let phase = Float.pi / 2 * (Float(i) + 0.5) / Float(n)
+                    out[i] = out[i] * cos(phase) + inc[i] * sin(phase)
+                }
+            }
+            tails[kind] = outgoing
+        }
+        return tails
+    }
+
+    private static func read(_ file: AVAudioFile, from frame: AVAudioFramePosition,
+                             count: AVAudioFramePosition) -> AVAudioPCMBuffer? {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(count)) else { return nil }
+        file.framePosition = frame
+        guard (try? file.read(into: buffer, frameCount: AVAudioFrameCount(count))) != nil,
+              buffer.frameLength == AVAudioFrameCount(count) else { return nil }
+        return buffer
+    }
+
+    private static func slice(_ buffer: AVAudioPCMBuffer, from offset: AVAudioFrameCount) -> AVAudioPCMBuffer {
+        let count = buffer.frameLength - min(offset, buffer.frameLength)
+        let out = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: max(count, 1))!
+        out.frameLength = count
+        for ch in 0..<Int(buffer.format.channelCount) {
+            out.floatChannelData![ch].update(from: buffer.floatChannelData![ch].advanced(by: Int(offset)), count: Int(count))
+        }
+        return out
     }
 
     private func segmentFinished(_ token: Int) {

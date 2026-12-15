@@ -133,6 +133,24 @@ private func signal(_ i: Int, _ sr: Double) -> Float {
         #expect(abs(player.currentTime - 1.75) < 0.02)
     }
 
+    @Test func loopBoundaryIsCrossfadedWithoutAClick() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("bass.wav")
+        // 50 Hz sine: at 1.505 s it peaks (0.5) while 1.0 s is a zero crossing,
+        // so a hard cut at the loop boundary jumps by 0.5 in one sample.
+        try writeTone(to: a, seconds: 4) { i, sr in 0.5 * sin(2 * .pi * 50 * Float(i) / Float(sr)) }
+        let player = try MultitrackPlayer(offlineRendering: true)
+        try player.load(stems: [.bass: a])
+        player.loop = LoopRegion(start: 1.0, end: 1.505)
+        player.seek(to: 1.0)
+        player.play()
+        let out = try player.renderOffline(seconds: 2.2)   // four wraps
+        let x = out.floatChannelData![0]
+        var maxStep: Float = 0
+        for i in 2_000..<Int(out.frameLength) { maxStep = max(maxStep, abs(x[i] - x[i - 1])) }
+        #expect(maxStep < 0.05, "largest sample step \(maxStep)")
+    }
+
     @Test func invalidLoopsAreRejected() {
         #expect(LoopRegion(start: 2, end: 1) == nil)
         #expect(LoopRegion(start: 1, end: 1.1) == nil)   // shorter than minimum
