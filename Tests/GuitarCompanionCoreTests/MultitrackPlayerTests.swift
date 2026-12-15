@@ -89,6 +89,33 @@ private func signal(_ i: Int, _ sr: Double) -> Float {
         #expect(abs(half / full - 0.5) < 0.02)
     }
 
+    /// The clip-protection limiter must not "pump": a stem whose level alternates
+    /// between loud (but below full scale) and quiet passages plays back at unity gain.
+    @Test func playbackGainIsConstantBelowFullScale() throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let segment = 0.5, levels: [Float] = [0.9, 0.1, 0.7, 0.05, 0.9, 0.2]
+        let url = dir.appendingPathComponent("vocals.wav")
+        try writeTone(to: url, seconds: segment * Double(levels.count)) { i, sr in
+            let t = Double(i) / sr
+            return levels[min(Int(t / segment), levels.count - 1)] * sin(Float(2 * .pi * 440 * t))
+        }
+        let player = try MultitrackPlayer(offlineRendering: true)
+        try player.load(stems: [.vocals: url])
+        player.play()
+        let out = try player.renderOffline(seconds: segment * Double(levels.count))
+        let sr = out.format.sampleRate
+        var gains: [Double] = []
+        for (k, level) in levels.enumerated() {
+            // Middle half of each segment, clear of transitions and latency.
+            let from = Int((Double(k) + 0.25) * segment * sr), to = Int((Double(k) + 0.75) * segment * sr)
+            var sum: Float = 0
+            for i in from..<to { sum += out.floatChannelData![0][i] * out.floatChannelData![0][i] }
+            let measured = (sum / Float(to - from)).squareRoot()
+            gains.append(20 * log10(Double(measured) / (Double(level) / 2.0.squareRoot())))
+        }
+        #expect(gains.allSatisfy { abs($0) < 0.5 }, "segment gains (dB): \(gains)")
+    }
+
     @Test func reportsDurationAndCurrentTime() throws {
         let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let player = try MultitrackPlayer(offlineRendering: true)
