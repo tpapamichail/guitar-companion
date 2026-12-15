@@ -59,4 +59,11 @@ import Testing
         try writeTone(to: url, seconds: 0.5)
         #expect(try Waveform.peaks(of: url, bins: 0).isEmpty)
     }
+
+    @Test func metronomeSettingsDefaultOffForOlderDocuments() throws {
+        let old = #"{"rate":0.75,"pitchSemitones":-2}"#
+        let settings = try JSONDecoder().decode(PracticeSettings.self, from: Data(old.utf8))
+        #expect(settings.rate == 0.75 && settings.pitchSemitones == -2)
+        #expect(settings.metronome == false && settings.countInBars == 0 && settings.clickVolume == 0.8)
+    }
 }

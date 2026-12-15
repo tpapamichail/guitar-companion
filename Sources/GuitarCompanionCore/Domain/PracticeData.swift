@@ -16,10 +16,24 @@ public struct SavedLoop: Codable, Hashable, Identifiable, Sendable {
 public struct PracticeSettings: Codable, Hashable, Sendable {
     public var rate: Float = 1
     public var pitchSemitones: Float = 0
+    public var metronome = false
+    /// Bars counted in before playback (0 = off).
+    public var countInBars = 0
+    public var clickVolume: Float = 0.8
 
     public init(rate: Float = 1, pitchSemitones: Float = 0) {
         self.rate = rate
         self.pitchSemitones = pitchSemitones
+    }
+
+    /// Tolerates documents written before newer settings existed.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rate = try c.decodeIfPresent(Float.self, forKey: .rate) ?? 1
+        pitchSemitones = try c.decodeIfPresent(Float.self, forKey: .pitchSemitones) ?? 0
+        metronome = try c.decodeIfPresent(Bool.self, forKey: .metronome) ?? false
+        countInBars = try c.decodeIfPresent(Int.self, forKey: .countInBars) ?? 0
+        clickVolume = try c.decodeIfPresent(Float.self, forKey: .clickVolume) ?? 0.8
     }
 }
 

@@ -67,6 +67,20 @@ public struct SongAnalysis: Codable, Hashable, Sendable {
         beatsPerBar > 0 && ((index - barOffset) % beatsPerBar + beatsPerBar) % beatsPerBar == 0
     }
 
+    /// Beats and the indices of bar starts, for rendering the metronome.
+    public func clickGrid(duration: Double) -> (beats: [Double], downbeats: Set<Int>) {
+        let beats = beatTimes(duration: duration)
+        return (beats, Set(beats.indices.filter { isDownbeat(index: $0) }))
+    }
+
+    /// Cache file name that changes whenever the click track would sound different.
+    public var clickTrackFileName: String {
+        let signature = String(format: "%.4f-%.4f-%d-%d", bpm, firstBeat, beatsPerBar, barOffset)
+        var hash: UInt64 = 1469598103934665603   // FNV-1a, stable across launches
+        for byte in (stemsFolder + signature).utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
+        return "click-\(String(hash, radix: 16)).wav"
+    }
+
     public func chord(at time: Double) -> ChordSegment? {
         chords.first { time >= $0.start && time < $0.end }
     }

@@ -43,6 +43,26 @@ private func analysis(bpm: Double = 120, firstBeat: Double = 0.5) -> SongAnalysi
         #expect(a.chord(at: 9) == nil)
     }
 
+    @Test func clickTrackNameChangesWithTheGrid() {
+        var a = analysis()
+        let original = a.clickTrackFileName
+        #expect(original.hasPrefix("click-") && original.hasSuffix(".wav"))
+        a.bpmOverride = 121
+        #expect(a.clickTrackFileName != original)
+        a.bpmOverride = nil
+        #expect(a.clickTrackFileName == original)
+        a.setBeatOne(at: 1.0)
+        #expect(a.clickTrackFileName != original)
+    }
+
+    @Test func gridDownbeatsForTheClickTrack() {
+        var a = analysis(bpm: 120, firstBeat: 0)
+        a.setBeatOne(at: 1.0)                       // beat index 2 starts a bar
+        let grid = a.clickGrid(duration: 3)
+        #expect(grid.beats.count == 6)
+        #expect(grid.downbeats == [2])
+    }
+
     @Test func persistsWithTheSong() throws {
         var song = sampleSong()
         song.analysis = analysis()
