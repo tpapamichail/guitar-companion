@@ -80,12 +80,16 @@ final class AppModel {
     // Feedback
     var alert: AlertContent?
     var isImporting = false
+    /// Optional web import (yt-dlp installed separately).
+    var isURLImportPresented = false
+    var urlImportTask: Task<Void, Never>?
+    var ytDlp: URL? { ToolLocator.ytDlp() }
     private(set) var importInProgress = false
     private(set) var exportInProgress = false
 
     let paths: AppPaths
     let manager: LibraryManager
-    private let importer: AudioImporter
+    let importer: AudioImporter
     private let client: WorkerClient?
     private var saveMixerTask: Task<Void, Never>?
     private var savePracticeTask: Task<Void, Never>?
@@ -107,7 +111,7 @@ final class AppModel {
         }
         importer = AudioImporter(paths: paths)
         if let launch = WorkerLocator.launch(paths: paths, environment: ProcessInfo.processInfo.environment,
-                                              info: Bundle.main.infoDictionary) {
+                                              info: Bundle.main.infoDictionary, resources: Bundle.main.resourceURL) {
             client = WorkerClient(launch: launch)
         } else {
             client = nil

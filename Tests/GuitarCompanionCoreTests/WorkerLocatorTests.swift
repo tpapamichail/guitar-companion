@@ -37,4 +37,36 @@ import Testing
         #expect(env["HF_HUB_DISABLE_TELEMETRY"] == "1")
         #expect(env["PATH"]?.contains("/opt/homebrew/bin") == true)  // ffmpeg for the separator
     }
+
+    /// A fake app bundle Resources folder holding `worker/python/bin/python3`.
+    func bundledResources() throws -> URL {
+        let dir = try makeTempDir()
+        let python = dir.appendingPathComponent("worker/python/bin/python3")
+        try FileManager.default.createDirectory(at: python.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: python)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path)
+        return dir
+    }
+
+    @Test func prefersTheEmbeddedRuntimeOverTheDevelopmentPath() throws {
+        let resources = try bundledResources(); defer { try? FileManager.default.removeItem(at: resources) }
+        let launch = try #require(WorkerLocator.launch(paths: paths, environment: [:],
+                                                       info: ["GCWorkerPython": "/plist/python"], resources: resources))
+        #expect(launch.executable == resources.appendingPathComponent("worker/python/bin/python3"))
+        #expect(launch.arguments.first == "-I")
+    }
+
+    @Test func environmentOverrideStillWinsOverTheEmbeddedRuntime() throws {
+        let resources = try bundledResources(); defer { try? FileManager.default.removeItem(at: resources) }
+        let launch = try #require(WorkerLocator.launch(paths: paths, environment: ["GC_WORKER_PYTHON": "/env/python"],
+                                                       info: nil, resources: resources))
+        #expect(launch.executable.path == "/env/python")
+    }
+
+    @Test func ignoresAMissingEmbeddedRuntime() throws {
+        let empty = try makeTempDir(); defer { try? FileManager.default.removeItem(at: empty) }
+        let launch = try #require(WorkerLocator.launch(paths: paths, environment: [:],
+                                                       info: ["GCWorkerPython": "/plist/python"], resources: empty))
+        #expect(launch.executable.path == "/plist/python")
+    }
 }

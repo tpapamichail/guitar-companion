@@ -256,3 +256,13 @@
 "%lld h %lld min" = "%lld ώρ. %lld λεπ.";
 "Unmute" = "Κατάργηση σίγασης";
 "1 day" = "1 ημέρα";
+
+/* Phase 5: web import */
+"Downloading…" = "Λήψη…";
+"I own this recording or have the rights holder's permission to download it." = "Είμαι κάτοχος αυτής της ηχογράφησης ή έχω την άδεια του δικαιούχου για να τη λάβω.";
+"Import" = "Εισαγωγή";
+"Import from Web Address" = "Εισαγωγή από διεύθυνση web";
+"Import from Web Address…" = "Εισαγωγή από διεύθυνση web…";
+"Only freely accessible media can be downloaded: no logins, paywalls or copy protection are bypassed. The audio is imported into your library and the download is deleted." = "Λαμβάνεται μόνο ελεύθερα προσβάσιμο υλικό: δεν παρακάμπτονται συνδέσεις, συνδρομές ή προστασία αντιγραφής. Ο ήχος εισάγεται στη βιβλιοθήκη και το αρχείο λήψης διαγράφεται.";
+"This optional feature uses yt-dlp, which is not installed. Install it with Homebrew (brew install yt-dlp) and open this window again." = "Αυτή η προαιρετική λειτουργία χρησιμοποιεί το yt-dlp, που δεν είναι εγκατεστημένο. Εγκαταστήστε το με το Homebrew (brew install yt-dlp) και ανοίξτε ξανά αυτό το παράθυρο.";
+"https://…" = "https://…";

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The embedded Python interpreter (Contents/Resources/worker/python/bin/python3.12).
+	     Intentionally empty: no JIT, no unsigned memory, library validation on.
+	     Every dylib and extension module is signed with the same Developer ID. -->
+</dict>
+</plist>

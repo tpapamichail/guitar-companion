@@ -12,7 +12,8 @@
 │ GuitarCompanionCore (no UI, fully unit-tested)                                    │
 │   Domain     Song, StemKind, MixerState (mute/solo/gain rules), ModelSelection,   │
 │              PracticePreset, LoopRegion, SavedLoop, PracticeSettings              │
-│   Import     AudioImporter (validate → sniff → decode → metadata → managed copy)  │
+│   Import     AudioImporter (validate → sniff → decode → metadata → managed copy), │
+│              URLDownloader (optional, user-installed yt-dlp, argv only)           │
 │   Library    LibraryStore (SQLite), LibraryManager (safe file ops),               │
 │              LibraryQuery (search/sort/sections), SeparationService               │
 │   Worker     WorkerProtocol (JSON Lines), WorkerClient (actor, child process),    │
@@ -63,6 +64,9 @@
 | 22 | **Takes are song-length files played as extra lanes** | A take is rendered once into song time (undo practice speed with 1/rate, undo transposition, resample to the stems' rate, pad to the song length). Playback then reuses the stem scheduler, so takes stay sample-aligned through seeks, loops and speed changes. Alignment: song time of the first captured sample = song time at record start + (capture host time − input latency − output latency − user correction − start host time) × rate. Any transport change ends the take. |
 | 23 | **Recording is disabled while an A–B loop is active** | A looped take would need one file per pass; the user clears the loop to record. |
 | 24 | **Practice time counts transport playing time only** | Sessions close on song change, a pause > 30 min or quit; sessions < 10 s are dropped. Stored in a `practice_sessions` SQLite table, never sent anywhere. |
+| 25 | **Embedded runtime = uv's python-build-standalone + locked wheels** | Relocatable by design (`@executable_path` install names), no build-machine paths, identical package versions to development (`uv export --locked`, `--require-hashes`). The locator prefers it over a development venv. |
+| 26 | **Re-signing updates wheel RECORD hashes for Mach-O files only** | `mlx-audio-io` verifies its extension against `RECORD`; codesigning legitimately changes the bytes. Limiting the refresh to Mach-O keeps every other modification detectable. |
+| 27 | **Web import shells out to a user-installed yt-dlp** | Keeps a fast-moving downloader out of the bundle and its licence/maintenance out of the app. Argument array, `--ignore-config`, no cookies or credentials, output path must stay inside a temporary folder, explicit permission confirmation. |
 
 ## Data layout
 

@@ -52,11 +52,18 @@ Limits: one rig input (mono); the rig follows the input device's output
 (macOS shares one device unit per engine) — choose the interface as the
 system output for lowest latency; no recording while looping.
 
-## Phase 5 — Distribution
-Self-contained worker (relocatable Python runtime inside the bundle),
-app icon, Developer ID signing and notarization guide, user documentation.
+## Phase 5 — Distribution ✅
+Done: self-contained worker (`EMBED_WORKER=1`, relocatable CPython 3.12 with
+hash-checked locked dependencies; verified after moving it and with an empty
+environment), app icon (`scripts/make-icon.swift`), hardened-runtime signing
+and notarization script plus guide (docs/DISTRIBUTION.md), entitlements, user
+guide in English and Greek. Verified: the ad-hoc signed hardened-runtime app
+separates 6 stems with the embedded runtime.
+Open: a real Developer ID signing and notarization run (no certificate was
+available); the PyTorch converter under a Developer ID hardened runtime.
 
-## Optional
-Authorized URL import with yt-dlp as a separately installed, replaceable
-component — only for sources where downloading is permitted; no DRM or
-access-control circumvention.
+## Optional — web import ✅
+Import from a web address with a separately installed yt-dlp, behind an
+explicit permission confirmation; argument array only, user config ignored,
+no cookies or credentials (so nothing behind a login, paywall or DRM).
+Tested with a stand-in executable; not run against real sites.

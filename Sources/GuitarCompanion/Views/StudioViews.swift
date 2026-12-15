@@ -391,3 +391,53 @@ struct StatisticsView: View {
                             : String(localized: "\(minutes / 60) h \(minutes % 60) min", bundle: .module)
     }
 }
+
+/// Optional import from a web address, for media the user may download.
+struct WebImportSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    private let addressState = State<String>(initialValue: "")
+    private let confirmedState = State<Bool>(initialValue: false)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Import from Web Address", bundle: .module).font(.title2.weight(.semibold))
+            if model.ytDlp == nil {
+                Text("This optional feature uses yt-dlp, which is not installed. Install it with Homebrew (brew install yt-dlp) and open this window again.", bundle: .module)
+                    .foregroundStyle(.secondary)
+            }
+            TextField(String(localized: "https://…", bundle: .module), text: Binding(
+                get: { addressState.wrappedValue }, set: { addressState.wrappedValue = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .disabled(model.ytDlp == nil || model.urlImportInProgress)
+            Toggle(isOn: Binding(get: { confirmedState.wrappedValue }, set: { confirmedState.wrappedValue = $0 })) {
+                Text("I own this recording or have the rights holder's permission to download it.", bundle: .module)
+            }
+            .disabled(model.ytDlp == nil)
+            Text("Only freely accessible media can be downloaded: no logins, paywalls or copy protection are bypassed. The audio is imported into your library and the download is deleted.", bundle: .module)
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                if model.urlImportInProgress {
+                    ProgressView().controlSize(.small)
+                    Text("Downloading…", bundle: .module).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(String(localized: "Cancel", bundle: .module), role: .cancel) {
+                    model.cancelWebImport()
+                    dismiss()
+                }
+                Button(String(localized: "Import", bundle: .module)) {
+                    model.importFromWeb(addressState.wrappedValue)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.ytDlp == nil || !confirmedState.wrappedValue || model.urlImportInProgress
+                          || (try? URLDownloader.validate(addressState.wrappedValue)) == nil)
+            }
+        }
+        .padding(22)
+        .frame(width: 480)
+        .onChange(of: model.urlImportInProgress) { was, now in
+            if was && !now && model.alert == nil { dismiss() }
+        }
+    }
+}

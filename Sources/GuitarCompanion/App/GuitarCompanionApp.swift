@@ -45,6 +45,8 @@ struct AppCommands: Commands {
         CommandGroup(after: .newItem) {
             Button(String(localized: "Import Audio…", bundle: .module)) { model.isImporting = true }
                 .keyboardShortcut("o")
+            Button(String(localized: "Import from Web Address…", bundle: .module)) { model.isURLImportPresented = true }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
         }
         CommandMenu(String(localized: "Playback", bundle: .module)) {
             Button(String(localized: "Play / Pause", bundle: .module)) { model.togglePlayback() }

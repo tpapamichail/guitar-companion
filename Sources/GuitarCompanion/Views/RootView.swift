@@ -48,6 +48,7 @@ struct RootView: View {
             Task { await model.importFiles(audio) }
             return true
         }
+        .sheet(isPresented: $model.isURLImportPresented) { WebImportSheet() }
         .alert(item: $model.alert) { content in
             if content.offerLog {
                 Alert(title: Text(content.title), message: Text(content.message),

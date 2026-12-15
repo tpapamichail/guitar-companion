@@ -8,7 +8,7 @@ multitrack mixer. No accounts, no cloud, no telemetry.
 The app **extracts** existing recorded parts. It never synthesizes, clones
 or imitates any voice.
 
-## Status: Phase 4 (guitar studio)
+## Status: Phase 5 (distribution) — all roadmap phases implemented
 
 Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 
@@ -63,7 +63,15 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   in sync with the stems (mute, volume, rename, delete).
 * **Practice statistics**: time this week, last 7 days, streak, most practised
   songs — counted only while a song plays, stored locally.
+* Optional **import from a web address** through a separately installed
+  yt-dlp, only after you confirm you may download the media; no cookies,
+  logins or DRM circumvention.
+* **Self-contained build** (`EMBED_WORKER=1`): relocatable Python runtime in
+  the app bundle, app icon, hardened-runtime signing and notarization script.
 * English and Greek localization; dark and light mode.
+
+User guide: [English](docs/USER_GUIDE.md) · [Ελληνικά](docs/USER_GUIDE.el.md).
+Distribution: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 See [ROADMAP.md](ROADMAP.md) for what comes next and
 [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
@@ -95,9 +103,17 @@ scripts/build-app.sh         # builds build/Guitar Companion.app (arm64, ad-hoc 
 open "build/Guitar Companion.app"
 ```
 
-The app finds the worker through the `GCWorkerPython` key that
+The development build finds the worker through the `GCWorkerPython` key that
 `build-app.sh` writes into Info.plist (or the `GC_WORKER_PYTHON`
 environment variable). Moving the repository requires rebuilding the app.
+
+For a self-contained app that runs on another Mac, embed the runtime and sign
+it (see [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)):
+
+```bash
+EMBED_WORKER=1 scripts/build-app.sh
+SIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=gc-notary scripts/sign-and-notarize.sh
+```
 
 ## Tests
 
@@ -162,7 +178,8 @@ library folder. Practice statistics stay in the local database.
 
 Guitar Companion's own code: not yet licensed (private project).
 Third-party: mlx-audio-separator (MIT), MLX (MIT), PyTorch (BSD-3, converter
-only). Model weights: see the respective model cards. The licence of the
+only), demucs (MIT, converter only), CPython (PSF, embedded builds). yt-dlp
+(Unlicense) is never bundled; users install it themselves. Model weights: see the respective model cards. The licence of the
 BS-RoFormer SW weights is **not yet verified** — check it before any
 distribution of the app or of the converted weights. Test fixtures are generated synthetically with
 FFmpeg's `lavfi` sources and the macOS `say` voice; no third-party recordings.
