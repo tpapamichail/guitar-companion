@@ -27,6 +27,12 @@ extension AppModel {
                 }
                 if song.artist.isEmpty, let artist = download.metadata?.suggestedArtist { song.artist = artist }
                 try manager.store.upsert(song)
+                // Cover art is optional: a missing or unreadable thumbnail never fails the import.
+                if song.artworkFileName == nil, let thumbnail = download.thumbnail,
+                   let data = try? Data(contentsOf: thumbnail), let jpeg = try? Artwork.squareCrop(data),
+                   let withArtwork = try? manager.setArtwork(jpeg, for: song) {
+                    song = withArtwork
+                }
                 reloadSongs()
                 selectedSongID = song.id
             } catch is CancellationError {

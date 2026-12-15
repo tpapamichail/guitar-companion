@@ -84,4 +84,28 @@ import Testing
         _ = try manager.deleteTake(take, from: tampered)
         #expect(FileManager.default.fileExists(atPath: original.path))
     }
+
+    @Test func settingArtworkStoresItInTheSongFolder() async throws {
+        let (root, paths, store, manager, song, _) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let updated = try manager.setArtwork(jpeg, for: song)
+        #expect(updated.artworkFileName == "artwork.jpg")
+        #expect(try store.allSongs() == [updated])
+        let url = try #require(manager.artworkURL(for: updated))
+        #expect(url.deletingLastPathComponent().standardizedFileURL == paths.songDirectory(for: song.id).standardizedFileURL)
+        #expect(try Data(contentsOf: url) == jpeg)
+    }
+
+    @Test func settingArtworkReplacesThePreviousFile() async throws {
+        let (root, paths, _, manager, song, _) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = paths.songDirectory(for: song.id)
+        var withPNG = song
+        withPNG.artworkFileName = "artwork.png"
+        try Data([1]).write(to: dir.appendingPathComponent("artwork.png"))
+        let updated = try manager.setArtwork(Data([0xFF, 0xD8]), for: withPNG)
+        #expect(updated.artworkFileName == "artwork.jpg")
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("artwork.png").path))
+    }
 }

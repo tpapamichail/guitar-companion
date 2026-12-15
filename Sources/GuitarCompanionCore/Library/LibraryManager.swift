@@ -40,6 +40,22 @@ public struct LibraryManager: Sendable {
         song.artworkFileName.flatMap { resolve($0, in: song) }
     }
 
+    /// Stores `jpeg` as the song's cover art, replacing any previous artwork file.
+    public func setArtwork(_ jpeg: Data, for song: Song) throws -> Song {
+        let name = "artwork.jpg"
+        let directory = paths.songDirectory(for: song.id)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try jpeg.write(to: directory.appendingPathComponent(name), options: .atomic)
+        if let old = song.artworkFileName, old != name, let url = resolve(old, in: song),
+           FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        var updated = song
+        updated.artworkFileName = name
+        try store.upsert(updated)
+        return updated
+    }
+
     public func stemURLs(for song: Song) -> [StemKind: URL] {
         song.stems.compactMapValues { resolve($0, in: song) }
     }

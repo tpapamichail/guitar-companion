@@ -42,9 +42,34 @@ import Testing
         #expect(AudioImporter.supportedExtensions.contains(args[format]))
     }
 
+    @Test func asksForTheThumbnailAsJPEG() throws {
+        let args = URLDownloader.arguments(for: try URLDownloader.validate("https://example.com/v"), outputTemplate: "/w/d.%(ext)s")
+        #expect(args.contains("--write-thumbnail"))
+        let convert = try #require(args.firstIndex(of: "--convert-thumbnails")).advanced(by: 1)
+        #expect(args[convert] == "jpg")
+    }
+
+    @Test func returnsTheThumbnailWrittenNextToTheAudio() async throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let work = dir.appendingPathComponent("work")
+        let tool = try stub(dir, thumbnail: true)
+        let result = try await URLDownloader(tool: tool, workDirectory: work)
+            .download(try URLDownloader.validate("https://example.com/song"))
+        let thumbnail = try #require(result.thumbnail)
+        #expect(thumbnail.lastPathComponent == "download.jpg")
+        #expect(try Data(contentsOf: thumbnail) == Data("JPEG".utf8))
+    }
+
+    @Test func aMissingThumbnailIsNotAnError() async throws {
+        let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let result = try await URLDownloader(tool: try stub(dir), workDirectory: dir.appendingPathComponent("work"))
+            .download(try URLDownloader.validate("https://example.com/song"))
+        #expect(result.thumbnail == nil)
+    }
+
     /// An executable standing in for yt-dlp: logs its arguments, copies a WAV
     /// to the `-o` location and prints the final path (or runs `body`).
-    func stub(_ dir: URL, body: String? = nil) throws -> URL {
+    func stub(_ dir: URL, body: String? = nil, thumbnail: Bool = false) throws -> URL {
         let source = dir.appendingPathComponent("fixture.wav")
         try writeTone(to: source, seconds: 1)
         let script = dir.appendingPathComponent("yt-dlp")
@@ -53,6 +78,7 @@ import Testing
             for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
             file="${out%.%(ext)s}.wav"
             cp '\(source.path)' "$file"
+            \(thumbnail ? "printf JPEG > \"${out%.%(ext)s}.jpg\"" : "")
             echo "[download] progress line"
             echo '{"title": "Artist X - Song Y (Official Video)", "uploader": "Artist X", "artist": null, "track": null}'
             echo "$file"

@@ -69,7 +69,8 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   songs — counted only while a song plays, stored locally.
 * Optional **import from a web address** through a separately installed
   yt-dlp, only after you confirm you may download the media; no cookies,
-  logins or DRM circumvention.
+  logins or DRM circumvention. Title and artist come from the page, and its
+  thumbnail becomes the cover art (centre square, JPEG, at most 1000 px).
 * **Self-contained build** (`EMBED_WORKER=1`): relocatable Python runtime in
   the app bundle, app icon, hardened-runtime signing and notarization script.
 * English and Greek localization; dark and light mode.

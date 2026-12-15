@@ -50,6 +50,8 @@ public struct URLDownloader: Sendable {
             // Decode to WAV (needs ffmpeg): the best stream is often Opus/WebM, which
             // the importer does not read; WAV avoids a second lossy encode.
             "--extract-audio", "--audio-format", "wav",
+            // Cover art: the page's thumbnail, converted from WebP by ffmpeg.
+            "--write-thumbnail", "--convert-thumbnails", "jpg",
             "-o", outputTemplate,
             "--print", "after_move:%(.{title,uploader,artist,track})j",
             "--print", "after_move:filepath",
@@ -60,6 +62,8 @@ public struct URLDownloader: Sendable {
     public struct Download: Sendable {
         public var file: URL
         public var metadata: WebMetadata?
+        /// The page's thumbnail (JPEG), when the site has one.
+        public var thumbnail: URL?
     }
 
     /// Downloads into `workDirectory` and returns the file and what the page says about it.
@@ -113,7 +117,9 @@ public struct URLDownloader: Sendable {
         guard file.path.hasPrefix(folder.path + "/"), FileManager.default.fileExists(atPath: file.path) else {
             throw URLDownloadError.unexpectedOutput
         }
-        return Download(file: file, metadata: metadata)
+        let thumbnail = file.deletingPathExtension().appendingPathExtension("jpg")
+        let hasThumbnail = FileManager.default.fileExists(atPath: thumbnail.path)
+        return Download(file: file, metadata: metadata, thumbnail: hasThumbnail ? thumbnail : nil)
     }
 }
 

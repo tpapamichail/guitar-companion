@@ -16,7 +16,8 @@ Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
 * Optional: **File → Import from Web Address…** (⇧⌘O) for media you own or
   are allowed to download. It needs yt-dlp and FFmpeg (`brew install yt-dlp ffmpeg`) and your
   confirmation; nothing behind a login, paywall or copy protection is
-  downloaded.
+  downloaded. The page's title, artist and thumbnail (cropped to a square
+  around its centre) fill in the song's details; edit them with the pencil.
 
 ## 2. Separate
 
