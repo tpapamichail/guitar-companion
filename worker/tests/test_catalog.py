@@ -34,3 +34,32 @@ def test_catalog_ids_unique():
 def test_single_model_does_not_claim_multiple_quality_tiers():
     # One model cannot honestly offer fast/balanced/max presets on its own.
     assert find_model("zfturbo-vocals-v1").quality_tiers == ("balanced",)
+
+
+def test_catalog_contains_six_stem_guitar_model():
+    m = find_model("bs-roformer-sw")
+    assert m.filename == "BS-Roformer-SW.ckpt"
+    assert m.mode == "band6"
+    assert m.stems == ("vocals", "drums", "bass", "guitar", "piano", "other")
+    assert m.requires_conversion is True
+
+
+def test_checkpoint_model_counts_as_installed_only_after_conversion(tmp_path):
+    (tmp_path / "BS-Roformer-SW.ckpt").write_bytes(b"x")
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=True)}
+    assert entries["bs-roformer-sw"]["installed"] is False
+    (tmp_path / "BS-Roformer-SW.safetensors").write_bytes(b"x")
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=True)}
+    assert entries["bs-roformer-sw"]["installed"] is True
+
+
+def test_conversion_model_is_unavailable_without_converter(tmp_path):
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=False)}
+    assert entries["bs-roformer-sw"]["available"] is False
+    assert entries["zfturbo-vocals-v1"]["available"] is True
+
+
+def test_converted_model_is_available_even_without_converter(tmp_path):
+    (tmp_path / "BS-Roformer-SW.safetensors").write_bytes(b"x")
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=False)}
+    assert entries["bs-roformer-sw"]["available"] is True

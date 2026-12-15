@@ -17,6 +17,13 @@ import Testing
         #expect(s.availableTiers(for: .vocals) == [.fast, .max])
     }
 
+    @Test func unavailableModelsDoNotOfferTheirMode() {
+        var sw = model("sw", .band6, [.balanced]); sw.isAvailable = false
+        let s = ModelSelection(models: [model("a", .vocals, [.balanced]), sw])
+        #expect(s.availableModes == [.vocals])
+        #expect(s.unavailableModels.map(\.id) == ["sw"])
+    }
+
     @Test func picksTheModelForModeAndTier() {
         let s = ModelSelection(models: [model("a", .vocals, [.max]), model("b", .vocals, [.fast, .balanced])])
         #expect(s.model(for: .vocals, tier: .balanced)?.id == "b")

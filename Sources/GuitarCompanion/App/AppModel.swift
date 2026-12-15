@@ -198,8 +198,10 @@ final class AppModel {
         switch update {
         case .stage(let stage):
             job?.stage = stage
-            if stage != .separating { job?.fraction = nil }
-        case .progress(let fraction): job?.fraction = fraction
+            job?.fraction = nil
+        case .progress(let fraction, let stage):
+            job?.stage = stage
+            job?.fraction = fraction
         case .finished: job?.stage = .finalizing
         }
     }

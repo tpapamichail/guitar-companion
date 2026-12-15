@@ -108,3 +108,22 @@ def test_worker_cancels_running_job(tmp_path, model_dir):
         assert not out.exists()
     finally:
         proc.kill()
+
+
+def test_worker_separates_six_stems_on_gpu(tmp_path, model_dir):
+    if not (model_dir / "BS-Roformer-SW.safetensors").exists():
+        pytest.skip("BS-Roformer-SW not converted in GC_TEST_MODEL_DIR (700 MB download)")
+    song = tmp_path / "band.wav"
+    make_wav(song, seconds=20)
+    proc = spawn(model_dir)
+    try:
+        send(proc, {"type": "separate", "id": "b", "input": str(song),
+                    "output_dir": str(tmp_path / "stems6"), "model": "bs-roformer-sw"})
+        result, events = read_until(proc, {"result", "error", "cancelled"})
+        assert result["type"] == "result", events[-3:]
+        assert list(result["stems"]) == ["vocals", "drums", "bass", "guitar", "piano", "other"]
+        assert {frames(p) for p in result["stems"].values()} == {frames(str(song))}
+        send(proc, {"type": "shutdown", "id": "s"})
+        assert proc.wait(30) == 0
+    finally:
+        proc.kill()

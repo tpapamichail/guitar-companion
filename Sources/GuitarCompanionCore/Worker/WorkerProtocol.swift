@@ -49,6 +49,41 @@ public struct SeparationModel: Equatable, Sendable, Identifiable, Codable {
     public var approxDownloadMB: Int
     public var licenseNote: String
     public var isInstalled: Bool
+    /// First use converts a PyTorch checkpoint (one-time download + conversion).
+    public var requiresConversion: Bool = false
+    /// False when the model cannot run in this worker setup (e.g. converter missing).
+    public var isAvailable: Bool = true
+
+    public init(id: String, displayName: String, architecture: String, mode: SeparationMode,
+                stems: [StemKind], qualityTiers: [QualityTier], approxDownloadMB: Int,
+                licenseNote: String, isInstalled: Bool, requiresConversion: Bool = false, isAvailable: Bool = true) {
+        self.id = id
+        self.displayName = displayName
+        self.architecture = architecture
+        self.mode = mode
+        self.stems = stems
+        self.qualityTiers = qualityTiers
+        self.approxDownloadMB = approxDownloadMB
+        self.licenseNote = licenseNote
+        self.isInstalled = isInstalled
+        self.requiresConversion = requiresConversion
+        self.isAvailable = isAvailable
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        displayName = try c.decode(String.self, forKey: .displayName)
+        architecture = try c.decode(String.self, forKey: .architecture)
+        mode = try c.decode(SeparationMode.self, forKey: .mode)
+        stems = try c.decode([StemKind].self, forKey: .stems)
+        qualityTiers = try c.decode([QualityTier].self, forKey: .qualityTiers)
+        approxDownloadMB = try c.decode(Int.self, forKey: .approxDownloadMB)
+        licenseNote = try c.decode(String.self, forKey: .licenseNote)
+        isInstalled = try c.decode(Bool.self, forKey: .isInstalled)
+        requiresConversion = try c.decodeIfPresent(Bool.self, forKey: .requiresConversion) ?? false
+        isAvailable = try c.decodeIfPresent(Bool.self, forKey: .isAvailable) ?? true
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, architecture, mode, stems
@@ -57,6 +92,8 @@ public struct SeparationModel: Equatable, Sendable, Identifiable, Codable {
         case approxDownloadMB = "approx_download_mb"
         case licenseNote = "license_note"
         case isInstalled = "installed"
+        case requiresConversion = "requires_conversion"
+        case isAvailable = "available"
     }
 }
 
@@ -72,7 +109,7 @@ public enum WorkerEvent: Equatable, Sendable {
     case models(id: String, [SeparationModel])
     case accepted(id: String)
     case status(id: String, stage: SeparationStage)
-    case progress(id: String, fraction: Double)
+    case progress(id: String, stage: SeparationStage, fraction: Double)
     case result(id: String, stems: [StemKind: URL], elapsed: Double)
     case error(id: String?, code: String, message: String)
     case cancelled(id: String)
@@ -81,7 +118,7 @@ public enum WorkerEvent: Equatable, Sendable {
     public var requestID: String? {
         switch self {
         case .hello(let id, _), .models(let id, _), .accepted(let id), .status(let id, _),
-             .progress(let id, _), .result(let id, _, _), .cancelled(let id): id
+             .progress(let id, _, _), .result(let id, _, _), .cancelled(let id): id
         case .error(let id, _, _): id
         case .unknown: nil
         }
@@ -110,7 +147,8 @@ public enum WorkerEvent: Equatable, Sendable {
             return .status(id: id, stage: stage)
         case ("progress", let id?):
             guard let fraction = obj["fraction"] as? Double else { return .unknown(raw) }
-            return .progress(id: id, fraction: fraction)
+            let stage = (obj["stage"] as? String).flatMap(SeparationStage.init) ?? .separating
+            return .progress(id: id, stage: stage, fraction: fraction)
         case ("result", let id?):
             guard let stems = obj["stems"] as? [String: String] else { return .unknown(raw) }
             var mapped: [StemKind: URL] = [:]

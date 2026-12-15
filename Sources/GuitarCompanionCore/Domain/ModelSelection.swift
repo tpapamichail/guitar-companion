@@ -1,9 +1,15 @@
 /// Which separation modes and quality presets the installed catalog can
 /// actually deliver. The UI never offers anything outside this.
 public struct ModelSelection: Sendable {
+    /// Models that can run now. Unavailable ones are listed separately so the
+    /// UI can explain why a mode is missing instead of silently hiding it.
     public let models: [SeparationModel]
+    public let unavailableModels: [SeparationModel]
 
-    public init(models: [SeparationModel]) { self.models = models }
+    public init(models: [SeparationModel]) {
+        self.models = models.filter(\.isAvailable)
+        self.unavailableModels = models.filter { !$0.isAvailable }
+    }
 
     public var availableModes: [SeparationMode] {
         [.vocals, .band4, .band6].filter { mode in models.contains { $0.mode == mode } }

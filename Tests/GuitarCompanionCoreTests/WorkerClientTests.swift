@@ -39,7 +39,7 @@ func collect(_ stream: AsyncThrowingStream<SeparationUpdate, Error>) async -> ([
         let (updates, error) = await collect(job.updates)
         #expect(error == nil)
         #expect(updates.first == .stage(.loadingModel))
-        #expect(updates.contains(.progress(1.0)))
+        #expect(updates.contains(.progress(1.0, stage: .separating)))
         guard case .finished(let stems, _) = updates.last else { Issue.record("no result: \(updates)"); return }
         #expect(stems[.vocals] == dir.appendingPathComponent("out/vocals.wav"))
         await client.shutdown()
