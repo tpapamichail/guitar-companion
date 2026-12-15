@@ -18,7 +18,7 @@ public struct WorkerLaunch: Sendable, Equatable {
 
 public enum SeparationUpdate: Equatable, Sendable {
     case stage(SeparationStage)
-    case progress(Double)
+    case progress(Double, stage: SeparationStage)
     case finished([StemKind: URL], elapsed: Double)
 }
 
@@ -217,7 +217,7 @@ public actor WorkerClient {
         guard let job = jobs[id] else { return }
         switch event {
         case .status(_, let stage): job.yield(.stage(stage))
-        case .progress(_, let fraction): job.yield(.progress(fraction))
+        case .progress(_, let stage, let fraction): job.yield(.progress(fraction, stage: stage))
         case .result(_, let stems, let elapsed):
             job.yield(.finished(stems, elapsed: elapsed))
             job.finish()

@@ -30,10 +30,13 @@ public struct MixerState: Codable, Hashable, Sendable {
 
     public var hasSolo: Bool { channels.values.contains { $0.isSoloed } }
 
-    public func effectiveGain(for kind: StemKind) -> Float {
+    /// Whether mute/solo let this stem through, regardless of its volume.
+    public func isRouted(_ kind: StemKind) -> Bool {
         let channel = self[kind]
-        if channel.isMuted { return 0 }
-        if hasSolo && !channel.isSoloed { return 0 }
-        return min(max(channel.volume, 0), Self.maxVolume)
+        return !channel.isMuted && (!hasSolo || channel.isSoloed)
+    }
+
+    public func effectiveGain(for kind: StemKind) -> Float {
+        isRouted(kind) ? min(max(self[kind].volume, 0), Self.maxVolume) : 0
     }
 }

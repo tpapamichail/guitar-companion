@@ -8,7 +8,7 @@ multitrack mixer. No accounts, no cloud, no telemetry.
 The app **extracts** existing recorded parts. It never synthesizes, clones
 or imitates any voice.
 
-## Status: Phase 1 MVP
+## Status: Phase 2 (music practice)
 
 Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 
@@ -17,6 +17,19 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 * Vocals / instrumental separation on the GPU with
   [mlx-audio-separator](https://github.com/ssmall256/mlx-audio-separator) 0.1.20
   (Mel-Band RoFormer, ZFTurbo vocals v1, pre-converted MLX weights).
+* **6-stem separation** — vocals, drums, bass, guitar, piano, other — with
+  BS-RoFormer SW. Its PyTorch checkpoint is downloaded once (~700 MB) and
+  converted locally to MLX; separation itself runs on MLX only.
+  Measured: 3-minute song in ~23 s, peak memory ~7.3 GB (unified, GPU included).
+* Practice presets: Original Mix, Vocals Only, Guitar Practice (everything but
+  guitar), Rhythm Section (drums + bass), Guitar Solo. Presets that need stems
+  the song does not have are disabled with an explanation; any manual change
+  shows "Custom Mix".
+* Waveform overview with playhead: click to seek, drag to set an A–B loop.
+  Loops are sample-aligned across all stems; save, rename and recall named loops.
+* Speed 50–150 % without pitch change and pitch shift ±12 semitones
+  (one `AVAudioUnitTimePitch` after the stem submix, so stems cannot drift).
+  Speed, pitch and loops are saved per song.
 * Progress, stage, elapsed time, ETA when measurable, and cancellation.
 * Sample-accurate multitrack playback (AVAudioEngine) with per-stem volume,
   mute, solo and pan, master volume, peak limiter, seek.
@@ -36,7 +49,10 @@ See [ROADMAP.md](ROADMAP.md) for what comes next and
 * [uv](https://docs.astral.sh/uv/) (`brew install uv`) — manages the worker's
   isolated Python 3.12 environment.
 * [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`) — used by the separator.
-* About 70 MB of disk for the vocal model, downloaded on first separation.
+* Disk for models, downloaded on first use: ~70 MB for the vocal model,
+  ~1.4 GB for the 6-stem model (checkpoint + converted MLX weights).
+  The worker venv is ~920 MB with the PyTorch converter (~340 MB without).
+* Memory: 16 GB works for vocals; 24 GB recommended for 6 stems.
 
 Nothing is installed system-wide: Python packages live in `worker/.venv`,
 models and the library in `~/Library/Application Support/GuitarCompanion`.
@@ -45,6 +61,8 @@ models and the library in `~/Library/Application Support/GuitarCompanion`.
 
 ```bash
 scripts/setup-worker.sh      # once: creates worker/.venv with MLX + mlx-audio-separator
+                             # (+ PyTorch converter; --without-converter skips it and
+                             #  hides models that need conversion)
 scripts/build-app.sh         # builds build/Guitar Companion.app (arm64, ad-hoc signed)
 open "build/Guitar Companion.app"
 ```
@@ -69,22 +87,40 @@ re-downloading it in integration tests.
 
 1. **Import Audio…** (⌘O) or drop files onto the window. Your original file
    is copied into the library and never modified.
-2. Select the song, choose *Vocals / Instrumental*, press **Separate**.
-   The first run downloads the model (about 68 MB), later runs are offline.
-3. Use the mixer: mute the instrumental to hear the singer alone, or use the
-   presets. Space plays/pauses, ← / → skip 5 seconds, ⌘. stops.
+2. Select the song, choose *Vocals / Instrumental* or *6 stems*, press
+   **Separate**. The first run downloads (and for 6 stems converts) the model;
+   later runs are offline. *Separate Again…* re-runs with another model and
+   keeps the old stems until the new ones are ready.
+3. Practice: pick a preset (e.g. *Guitar Practice* to play along without the
+   original guitar), slow down, drag over the waveform to loop a passage,
+   save loops you return to.
 4. **Export** the vocals, the backing track or your mix as WAV or FLAC.
+
+| Shortcut | Action |
+|---|---|
+| Space | play / pause |
+| ⌘. | stop |
+| ← / → | back / forward 5 s |
+| [ / ] | loop start / end at the playhead |
+| `\` | clear loop |
+| − / = | slower / faster (5 %) |
+| ⌘O | import |
 
 ## Privacy
 
-All audio stays on this Mac. The only network access is the model download
-from Hugging Face (`mlx-community/mel-roformer-zfturbo-vocals-v1-mlx`,
-pinned revision) when you first separate, and the separator's model index
-from GitHub. There is no analytics or telemetry.
+All audio stays on this Mac. The only network access is the one-time model
+download when a model is first used — the vocal model from Hugging Face
+(`mlx-community/mel-roformer-zfturbo-vocals-v1-mlx`, pinned revision), the
+6-stem checkpoint and its config from the GitHub release assets used by
+mlx-audio-separator — plus the separator's model index from GitHub. There is
+no analytics or telemetry. Checkpoints are loaded with
+`torch.load(weights_only=True)` (no pickled code is executed).
 
 ## Licenses
 
 Guitar Companion's own code: not yet licensed (private project).
-Third-party: mlx-audio-separator (MIT), MLX (MIT), model weights see the
-model card on Hugging Face. Test fixtures are generated synthetically with
+Third-party: mlx-audio-separator (MIT), MLX (MIT), PyTorch (BSD-3, converter
+only). Model weights: see the respective model cards. The licence of the
+BS-RoFormer SW weights is **not yet verified** — check it before any
+distribution of the app or of the converted weights. Test fixtures are generated synthetically with
 FFmpeg's `lavfi` sources and the macOS `say` voice; no third-party recordings.

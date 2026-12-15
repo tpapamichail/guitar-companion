@@ -12,12 +12,28 @@ struct MixerView: View {
                     Label(String(localized: "Mixer", bundle: .module), systemImage: "slider.vertical.3")
                         .font(.title2.weight(.semibold))
                     Spacer()
-                    Menu(String(localized: "Preset", bundle: .module)) {
-                        Button(String(localized: "Original Mix", bundle: .module)) { setAll(mixer, muted: { _ in false }) }
-                        Button(String(localized: "Vocals Only", bundle: .module)) { setAll(mixer, muted: { $0 != .vocals }) }
-                            .disabled(!mixer.stems.contains(.vocals))
-                        Button(String(localized: "Without Vocals", bundle: .module)) { setAll(mixer, muted: { $0 == .vocals }) }
-                            .disabled(!mixer.stems.contains(.vocals))
+                    Menu {
+                        ForEach(PracticePreset.allCases, id: \.self) { preset in
+                            let missing = preset.missingStems(in: mixer.stems)
+                            Button {
+                                model.applyPreset(preset)
+                            } label: {
+                                if PracticePreset.matching(mixer) == preset {
+                                    Label(preset.localizedName, systemImage: "checkmark")
+                                } else {
+                                    Text(preset.localizedName)
+                                }
+                            }
+                            .disabled(!missing.isEmpty)
+                            .help(missing.isEmpty ? "" : String(format: String(localized: "Needs a %@ stem. Separate this song with 6 stems.", bundle: .module),
+                                                                missing.map(\.localizedName).joined(separator: " + ")))
+                        }
+                        if mixer.stems.count == 2 {
+                            Divider()
+                            Text("Guitar presets need 6-stem separation", bundle: .module)
+                        }
+                    } label: {
+                        Text(PracticePreset.matching(mixer)?.localizedName ?? String(localized: "Custom Mix", bundle: .module))
                     }
                     .fixedSize()
                 }
@@ -30,14 +46,6 @@ struct MixerView: View {
         }
     }
 
-    private func setAll(_ mixer: MixerState, muted: (StemKind) -> Bool) {
-        model.updateMixer { state in
-            for kind in mixer.stems {
-                state[kind].isSoloed = false
-                state[kind].isMuted = muted(kind)
-            }
-        }
-    }
 }
 
 struct ChannelStrip: View {
@@ -47,11 +55,11 @@ struct ChannelStrip: View {
     let silenced: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: Theme.symbol(for: kind))
                 .frame(width: 24).foregroundStyle(Theme.color(for: kind))
             Text(kind.localizedName).font(.body.weight(.medium))
-                .lineLimit(1).frame(width: 104, alignment: .leading)
+                .lineLimit(1).frame(width: 88, alignment: .leading)
             ChannelButton(title: "M", isOn: binding(\.isMuted), color: .orange,
                           help: String(localized: "Mute", bundle: .module),
                           accessibility: String(localized: "Mute \(kind.localizedName)", bundle: .module))
@@ -59,7 +67,7 @@ struct ChannelStrip: View {
                           help: String(localized: "Solo", bundle: .module),
                           accessibility: String(localized: "Solo \(kind.localizedName)", bundle: .module))
             Slider(value: binding(\.volume), in: 0...MixerState.maxVolume)
-                .frame(minWidth: 140, maxWidth: .infinity)
+                .frame(minWidth: 100, maxWidth: .infinity)
                 .layoutPriority(1)
                 .accessibilityLabel(Text("\(kind.localizedName) volume", bundle: .module))
             Text(decibels).monospacedDigit().font(.caption).foregroundStyle(.secondary)
@@ -67,7 +75,7 @@ struct ChannelStrip: View {
             Image(systemName: "dial.low").foregroundStyle(.tertiary).font(.caption)
                 .help(String(localized: "Pan", bundle: .module))
             Slider(value: binding(\.pan), in: -1...1)
-                .frame(width: 72)
+                .frame(width: 64)
                 .help(String(localized: "Pan", bundle: .module))
                 .accessibilityLabel(Text("\(kind.localizedName) pan", bundle: .module))
         }
@@ -142,7 +150,7 @@ struct TransportBar: View {
                             scrubbing = nil
                         }
                     }
-                    .frame(minWidth: 200, maxWidth: .infinity)
+                    .frame(minWidth: 120, maxWidth: .infinity)
                     .accessibilityLabel(Text("Playback position", bundle: .module))
                     Text(TimeFormatting.clock(duration)).monospacedDigit().frame(width: 52, alignment: .leading)
                 }
@@ -159,8 +167,11 @@ struct TransportBar: View {
                     .frame(width: 100)
                     .accessibilityLabel(Text("Master volume", bundle: .module))
             }
-            Text("1.00×").font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
-                .help(String(localized: "Playback speed (adjustable in a later version)", bundle: .module))
+            .fixedSize()
+            Text(String(format: "%.2f×", model.practice.rate)).font(.caption.monospacedDigit())
+                .foregroundStyle(model.practice.rate == 1 ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Theme.accent))
+                .help(String(localized: "Playback speed", bundle: .module))
+                .fixedSize()
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(.bar)

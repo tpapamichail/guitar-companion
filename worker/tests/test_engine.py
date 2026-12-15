@@ -7,13 +7,24 @@ from gc_worker.progress import CancelToken, JobCancelled
 
 
 class FakeBackend:
-    def __init__(self, fail=False, cancel_midway=False):
+    def __init__(self, fail=False, cancel_midway=False, load_behaviour="ok", model_dir=None):
         self.loaded = []
         self.unloaded = 0
         self.fail = fail
         self.cancel_midway = cancel_midway
+        self.load_behaviour = load_behaviour
+        self.model_dir = model_dir
 
-    def load(self, filename):
+    def load(self, filename, on_progress, token):
+        on_progress(50, 100)
+        if self.load_behaviour in ("fail", "cancel"):
+            # simulate a partially downloaded checkpoint
+            (Path(self.model_dir) / "partial.ckpt").write_bytes(b"half")
+            if self.load_behaviour == "cancel":
+                token.cancel()
+                raise JobCancelled()
+            raise RuntimeError("network down")
+        on_progress(100, 100)
         self.loaded.append(filename)
 
     def unload(self):
@@ -59,8 +70,9 @@ def test_separate_emits_stages_and_progress(tmp_path, song):
     run(SeparationEngine(tmp_path / "m", FakeBackend()), song, tmp_path / "o", events)
     stages = [e["stage"] for e in events if e["type"] == "status"]
     assert stages == ["downloading_model", "separating", "finalizing"]
-    fractions = [e["fraction"] for e in events if e["type"] == "progress"]
-    assert fractions == [0.5, 1.0]
+    progress = [(e["stage"], e["fraction"]) for e in events if e["type"] == "progress"]
+    assert progress == [("downloading_model", 0.5), ("downloading_model", 1.0),
+                        ("separating", 0.5), ("separating", 1.0)]
 
 
 def test_installed_model_reports_loading_not_downloading(tmp_path, song):
@@ -112,3 +124,37 @@ def test_existing_output_dir_is_refused(tmp_path, song):
     with pytest.raises(EngineError) as exc:
         run(SeparationEngine(tmp_path, FakeBackend()), song, out, [])
     assert exc.value.code == "output_exists"
+
+
+def test_failed_model_load_removes_partial_downloads(tmp_path, song):
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "keep.safetensors").write_bytes(b"ok")
+    engine = SeparationEngine(models, FakeBackend(load_behaviour="fail", model_dir=models))
+    with pytest.raises(EngineError) as exc:
+        run(engine, song, tmp_path / "o", [])
+    assert exc.value.code == "model_load_failed"
+    assert sorted(p.name for p in models.iterdir()) == ["keep.safetensors"]
+
+
+def test_cancelled_model_load_removes_partial_downloads(tmp_path, song):
+    models = tmp_path / "models"
+    models.mkdir()
+    engine = SeparationEngine(models, FakeBackend(load_behaviour="cancel", model_dir=models))
+    with pytest.raises(JobCancelled):
+        run(engine, song, tmp_path / "o", [])
+    assert list(models.iterdir()) == []
+    assert not (tmp_path / "o").exists()
+
+
+def test_conversion_model_without_converter_is_rejected(tmp_path, song):
+    engine = SeparationEngine(tmp_path, FakeBackend(), converter_available=False)
+    with pytest.raises(EngineError) as exc:
+        run(engine, song, tmp_path / "o", [], model="bs-roformer-sw")
+    assert exc.value.code == "converter_missing"
+
+
+def test_six_stem_model_returns_all_six_stems(tmp_path, song):
+    engine = SeparationEngine(tmp_path / "m", FakeBackend(), converter_available=True)
+    result = run(engine, song, tmp_path / "o", [], model="bs-roformer-sw")
+    assert list(result) == ["vocals", "drums", "bass", "guitar", "piano", "other"]

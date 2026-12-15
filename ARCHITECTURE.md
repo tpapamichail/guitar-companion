@@ -4,17 +4,20 @@
 ┌───────────────────────── Guitar Companion.app (Swift 6) ─────────────────────────┐
 │ GuitarCompanion (SwiftUI shell)                                                   │
 │   AppModel (@Observable, @MainActor) — wires services, exposes UI state           │
-│   Views: Sidebar · SongList · SongDetail (SeparationSetup/Progress, Mixer) ·      │
+│   Views: Sidebar · SongList · SongDetail (SeparationSetup/Progress, Practice,     │
+│          Mixer) ·                                                                 │
 │          TransportBar · Settings      Resources: en / el Localizable.strings      │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │ GuitarCompanionCore (no UI, fully unit-tested)                                    │
-│   Domain     Song, StemKind, MixerState (mute/solo/gain rules), ModelSelection    │
+│   Domain     Song, StemKind, MixerState (mute/solo/gain rules), ModelSelection,   │
+│              PracticePreset, LoopRegion, SavedLoop, PracticeSettings              │
 │   Import     AudioImporter (validate → sniff → decode → metadata → managed copy)  │
 │   Library    LibraryStore (SQLite), LibraryManager (safe file ops),               │
 │              LibraryQuery (search/sort/sections), SeparationService               │
 │   Worker     WorkerProtocol (JSON Lines), WorkerClient (actor, child process),    │
 │              WorkerLocator (launch config, minimal env)                           │
-│   Audio      MultitrackPlayer (AVAudioEngine, sample-aligned transport)           │
+│   Audio      MultitrackPlayer (AVAudioEngine, sample-aligned transport, loops,    │
+│              speed/pitch), Waveform (Accelerate peak decimation)                  │
 │   Export     MixdownExporter (Accelerate, two-pass clip protection, WAV/FLAC)     │
 └──────────────────────────────────────┬────────────────────────────────────────────┘
                                        │ stdin/stdout JSON Lines (docs/WORKER_PROTOCOL.md)
@@ -40,6 +43,10 @@
 | 9 | **Transport never pauses nodes individually** | Every play/seek/resume stops all player nodes, schedules all stems from one frame and starts them at one shared `AVAudioTime`. Verified with phase-cancelling stems in offline rendering. |
 | 10 | **Container sniffing before decode** | CoreAudio "decodes" random bytes as MPEG audio when it finds a stray frame sync; the importer requires a known signature first. |
 | 11 | **Exports use a static gain, not a limiter** | Transparent when the mix fits; when it would clip, one gain keeps the peak at −0.18 dBFS and the user is told by how much. |
+| 12 | **BS-RoFormer SW for 6 stems, converted once** | The only verified 6-stem model in the separator catalog with a guitar stem. The checkpoint is converted to safetensors on first load (`save_converted_safetensors`); later loads never import PyTorch. PyTorch is an optional `convert` extra so the converter can be dropped. |
+| 13 | **One `AVAudioUnitTimePitch` after the submix** | Speed and pitch act on the summed stems, so stems cannot drift apart. The playhead is derived from output frames × rate (re-anchored on each rate change), because the time-pitch unit reads ahead of what is heard. `reset()` on every start/seek drops stale audio. |
+| 14 | **Loops are scheduled, not seeked** | An A–B loop schedules identical segments on every node (~30 s of look-ahead, topped up on `.dataConsumed`), so every pass stays sample-aligned. Verified with phase-cancelling stems across loop boundaries. |
+| 15 | **Failed or cancelled model downloads leave nothing behind** | The engine diffs the model folder before and after a load and removes new partial files, so a retry starts clean. |
 
 ## Data layout
 
@@ -50,17 +57,16 @@
   Logs/worker.log                 worker stderr
   Songs/<uuid>/source.<ext>       managed copy of the import
   Songs/<uuid>/artwork.<png|jpg>
-  Songs/<uuid>/stems/<job-id>/    vocals.wav, instrumental.wav (lossless)
+  Songs/<uuid>/stems/<job-id>/    vocals.wav, instrumental.wav or the 6 stems (lossless)
+  Songs/<uuid>/waveform-<job-id>.json   cached overview peaks
 ```
 
 ## Extension points (Phase 2+)
 
-* **More stems**: add `ModelSpec` entries (4-stem Demucs, 6-stem BS-RoFormer-SW);
-  `StemKind`, the mixer and export already handle any stem set.
-* **Speed / pitch**: insert one `AVAudioUnitTimePitch` between the submix and the
-  limiter — after the sum, so stems cannot drift apart.
-* **Loops**: `MultitrackPlayer` schedules segments from a frame; an A–B loop is a
-  segment end plus reschedule at the shared start time.
+* **More models**: add `ModelSpec` entries (4-stem Demucs, faster/higher-quality
+  tiers); `StemKind`, presets, the mixer and export handle any stem set.
+* **Loop crossfade**: loop segments are scheduled per node, so a short fade
+  buffer can be inserted at the boundary without touching the clock.
 * **Guitar input (Phase 4)**: a separate input chain on the same engine
   (`inputNode` → effects → main mixer); the stem graph is unchanged.
 

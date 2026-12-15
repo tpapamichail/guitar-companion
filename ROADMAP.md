@@ -5,24 +5,27 @@ Environment verified (macOS 27.2, M4 Pro, 24 GB, Swift 6.4 CLT, Python 3.12 via
 uv, FFmpeg 9.1, MLX 0.32.5, mlx-audio-separator 0.1.20). Architecture and
 protocol documented.
 
-## Phase 1 — MVP ✅ (this milestone)
+## Phase 1 — MVP ✅
 Import, vocals/instrumental separation on the GPU, synchronized multitrack
 playback, volume/mute/solo/pan, SQLite library, export WAV/FLAC, progress
 and cancellation, en/el.
 
-## Phase 2 — Music practice (next)
-1. **4- and 6-stem separation.** Candidates verified in the separator catalog:
-   `htdemucs_ft` (vocals/drums/bass/other) and `BS-Roformer-SW`
-   (vocals/drums/bass/guitar/piano/other). Both need first-run conversion from
-   PyTorch checkpoints (`mlx-audio-separator[convert]`) — add as an optional,
-   isolated conversion step, then cache safetensors. Measure time and memory.
-2. Practice presets: Guitar Practice, Rhythm Section, Guitar Solo (disabled
-   with an explanation when the stems are missing), custom saved mixes.
-3. Waveform overview with playhead (Accelerate peak decimation, cached per song).
-4. A–B loop, saved named loops.
-5. Speed 50–150 % without pitch change and pitch shift in semitones
-   (`AVAudioUnitTimePitch` after the submix).
-6. Quality presets mapped to real models (fast / balanced / max).
+## Phase 2 — Music practice ✅ (this milestone)
+Done:
+* 6-stem separation with BS-RoFormer SW (one-time local conversion; 3-min song
+  ≈ 23 s, peak ≈ 7.3 GB). Download progress; partial downloads cleaned up.
+* Practice presets with disabled state and explanation; Custom Mix.
+* Waveform overview (cached), A–B loop by drag or `[` `]`, saved named loops.
+* Speed 50–150 % without pitch change, pitch shift ±12 semitones; per song.
+
+Carried over:
+* 4-stem `htdemucs_ft` and real quality tiers (fast / max) — each must be
+  measured before it is offered.
+* Short crossfade at loop boundaries (currently a hard, sample-aligned cut).
+* Named custom mixes and export of preset mixes (export offers vocals /
+  backing / current mix).
+* Quality check on real songs by the user; verify the BS-RoFormer SW weight
+  licence.
 
 ## Phase 3 — Intelligent practice
 BPM, key and chord estimates with confidence and manual correction;

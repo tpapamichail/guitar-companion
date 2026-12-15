@@ -29,7 +29,8 @@ import Testing
     }
 
     @Test func decodesProgressAndStatus() {
-        #expect(decode(#"{"type":"progress","id":"j","stage":"separating","fraction":0.25}"#) == .progress(id: "j", fraction: 0.25))
+        #expect(decode(#"{"type":"progress","id":"j","stage":"separating","fraction":0.25}"#) == .progress(id: "j", stage: .separating, fraction: 0.25))
+        #expect(decode(#"{"type":"progress","id":"j","stage":"downloading_model","fraction":0.5}"#) == .progress(id: "j", stage: .downloadingModel, fraction: 0.5))
         #expect(decode(#"{"type":"status","id":"j","stage":"downloading_model"}"#) == .status(id: "j", stage: .downloadingModel))
     }
 
@@ -53,6 +54,14 @@ import Testing
         #expect(models == [SeparationModel(id: "zf", displayName: "ZF", architecture: "MelBand-RoFormer",
                                            mode: .vocals, stems: [.vocals, .instrumental], qualityTiers: [.fast],
                                            approxDownloadMB: 68, licenseNote: "n", isInstalled: true)])
+    }
+
+    @Test func decodesConversionAndAvailability() {
+        let ev = decode(#"{"type":"models","id":"l","models":[{"id":"sw","display_name":"SW","architecture":"BS-RoFormer","mode":"band6","stems":["vocals","drums","bass","guitar","piano","other"],"quality_tiers":["balanced"],"approx_download_mb":700,"license_note":"","installed":false,"requires_conversion":true,"available":false}]}"#)
+        guard case .models(_, let models) = ev else { Issue.record("got \(ev)"); return }
+        #expect(models.first?.requiresConversion == true)
+        #expect(models.first?.isAvailable == false)
+        #expect(models.first?.stems.count == 6)
     }
 
     @Test func malformedLineBecomesUnknown() {

@@ -49,6 +49,7 @@ def make_progress_class(on_progress: ProgressCallback, token: CancelToken) -> ty
                 self.update(1)
 
         def update(self, n: int = 1) -> None:
+            token.check()  # download loops only call update()
             self.n += n
             on_progress(self.n, self.total)
 

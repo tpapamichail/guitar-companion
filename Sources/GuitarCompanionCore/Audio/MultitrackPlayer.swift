@@ -16,7 +16,11 @@ public enum PlayerError: Error, LocalizedError {
 /// Sample-accurate multitrack playback.
 ///
 /// Graph: one `AVAudioPlayerNode` per stem → submix (master volume)
-///        → peak limiter (clip protection) → main mixer → output.
+///        → time-pitch (speed, transpose) → peak limiter (clip protection)
+///        → main mixer → output.
+///
+/// Speed and pitch are applied once, after the stems are summed, so they can
+/// never make stems drift apart.
 ///
 /// Synchronisation rule: nodes are never paused or resumed individually.
 /// Every transport change stops all nodes, schedules every stem from the same
@@ -29,6 +33,7 @@ public final class MultitrackPlayer {
 
     private let engine = AVAudioEngine()
     private let submix = AVAudioMixerNode()
+    private let timePitch = AVAudioUnitTimePitch()
     private let limiter: AVAudioUnitEffect
     private let offline: Bool
     private var tracks: [StemKind: (node: AVAudioPlayerNode, file: AVAudioFile)] = [:]
@@ -37,6 +42,43 @@ public final class MultitrackPlayer {
     private var startFrame: AVAudioFramePosition = 0
     private var generation = 0
     private var mixer = MixerState(stems: [])
+    /// Loop bounds of the current schedule, in frames (nil when not looping).
+    private var scheduledLoop: (start: AVAudioFramePosition, end: AVAudioFramePosition)?
+    /// Seconds of loop audio scheduled ahead of the playhead.
+    private static let loopLookahead: Double = 30
+    /// Playhead clock. The time-pitch unit reads ahead of what is heard, so the
+    /// position is derived from frames the engine has *output*, scaled by rate:
+    /// position = anchorFrame + outputSecondsSinceAnchor × sampleRate × rate.
+    private var anchorFrame: AVAudioFramePosition = 0
+    private var anchorOutputSeconds: Double = 0
+
+    public static let rateRange: ClosedRange<Float> = 0.5...1.5
+    public static let pitchRange: ClosedRange<Float> = -12...12
+
+    /// Playback speed (1 = original) without changing pitch.
+    public var rate: Float = 1 {
+        willSet { if isPlaying { reanchor() } }
+        didSet {
+            rate = min(max(rate, Self.rateRange.lowerBound), Self.rateRange.upperBound)
+            timePitch.rate = rate
+        }
+    }
+
+    /// Transposition in semitones without changing tempo.
+    public var pitchSemitones: Float = 0 {
+        didSet {
+            pitchSemitones = min(max(pitchSemitones, Self.pitchRange.lowerBound), Self.pitchRange.upperBound)
+            timePitch.pitch = pitchSemitones * 100
+        }
+    }
+
+    /// Active A–B loop. Changing it while playing reschedules from the playhead.
+    public var loop: LoopRegion? {
+        didSet {
+            guard loop != oldValue, isPlaying else { return }
+            startAll(from: currentFrame)
+        }
+    }
 
     public init(offlineRendering: Bool = false) throws {
         offline = offlineRendering
@@ -44,6 +86,7 @@ public final class MultitrackPlayer {
             componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
             componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
         engine.attach(submix)
+        engine.attach(timePitch)
         engine.attach(limiter)
         if !offline {
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
@@ -86,7 +129,8 @@ public final class MultitrackPlayer {
             engine.connect(node, to: submix, format: file.processingFormat)
             tracks[kind] = (node, file)
         }
-        engine.connect(submix, to: limiter, format: busFormat)
+        engine.connect(submix, to: timePitch, format: busFormat)
+        engine.connect(timePitch, to: limiter, format: busFormat)
         engine.connect(limiter, to: engine.mainMixerNode, format: busFormat)
         apply(MixerState(stems: Array(files.keys)))
         engine.prepare()
@@ -150,20 +194,53 @@ public final class MultitrackPlayer {
 
     // MARK: - Internals
 
-    private var currentFrame: AVAudioFramePosition {
-        guard isPlaying, let node = tracks.values.first?.node,
-              let renderTime = node.lastRenderTime,
-              let playerTime = node.playerTime(forNodeTime: renderTime)
-        else { return min(startFrame, length) }
-        return min(startFrame + max(0, playerTime.sampleTime), length)
+    /// Seconds of audio the engine has delivered to its output so far.
+    private var outputSeconds: Double {
+        if offline { return Double(engine.manualRenderingSampleTime) / engine.manualRenderingFormat.sampleRate }
+        guard let time = engine.outputNode.lastRenderTime, time.isSampleTimeValid else { return anchorOutputSeconds }
+        return Double(time.sampleTime) / time.sampleRate
     }
 
-    private func startAll(from frame: AVAudioFramePosition) {
+    /// Unwrapped source frames played since `startFrame` (counts through loop copies).
+    private var rawFrame: AVAudioFramePosition {
+        let elapsed = max(0, outputSeconds - anchorOutputSeconds)
+        return anchorFrame + AVAudioFramePosition(elapsed * sampleRate * Double(rate))
+    }
+
+    private func reanchor() {
+        anchorFrame = rawFrame
+        anchorOutputSeconds = max(outputSeconds, anchorOutputSeconds)
+    }
+
+    private var currentFrame: AVAudioFramePosition {
+        guard isPlaying else { return min(startFrame, length) }
+        let raw = rawFrame
+        if let loop = scheduledLoop, raw >= loop.end {
+            return loop.start + (raw - loop.end) % (loop.end - loop.start)
+        }
+        return min(raw, length)
+    }
+
+    private func frame(_ time: TimeInterval) -> AVAudioFramePosition {
+        min(max(AVAudioFramePosition((time * sampleRate).rounded()), 0), length)
+    }
+
+    private func startAll(from requested: AVAudioFramePosition) {
         stopNodes()
         generation += 1
         let token = generation
+        var frame = requested
+        scheduledLoop = nil
+        if let loop {
+            let bounds = (start: self.frame(loop.start), end: self.frame(loop.end))
+            if bounds.end - bounds.start > 0 {
+                if frame < bounds.start || frame >= bounds.end { frame = bounds.start }
+                scheduledLoop = bounds
+            }
+        }
         startFrame = frame
-        let remaining = AVAudioFrameCount(max(0, length - frame))
+        let end = scheduledLoop?.end ?? length
+        let remaining = AVAudioFrameCount(max(0, end - frame))
         guard remaining > 0 else { isPlaying = false; return }
 
         for (index, track) in tracks.values.enumerated() {
@@ -173,13 +250,23 @@ public final class MultitrackPlayer {
                 Task { @MainActor in self?.segmentFinished(token) }
             }
         }
+        if let loop = scheduledLoop {
+            // Identical loop segments on every node keep the stems sample-aligned
+            // across wraps; more are queued as earlier ones finish.
+            let copies = max(2, Int((Self.loopLookahead * sampleRate / Double(loop.end - loop.start)).rounded(.up)))
+            for _ in 0..<copies { scheduleLoopCopy(token) }
+        }
         if !engine.isRunning { try? engine.start() }
+        timePitch.reset()  // drop audio buffered before the seek
+        anchorFrame = frame
         if offline {
+            anchorOutputSeconds = outputSeconds
             for track in tracks.values { track.node.play() }
         } else {
             // One shared start time, a few render cycles ahead, for every node.
-            let lead = AVAudioTime.hostTime(forSeconds: 0.05)
-            let start = AVAudioTime(hostTime: mach_absolute_time() + lead)
+            let leadSeconds = 0.05
+            let start = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: leadSeconds))
+            anchorOutputSeconds = outputSeconds + leadSeconds
             for track in tracks.values { track.node.play(at: start) }
         }
         isPlaying = true
@@ -190,8 +277,20 @@ public final class MultitrackPlayer {
         for track in tracks.values { track.node.stop() }
     }
 
+    private func scheduleLoopCopy(_ token: Int) {
+        guard token == generation, let loop = scheduledLoop else { return }
+        let count = AVAudioFrameCount(loop.end - loop.start)
+        for (index, track) in tracks.values.enumerated() {
+            track.node.scheduleSegment(track.file, startingFrame: loop.start, frameCount: count, at: nil,
+                                       completionCallbackType: .dataConsumed) { [weak self] _ in
+                guard index == 0 else { return }
+                Task { @MainActor in self?.scheduleLoopCopy(token) }
+            }
+        }
+    }
+
     private func segmentFinished(_ token: Int) {
-        guard token == generation, isPlaying else { return }
+        guard token == generation, isPlaying, scheduledLoop == nil else { return }
         isPlaying = false
         startFrame = length
         stopNodes()

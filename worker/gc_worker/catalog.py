@@ -1,8 +1,11 @@
 """Curated model catalog exposed to the app.
 
-Only models verified to run on the MLX backend without PyTorch conversion
-are listed. Each entry declares exactly which stems it produces, so the app
-never offers a separation mode the model cannot deliver.
+Only models verified end-to-end on the MLX backend are listed. Each entry
+declares exactly which stems it produces, so the app never offers a
+separation mode the model cannot deliver. Models shipped as PyTorch
+checkpoints are converted once to MLX safetensors (needs the optional
+``convert`` extra) and are reported unavailable when neither the converter
+nor converted weights are present.
 """
 
 from __future__ import annotations
@@ -23,6 +26,10 @@ class ModelSpec:
     quality_tiers: tuple[str, ...]  # "fast" | "balanced" | "max"
     approx_download_mb: int
     license_note: str
+    # Files (globs, relative to the model dir) that prove the model is usable.
+    installed_globs: tuple[str, ...] = ()
+    # True when first use converts a PyTorch checkpoint (needs the converter extra).
+    requires_conversion: bool = False
 
 
 CATALOG: tuple[ModelSpec, ...] = (
@@ -36,6 +43,20 @@ CATALOG: tuple[ModelSpec, ...] = (
         quality_tiers=("balanced",),
         approx_download_mb=68,
         license_note="Pre-converted MLX weights from mlx-community on Hugging Face",
+        installed_globs=("mel-roformer-zfturbo-vocals-v1-mlx/*.safetensors",),
+    ),
+    ModelSpec(
+        id="bs-roformer-sw",
+        filename="BS-Roformer-SW.ckpt",
+        display_name="BS-RoFormer SW (6 stems)",
+        architecture="BS-RoFormer",
+        mode="band6",
+        stems=("vocals", "drums", "bass", "guitar", "piano", "other"),
+        quality_tiers=("balanced",),
+        approx_download_mb=700,
+        license_note="Checkpoint by jarredou via the UVR model repository; converted locally to MLX",
+        installed_globs=("BS-Roformer-SW.safetensors",),
+        requires_conversion=True,
     ),
 )
 
@@ -45,11 +66,20 @@ def find_model(model_id: str) -> ModelSpec | None:
 
 
 def is_installed(spec: ModelSpec, model_dir: Path) -> bool:
-    path = Path(model_dir) / spec.filename
-    return path.is_dir() and any(path.glob("*.safetensors"))
+    return all(any(Path(model_dir).glob(pattern)) for pattern in spec.installed_globs)
 
 
-def model_entries(model_dir: Path) -> list[dict[str, Any]]:
+def converter_available() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("torch") is not None
+
+
+def is_available(spec: ModelSpec, model_dir: Path, has_converter: bool) -> bool:
+    return not spec.requires_conversion or has_converter or is_installed(spec, model_dir)
+
+
+def model_entries(model_dir: Path, converter_available: bool | None = None) -> list[dict[str, Any]]:
+    has_converter = globals()["converter_available"]() if converter_available is None else converter_available
     return [
         {
             "id": m.id,
@@ -61,6 +91,8 @@ def model_entries(model_dir: Path) -> list[dict[str, Any]]:
             "approx_download_mb": m.approx_download_mb,
             "license_note": m.license_note,
             "installed": is_installed(m, model_dir),
+            "requires_conversion": m.requires_conversion,
+            "available": is_available(m, model_dir, has_converter),
         }
         for m in CATALOG
     ]
