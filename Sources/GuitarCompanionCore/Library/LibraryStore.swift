@@ -15,12 +15,9 @@ public enum LibraryStoreError: Error, LocalizedError {
 public final class LibraryStore: @unchecked Sendable {
     private var db: OpaquePointer?
     private let lock = NSLock()
-    private let encoder: JSONEncoder = {
-        let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970; return e
-    }()
-    private let decoder: JSONDecoder = {
-        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970; return d
-    }()
+    // Default (reference-date) strategy round-trips Date exactly.
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     public init(databaseURL: URL) throws {

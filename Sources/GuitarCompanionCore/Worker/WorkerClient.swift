@@ -2,7 +2,7 @@ import Foundation
 
 /// How to start the worker. Arguments are passed directly to the executable
 /// (no shell), so paths and user strings are never interpreted.
-public struct WorkerLaunch: Sendable {
+public struct WorkerLaunch: Sendable, Equatable {
     public var executable: URL
     public var arguments: [String]
     public var environment: [String: String]?
