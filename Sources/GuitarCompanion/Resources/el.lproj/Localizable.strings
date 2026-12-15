@@ -272,3 +272,5 @@
 "Edit Info…" = "Επεξεργασία στοιχείων…";
 "Save" = "Αποθήκευση";
 "Song Info" = "Στοιχεία τραγουδιού";
+"Download media you may use (needs yt-dlp and FFmpeg)" = "Λήψη υλικού που επιτρέπεται να χρησιμοποιήσετε (χρειάζεται yt-dlp και FFmpeg)";
+"From the Web…" = "Από το web…";

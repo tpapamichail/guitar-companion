@@ -113,6 +113,14 @@ struct SidebarView: View {
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
+                Button {
+                    model.isURLImportPresented = true
+                } label: {
+                    Label(String(localized: "From the Web…", bundle: .module), systemImage: "link")
+                        .frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .help(String(localized: "Download media you may use (needs yt-dlp and FFmpeg)", bundle: .module))
                 WorkerStatusView()
             }
             .padding(12)
@@ -241,8 +249,11 @@ struct EmptyLibraryView: View {
         } description: {
             Text("Import a song, remove the instruments you want to play, and practice along with the original recording.", bundle: .module)
         } actions: {
-            Button(String(localized: "Import Audio…", bundle: .module)) { model.isImporting = true }
-                .buttonStyle(.borderedProminent)
+            HStack {
+                Button(String(localized: "Import Audio…", bundle: .module)) { model.isImporting = true }
+                    .buttonStyle(.borderedProminent)
+                Button(String(localized: "Import from Web Address…", bundle: .module)) { model.isURLImportPresented = true }
+            }
         }
     }
 }
