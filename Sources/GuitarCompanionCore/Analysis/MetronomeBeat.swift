@@ -29,9 +29,9 @@ extension SongAnalysis {
             let i = map.index(at: time)
             guard i >= map.start, beatsPerBar > 0, rate > 0 else { return nil }
             return MetronomeBeat.make(index: i - map.start, seconds: max(0, time - map.time(i)) / Double(rate),
-                                      beatsPerBar: beatsPerBar, barOffset: barOffset, countingIn: false)
+                                      beatsPerBar: beatsPerBar, barOffset: clickOffset, countingIn: false)
         }
-        return MetronomeBeat.at(time - firstBeat, bpm: bpm, beatsPerBar: beatsPerBar, barOffset: barOffset,
+        return MetronomeBeat.at(time - firstBeat, bpm: bpm * Double(clickDivision), beatsPerBar: beatsPerBar, barOffset: clickOffset,
                                  rate: rate, countingIn: false)
     }
 }

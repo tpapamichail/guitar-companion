@@ -89,6 +89,13 @@ restores the previous mix, position and loop if the song is still selected.
   restore tracked timing without resetting the key or beat-one correction.
   The option appears when the song has a detected beat map. Older songs are
   analysed again on first load, keeping manual corrections.
+* **Time signature** — the menu next to BPM shows the estimated meter and
+  grouping for the song. Choose 2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 or 12/8
+  and a grouping by ear, or select **Automatic** to follow the estimate.
+  The app stores your choice with the song. Press B on the first beat of
+  a bar to correct the downbeat independently. An ≈ marks an uncertain
+  estimate. When there is no clear pattern, the app uses ≈4/4. The meter
+  stays the same throughout the song, even as the tempo changes.
 * **Chord guide** shows the current and upcoming shapes in standard tuning.
   Read strings from low E on the left to high E on the right. Skip strings
   marked × and play open strings marked ○. Numbers 1–4 mean index through
@@ -101,8 +108,10 @@ restores the previous mix, position and loop if the song is still selected.
   estimated chord changes, including across A–B repeats and the count-in.
 * **Metronome** (K) and a one- or two-bar **count-in** follow the song's beat,
   speed and loops. The numbered lights mark the first beat of each bar in
-  orange and the remaining beats in teal. For a silent pulse, keep the
-  metronome on and turn the click volume down to zero.
+  orange. Teal rings and a softer accent mark the other group starts.
+  For example, 9/8 grouped as 2+2+2+3 accents positions 1, 3, 5 and 7.
+  When a pulse spans several clicks, the meter menu shows the number of
+  clicks per pulse. For a silent pulse, turn the metronome volume down to zero.
 
 ### Lyrics and chords
 

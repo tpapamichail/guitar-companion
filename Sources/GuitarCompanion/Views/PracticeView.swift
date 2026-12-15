@@ -233,12 +233,13 @@ struct TempoKeyBar: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
                     tempo(analysis).fixedSize()
+                    meter(analysis).fixedSize()
                     key(analysis).fixedSize()
                     Spacer(minLength: 0)
                     metronome(analysis).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack { tempo(analysis); Spacer(); key(analysis) }
+                    HStack { tempo(analysis); meter(analysis); Spacer(); key(analysis) }
                     metronome(analysis)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -289,6 +290,38 @@ struct TempoKeyBar: View {
             Button(String(localized: "Tap", bundle: .module)) { model.tap() }
                 .help(String(localized: "Tap along to set the tempo (T)", bundle: .module))
         }
+    }
+
+    private func meter(_ analysis: SongAnalysis) -> some View {
+        let automatic = analysis.meterOverride == nil
+        let uncertain = automatic && analysis.meterConfidence < 0.5
+        let detected = analysis.detectedMeter?.meter.label ?? "≈4/4"
+        let confidence = String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .module),
+                                Int(analysis.meterConfidence * 100))
+        return Menu {
+            if analysis.clickDivision > 1 {
+                Text(String(format: String(localized: "%d clicks per pulse", bundle: .module), analysis.clickDivision))
+            }
+            Picker(selection: Binding(get: { analysis.meterOverride }, set: { choice in
+                model.updateAnalysis { $0.meterOverride = choice }
+            })) {
+                Text(String(format: String(localized: "Automatic (%@)", bundle: .module), detected))
+                    .tag(Meter?.none)
+                Divider()
+                ForEach(Meter.allCases, id: \.self) { meter in
+                    Text(verbatim: meter.label).tag(Optional(meter))
+                }
+            } label: { Text("Time signature", bundle: .module) }
+            .pickerStyle(.inline)
+            Divider()
+            Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
+        } label: {
+            Text(verbatim: (uncertain ? "≈" : "") + analysis.meter.label).monospacedDigit()
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .accessibilityLabel(Text("Time signature", bundle: .module))
+        .accessibilityValue(Text(verbatim: analysis.meter.label))
+        .help(automatic ? confidence : String(localized: "Set by you", bundle: .module))
     }
 
     private func key(_ analysis: SongAnalysis) -> some View {
@@ -345,7 +378,9 @@ private struct MetronomeLights: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !model.isPlaying)) { _ in
             let beat = model.player.metronomeBeat(for: analysis)
-            HStack(spacing: 4) {
+            let groups = analysis.meter.groupStarts
+            let compact = analysis.beatsPerBar > 7
+            HStack(spacing: compact ? 2 : 4) {
                 ForEach(0..<analysis.beatsPerBar, id: \.self) { index in
                     let active = beat?.number == index + 1
                     let color = index == 0 ? Color.orange : Theme.accent
@@ -353,14 +388,15 @@ private struct MetronomeLights: View {
                     Text(String(index + 1))
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(active ? Color.black : Color.secondary)
-                        .frame(width: 21, height: 21)
+                        .frame(width: compact ? 19 : 21, height: compact ? 19 : 21)
                         .background(active ? color : Color.secondary.opacity(0.10), in: Circle())
                         .overlay {
-                            if index == 0 {
+                            if index == 0 || groups.contains(index) {
                                 Circle().strokeBorder(color.opacity(0.75), lineWidth: 1.5)
                             }
                         }
                         .background(Circle().fill(color.opacity(pulse * 0.35)).padding(-4 * pulse))
+                        .padding(.leading, groups.contains(index) ? 4 : 0)
                 }
             }
             .padding(.horizontal, 3)
@@ -370,7 +406,7 @@ private struct MetronomeLights: View {
                 String(format: String(localized: "Beat %d of %d", bundle: .module), $0.number, analysis.beatsPerBar)
             } ?? "")
         }
-        .help(String(localized: "Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero.", bundle: .module))
+        .help(String(localized: "Orange marks beat one. Teal rings mark group starts. For a silent pulse, turn the metronome volume down to zero.", bundle: .module))
     }
 }
 

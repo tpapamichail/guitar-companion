@@ -52,7 +52,7 @@
 
 - Import MP3, WAV, FLAC, M4A, AAC or AIFF. Adjust volume and pan, mute or solo each track, and export individual tracks or the whole set.
 - Save named loops and mixes for each song. Slow down to 50%, speed up to 150% or transpose by up to 12 semitones in either direction.
-- Follow the beat with a visual or audible metronome and a one- or two-bar count-in. The app estimates tempo, key and chords. The ≈ symbol marks uncertainty. Correct the tempo, downbeat or key by ear.
+- Follow the beat with a visual or audible metronome and a one- or two-bar count-in. The app estimates tempo, meter, downbeat, key and chords. The ≈ symbol marks uncertainty. Choose a meter and grouping next to BPM or press B to mark beat one.
 - Paste lyrics, import LRC or TXT, search [LRCLIB](https://lrclib.net/) or use **Transcribe Vocals** to draft timed lyrics on your Mac. Check the words and timing before saving, especially for singing.
 - Use the chromatic tuner, try Clean, Crunch or Lead, or load an installed Audio Unit effect. Adjust **Latency correction** if new takes sound early or late.
 - Find songs by artist, favorites or recent practice. **Practice Statistics** tracks playing time, streaks and your most-played songs.
