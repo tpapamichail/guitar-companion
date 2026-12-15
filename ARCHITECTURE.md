@@ -4,21 +4,29 @@
 ┌───────────────────────── Guitar Companion.app (Swift 6) ─────────────────────────┐
 │ GuitarCompanion (SwiftUI shell)                                                   │
 │   AppModel (@Observable, @MainActor) — wires services, exposes UI state           │
+│   StudioModel (@Observable) — guitar input, tuner, take recording, statistics     │
 │   Views: Sidebar · SongList · SongDetail (SeparationSetup/Progress, Practice,     │
-│          Mixer) ·                                                                 │
+│          Mixer, Takes) · Statistics · Guitar window (input, tuner, effects) ·     │
 │          TransportBar · Settings      Resources: en / el Localizable.strings      │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │ GuitarCompanionCore (no UI, fully unit-tested)                                    │
 │   Domain     Song, StemKind, MixerState (mute/solo/gain rules), ModelSelection,   │
 │              PracticePreset, LoopRegion, SavedLoop, PracticeSettings              │
-│   Import     AudioImporter (validate → sniff → decode → metadata → managed copy)  │
+│   Import     AudioImporter (validate → sniff → decode → metadata → managed copy), │
+│              URLDownloader (optional, user-installed yt-dlp, argv only)           │
 │   Library    LibraryStore (SQLite), LibraryManager (safe file ops),               │
 │              LibraryQuery (search/sort/sections), SeparationService               │
 │   Worker     WorkerProtocol (JSON Lines), WorkerClient (actor, child process),    │
 │              WorkerLocator (launch config, minimal env)                           │
 │   Audio      MultitrackPlayer (AVAudioEngine, sample-aligned transport, loops,    │
 │              speed/pitch), Waveform (Accelerate peak decimation)                  │
-│   Export     MixdownExporter (Accelerate, two-pass clip protection, WAV/FLAC)     │
+│   Analysis   TempoEstimator, KeyEstimator, ChordEstimator (Accelerate),           │
+│              SongAnalysis (detected + user corrections), TapTempo, ClickTrack     │
+│   Studio     PitchDetector (YIN) + TunerStream + TunerReading, GuitarRig          │
+│              (own AVAudioEngine: input → EQ → drive → delay → reverb → AU),       │
+│              RigSettings, AudioDevices (Core Audio), TakeRecorder, TakeRenderer   │
+│   Export     MixdownExporter (Accelerate, two-pass clip protection, WAV/FLAC/MP3, │
+│              optional speed/pitch via TimePitchRenderer), ExportSelection         │
 └──────────────────────────────────────┬────────────────────────────────────────────┘
                                        │ stdin/stdout JSON Lines (docs/WORKER_PROTOCOL.md)
 ┌──────────────────────────────────────▼────────────────────────────────────────────┐
@@ -47,6 +55,18 @@
 | 13 | **One `AVAudioUnitTimePitch` after the submix** | Speed and pitch act on the summed stems, so stems cannot drift apart. The playhead is derived from output frames × rate (re-anchored on each rate change), because the time-pitch unit reads ahead of what is heard. `reset()` on every start/seek drops stale audio. |
 | 14 | **Loops are scheduled, not seeked** | An A–B loop schedules identical segments on every node (~30 s of look-ahead, topped up on `.dataConsumed`), so every pass stays sample-aligned. Verified with phase-cancelling stems across loop boundaries. |
 | 15 | **Failed or cancelled model downloads leave nothing behind** | The engine diffs the model folder before and after a load and removes new partial files, so a retry starts clean. |
+| 16 | **Playhead uses the host clock in realtime** | The engine's render time disappears when macOS stops the engine for a device change; host time keeps running, so the player resumes at the right frame. |
+| 17 | **Worker `HOME` is `WorkerHome/` in the app folder** | MLX helpers write tuning and conversion caches under `$HOME`; they stay with the app's data and are removed with it. Demucs conversions go to `Models/demucs-mlx`. |
+| 18 | **MP3 through FFmpeg, optional** | macOS has no MP3 encoder. FFmpeg is found only in fixed install locations and run with an argument array; WAV/FLAC need nothing extra. |
+| 19 | **Music analysis in Swift with Accelerate, not in the worker** | No extra Python dependencies (librosa would pull numba/scipy); it is unit-tested with synthetic signals and runs without the worker. Tempo: spectral-flux onsets, autocorrelation with a prior around 120 BPM, joint period/phase comb search. Key: chroma vs. Krumhansl–Kessler profiles. Chords: triad templates + Viterbi. |
+| 20 | **The metronome is a click-track file scheduled like a stem** | It inherits sample-accurate sync, loops, crossfades and speed changes for free. Count-in delays every lane by N beats at the shared start time. |
+| 21 | **The guitar rig runs on its own `AVAudioEngine`** | On macOS an engine's input and output share one device unit (verified), so the rig cannot be bolted onto the player's engine without forcing both onto the interface. Both engines are clocked by host time, which is what aligns recordings. The player keeps working with no input device. |
+| 22 | **Takes are song-length files played as extra lanes** | A take is rendered once into song time (undo practice speed with 1/rate, undo transposition, resample to the stems' rate, pad to the song length). Playback then reuses the stem scheduler, so takes stay sample-aligned through seeks, loops and speed changes. Alignment: song time of the first captured sample = song time at record start + (capture host time − input latency − output latency − user correction − start host time) × rate. Any transport change ends the take. |
+| 23 | **Recording is disabled while an A–B loop is active** | A looped take would need one file per pass; the user clears the loop to record. |
+| 24 | **Practice time counts transport playing time only** | Sessions close on song change, a pause > 30 min or quit; sessions < 10 s are dropped. Stored in a `practice_sessions` SQLite table, never sent anywhere. |
+| 25 | **Embedded runtime = uv's python-build-standalone + locked wheels** | Relocatable by design (`@executable_path` install names), no build-machine paths, identical package versions to development (`uv export --locked`, `--require-hashes`). The locator prefers it over a development venv. |
+| 26 | **Re-signing updates wheel RECORD hashes for Mach-O files only** | `mlx-audio-io` verifies its extension against `RECORD`; codesigning legitimately changes the bytes. Limiting the refresh to Mach-O keeps every other modification detectable. |
+| 27 | **Web import shells out to a user-installed yt-dlp** | Keeps a fast-moving downloader out of the bundle and its licence/maintenance out of the app. Argument array, `--ignore-config`, no cookies or credentials, output path must stay inside a temporary folder, explicit permission confirmation. |
 
 ## Data layout
 
@@ -59,16 +79,19 @@
   Songs/<uuid>/artwork.<png|jpg>
   Songs/<uuid>/stems/<job-id>/    vocals.wav, instrumental.wav or the 6 stems (lossless)
   Songs/<uuid>/waveform-<job-id>.json   cached overview peaks
+  Songs/<uuid>/click-<hash>.wav    metronome track for the current beat grid
+  Songs/<uuid>/takes/<take-id>.wav recorded takes (mono, 24-bit, song length)
 ```
+
+Guitar rig settings and the tuner reference are stored in the app's user
+defaults (no credentials).
 
 ## Extension points (Phase 2+)
 
 * **More models**: add `ModelSpec` entries (4-stem Demucs, faster/higher-quality
   tiers); `StemKind`, presets, the mixer and export handle any stem set.
-* **Loop crossfade**: loop segments are scheduled per node, so a short fade
-  buffer can be inserted at the boundary without touching the clock.
-* **Guitar input (Phase 4)**: a separate input chain on the same engine
-  (`inputNode` → effects → main mixer); the stem graph is unchanged.
+* **Guitar input (Phase 4)**: implemented as a separate engine (decision 21);
+  more built-in effects go into `GuitarRig.connectChain()`.
 
 ## Toolchain notes (Command Line Tools only)
 

@@ -30,4 +30,14 @@ import Testing
         #expect(s.model(for: .vocals, tier: .max)?.id == "a")
         #expect(s.model(for: .band6, tier: .max) == nil)
     }
+
+    @Test func tierFallsBackToAnOfferedOneForTheMode() {
+        let s = ModelSelection(models: [model("v", .vocals, [.balanced]),
+                                        model("f", .band4, [.fast]), model("m", .band4, [.max])])
+        #expect(s.tier(for: .band4, preferring: .max) == .max)
+        // "balanced" is not offered for 4 stems: pick the best quality on offer.
+        #expect(s.tier(for: .band4, preferring: .balanced) == .max)
+        #expect(s.tier(for: .vocals, preferring: .fast) == .balanced)
+        #expect(s.tier(for: .band6, preferring: .balanced) == nil)
+    }
 }

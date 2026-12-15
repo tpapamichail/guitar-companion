@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -15,7 +16,9 @@ struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
             Group {
-                if let song = model.selectedSong {
+                if model.showStatistics {
+                    StatisticsView()
+                } else if let song = model.selectedSong {
                     SongDetailView(song: song)
                 } else {
                     EmptyLibraryView()
@@ -23,6 +26,16 @@ struct RootView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if model.loadedSongID != nil { TransportBar() }
+            }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        model.showGuitarPanel.toggle()
+                    } label: {
+                        Label(String(localized: "Guitar", bundle: .module), systemImage: "guitars")
+                    }
+                    .help(String(localized: "Guitar input, tuner and effects", bundle: .module))
+                }
             }
         }
         .fileImporter(isPresented: $model.isImporting, allowedContentTypes: Self.importTypes,
@@ -35,6 +48,7 @@ struct RootView: View {
             Task { await model.importFiles(audio) }
             return true
         }
+        .sheet(isPresented: $model.isURLImportPresented) { WebImportSheet() }
         .alert(item: $model.alert) { content in
             if content.offerLog {
                 Alert(title: Text(content.title), message: Text(content.message),
@@ -44,7 +58,13 @@ struct RootView: View {
                 Alert(title: Text(content.title), message: Text(content.message))
             }
         }
-        .onChange(of: model.selectedSongID) { _, _ in
+        .onChange(of: model.showGuitarPanel) { _, show in
+            guard show else { return }
+            openWindow(id: GuitarPanel.windowID)
+            model.showGuitarPanel = false
+        }
+        .onChange(of: model.selectedSongID) { _, new in
+            if new != nil { model.showStatistics = false }
             if let song = model.selectedSong, song.hasStems, model.job?.songID != song.id {
                 model.loadPlayer(for: song)
             }
@@ -59,14 +79,26 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        List(selection: $model.query.section) {
+        List(selection: $model.sidebarSelection) {
             Section(String(localized: "Library", bundle: .module)) {
                 Label(String(localized: "All Songs", bundle: .module), systemImage: "music.note.house")
-                    .tag(LibrarySection.all)
+                    .tag(SidebarItem.section(.all))
                 Label(String(localized: "Favorites", bundle: .module), systemImage: "star")
-                    .tag(LibrarySection.favorites)
+                    .tag(SidebarItem.section(.favorites))
                 Label(String(localized: "Recently Practiced", bundle: .module), systemImage: "clock")
-                    .tag(LibrarySection.recent)
+                    .tag(SidebarItem.section(.recent))
+            }
+            Section(String(localized: "Studio", bundle: .module)) {
+                Label(String(localized: "Practice Statistics", bundle: .module), systemImage: "chart.bar")
+                    .tag(SidebarItem.statistics)
+            }
+            let artists = LibraryQuery.artists(in: model.songs)
+            if !artists.isEmpty {
+                Section(String(localized: "Artists", bundle: .module)) {
+                    ForEach(artists, id: \.self) { name in
+                        Label(name, systemImage: "person").lineLimit(1).tag(SidebarItem.artist(name))
+                    }
+                }
             }
         }
         .listStyle(.sidebar)

@@ -22,4 +22,10 @@ public struct ModelSelection: Sendable {
     public func model(for mode: SeparationMode, tier: QualityTier) -> SeparationModel? {
         models.first { $0.mode == mode && $0.qualityTiers.contains(tier) }
     }
+
+    /// The preferred tier when the mode offers it, otherwise the highest quality on offer.
+    public func tier(for mode: SeparationMode, preferring preferred: QualityTier) -> QualityTier? {
+        let tiers = availableTiers(for: mode)
+        return tiers.contains(preferred) ? preferred : tiers.last
+    }
 }

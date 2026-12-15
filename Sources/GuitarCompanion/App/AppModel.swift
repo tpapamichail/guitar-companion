@@ -30,13 +30,34 @@ final class AppModel {
     private(set) var songs: [Song] = []
     var query = LibraryQuery()
     var selectedSongID: UUID?
+    /// Sidebar selection mapped onto the library query.
+    var sidebarSelection: SidebarItem? {
+        get {
+            if showStatistics { return .statistics }
+            return query.artist.map(SidebarItem.artist) ?? .section(query.section)
+        }
+        set {
+            switch newValue {
+            case .section(let section): query.section = section; query.artist = nil; showStatistics = false
+            case .artist(let name): query.section = .all; query.artist = name; showStatistics = false
+            case .statistics: showStatistics = true; studio.refreshStats()
+            case nil: break
+            }
+        }
+    }
+    var showStatistics = false
+    /// Guitar input, tuner, takes and statistics.
+    let studio = StudioModel()
+    var showGuitarPanel = false
     var visibleSongs: [Song] { query.apply(to: songs) }
     var selectedSong: Song? { songs.first { $0.id == selectedSongID } }
 
     // Models & separation
     private(set) var models: [SeparationModel] = []
     private(set) var workerStatus: WorkerStatus = .connecting
-    var mode: SeparationMode = .vocals
+    var mode: SeparationMode = .vocals {
+        didSet { quality = selection.tier(for: mode, preferring: quality) ?? quality }
+    }
     var quality: QualityTier = .balanced
     private(set) var job: Job?
     var selection: ModelSelection { ModelSelection(models: models) }
@@ -48,17 +69,27 @@ final class AppModel {
     private(set) var mixer: MixerState?
     private(set) var waveform: [Float] = []
     private(set) var loop: LoopRegion?
-    private(set) var practice = PracticeSettings()
+    var practice = PracticeSettings()
+    // Analysis (tempo, key, chords) of the loaded song.
+    var analysis: SongAnalysis?
+    var analysisInProgress = false
+    var analysisTask: Task<Void, Never>?
+    var clickTask: Task<Void, Never>?
+    var tapTempo = TapTempo()
 
     // Feedback
     var alert: AlertContent?
     var isImporting = false
+    /// Optional web import (yt-dlp installed separately).
+    var isURLImportPresented = false
+    var urlImportTask: Task<Void, Never>?
+    var ytDlp: URL? { ToolLocator.ytDlp() }
     private(set) var importInProgress = false
     private(set) var exportInProgress = false
 
     let paths: AppPaths
-    private let manager: LibraryManager
-    private let importer: AudioImporter
+    let manager: LibraryManager
+    let importer: AudioImporter
     private let client: WorkerClient?
     private var saveMixerTask: Task<Void, Never>?
     private var savePracticeTask: Task<Void, Never>?
@@ -80,14 +111,24 @@ final class AppModel {
         }
         importer = AudioImporter(paths: paths)
         if let launch = WorkerLocator.launch(paths: paths, environment: ProcessInfo.processInfo.environment,
-                                              info: Bundle.main.infoDictionary) {
+                                              info: Bundle.main.infoDictionary, resources: Bundle.main.resourceURL) {
             client = WorkerClient(launch: launch)
         } else {
             client = nil
             workerStatus = .unavailable(String(localized: "The AI worker is not configured. See README → Worker setup.", bundle: .module))
         }
-        player.onPlaybackFinished = { [weak self] in self?.isPlaying = false }
+        player.onPlaybackFinished = { [weak self] in
+            self?.studio.stopRecording()
+            self?.studio.playbackStopped()
+            self?.isPlaying = false
+        }
+        studio.app = self
         reloadSongs()
+        studio.refreshStats()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.studio.finishSession() }
+        }
         Task { await connectWorker() }
         #if DEBUG
         DebugAutomation.runIfRequested(self)
@@ -144,7 +185,7 @@ final class AppModel {
 
     func artworkURL(for song: Song) -> URL? { manager.artworkURL(for: song) }
 
-    private func save(_ song: Song) {
+    func save(_ song: Song) {
         do {
             try manager.store.upsert(song)
             if let index = songs.firstIndex(where: { $0.id == song.id }) { songs[index] = song }
@@ -216,6 +257,8 @@ final class AppModel {
     func loadPlayer(for song: Song) {
         guard song.hasStems else { return }
         if loadedSongID == song.id { return }
+        studio.stopRecording()
+        studio.finishSession()
         do {
             try player.load(stems: manager.stemURLs(for: song))
             let state = song.mixer ?? MixerState(stems: Array(song.stems.keys))
@@ -228,7 +271,9 @@ final class AppModel {
             player.loop = nil
             loadedSongID = song.id
             isPlaying = false
+            reloadTakes()
             loadWaveform(for: song)
+            prepareAnalysis(for: song)
         } catch {
             unloadPlayer()
             show(error)
@@ -236,6 +281,8 @@ final class AppModel {
     }
 
     func unloadPlayer() {
+        studio.stopRecording()
+        studio.finishSession()
         player.unload()
         loadedSongID = nil
         mixer = nil
@@ -243,6 +290,10 @@ final class AppModel {
         waveform = []
         loop = nil
         waveformTask?.cancel()
+        analysisTask?.cancel()
+        clickTask?.cancel()
+        analysis = nil
+        analysisInProgress = false
     }
 
     private func loadWaveform(for song: Song) {
@@ -267,18 +318,20 @@ final class AppModel {
     // MARK: - Practice: speed, pitch, loops
 
     func setRate(_ rate: Float) {
+        studio.stopRecording()
         player.rate = rate
         practice.rate = player.rate
         persistPractice()
     }
 
     func setPitch(_ semitones: Float) {
+        studio.stopRecording()
         player.pitchSemitones = semitones.rounded()
         practice.pitchSemitones = player.pitchSemitones
         persistPractice()
     }
 
-    private func persistPractice() {
+    func persistPractice() {
         guard let id = loadedSongID else { return }
         let settings = practice
         savePracticeTask?.cancel()
@@ -291,6 +344,7 @@ final class AppModel {
     }
 
     func setLoop(_ region: LoopRegion?) {
+        if region != nil { studio.stopRecording() }
         loop = region
         player.loop = region
     }
@@ -343,20 +397,62 @@ final class AppModel {
     func togglePlayback() {
         guard loadedSongID != nil else { return }
         if player.isPlaying {
+            studio.stopRecording()
             player.pause()
+            studio.playbackStopped()
         } else {
             player.play()
             markPracticed()
+            if let id = loadedSongID { studio.playbackStarted(song: id) }
         }
         isPlaying = player.isPlaying
     }
 
     func stopPlayback() {
+        studio.stopRecording()
         player.stop()
+        studio.playbackStopped()
         isPlaying = false
     }
 
-    func seek(to time: TimeInterval) { player.seek(to: time) }
+    func seek(to time: TimeInterval) {
+        studio.stopRecording()
+        player.seek(to: time)
+    }
+
+    // MARK: - Takes
+
+    /// Hands the loaded song's takes and their levels to the player.
+    func reloadTakes() {
+        guard let id = loadedSongID, let song = songs.first(where: { $0.id == id }) else { return }
+        do {
+            try player.setTakes(manager.takeURLs(for: song))
+            player.setTakeVolumes(Dictionary(uniqueKeysWithValues: song.takes.map { ($0.id, $0.effectiveVolume) }))
+        } catch {
+            show(error)
+        }
+    }
+
+    func updateTake(_ take: Take, in song: Song, _ change: (inout Take) -> Void) {
+        guard var current = songs.first(where: { $0.id == song.id }),
+              let index = current.takes.firstIndex(where: { $0.id == take.id }) else { return }
+        change(&current.takes[index])
+        save(current)
+        if current.id == loadedSongID {
+            player.setTakeVolumes(Dictionary(uniqueKeysWithValues: current.takes.map { ($0.id, $0.effectiveVolume) }))
+        }
+    }
+
+    func deleteTake(_ take: Take, in song: Song) {
+        guard let current = songs.first(where: { $0.id == song.id }) else { return }
+        do {
+            _ = try manager.deleteTake(take, from: current)
+            reloadSongs()
+            if current.id == loadedSongID { reloadTakes() }
+        } catch {
+            show(error)
+        }
+    }
 
     func updateMixer(_ transform: (inout MixerState) -> Void) {
         guard var state = mixer, let id = loadedSongID else { return }
@@ -380,50 +476,106 @@ final class AppModel {
 
     // MARK: - Export
 
-    enum ExportPreset { case currentMix, vocalsOnly, withoutVocals }
+    /// Render exports at the current practice speed and pitch.
+    var exportWithPracticeSettings = false
+    /// FFmpeg for MP3 export, if installed (optional).
+    let mp3Encoder = ToolLocator.ffmpeg()
 
-    func export(_ song: Song, preset: ExportPreset, format: ExportFormat) {
-        guard let base = (loadedSongID == song.id ? mixer : song.mixer) ?? (song.hasStems ? MixerState(stems: Array(song.stems.keys)) : nil)
-        else { return }
-        var state = base
-        switch preset {
-        case .currentMix: break
-        case .vocalsOnly:
-            for kind in state.stems { state[kind].isSoloed = false; state[kind].isMuted = kind != .vocals }
-        case .withoutVocals:
-            for kind in state.stems { state[kind].isSoloed = false; state[kind].isMuted = kind == .vocals }
-        }
+    private func exportMixer(for song: Song) -> MixerState? {
+        (loadedSongID == song.id ? mixer : song.mixer) ?? (song.hasStems ? MixerState(stems: Array(song.stems.keys)) : nil)
+    }
+
+    private var exportTempo: (rate: Float, pitch: Float) {
+        exportWithPracticeSettings ? (practice.rate, practice.pitchSemitones) : (1, 0)
+    }
+
+    func export(_ song: Song, selection: ExportSelection, format: ExportFormat) {
+        guard let base = exportMixer(for: song) else { return }
+        let tempo = exportTempo
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [format == .wav ? .wav : UTType(filenameExtension: "flac") ?? .audio]
-        let suffix = switch preset {
-        case .currentMix: "Mix"
-        case .vocalsOnly: "Vocals"
-        case .withoutVocals: "Backing"
-        }
-        panel.nameFieldStringValue = "\(song.title) - \(suffix).\(format.fileExtension)"
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .audio]
+        panel.nameFieldStringValue = selection.fileName(song: song.title, format: format, speed: tempo.rate)
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return }
+        runExport(song, jobs: [(selection.mixer(from: base), destination)], format: format, tempo: tempo,
+                  reveal: destination)
+    }
 
+    /// Every stem as its own file, in a new folder (existing files are never replaced).
+    func exportAllStems(_ song: Song, format: ExportFormat) {
+        guard let base = exportMixer(for: song) else { return }
+        let tempo = exportTempo
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export Here", bundle: .module)
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        var folder = parent.appendingPathComponent("\(song.title) - Stems", isDirectory: true)
+        var n = 2
+        while FileManager.default.fileExists(atPath: folder.path) {
+            folder = parent.appendingPathComponent("\(song.title) - Stems \(n)", isDirectory: true); n += 1
+        }
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) } catch { show(error); return }
+        let jobs = base.stems.map { kind in
+            (ExportSelection.stem(kind).mixer(from: base),
+             folder.appendingPathComponent(ExportSelection.stem(kind).fileName(song: song.title, format: format, speed: tempo.rate)))
+        }
+        runExport(song, jobs: jobs, format: format, tempo: tempo, reveal: folder)
+    }
+
+    private func runExport(_ song: Song, jobs: [(MixerState, URL)], format: ExportFormat,
+                           tempo: (rate: Float, pitch: Float), reveal: URL) {
         let stems = manager.stemURLs(for: song)
-        let mix = state
+        let encoder = mp3Encoder
         exportInProgress = true
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<ExportReport, Error> in
-                Result { try MixdownExporter.export(stems: stems, mixer: mix, to: destination, format: format) }
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<[ExportReport], Error> in
+                Result {
+                    try jobs.map { mix, url in
+                        try MixdownExporter.export(stems: stems, mixer: mix, to: url, format: format,
+                                                   rate: tempo.rate, pitchSemitones: tempo.pitch, encoder: encoder)
+                    }
+                }
             }.value
             exportInProgress = false
             switch result {
-            case .success(let report):
-                if report.normalizationGain < 1 {
-                    let db = 20 * log10(report.normalizationGain)
+            case .success(let reports):
+                if let lowest = reports.map(\.normalizationGain).min(), lowest < 1 {
                     alert = AlertContent(title: String(localized: "Export complete", bundle: .module),
-                                         message: String(format: String(localized: "The mix would have clipped, so it was lowered by %.1f dB.", bundle: .module), -db))
+                                         message: String(format: String(localized: "The mix would have clipped, so it was lowered by %.1f dB.", bundle: .module), -20 * log10(lowest)))
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([destination])
+                NSWorkspace.shared.activateFileViewerSelecting([reveal])
             case .failure(let error):
                 show(error)
             }
         }
+    }
+
+    // MARK: - Saved mixes
+
+    func saveCurrentMix() {
+        guard let mixer, let id = loadedSongID, var song = songs.first(where: { $0.id == id }) else { return }
+        song.mixes.append(SavedMix(name: song.nextMixName(prefix: String(localized: "Mix", bundle: .module)), mixer: mixer))
+        save(song)
+    }
+
+    func apply(_ mix: SavedMix) {
+        updateMixer { $0 = $0.applying(mix) }
+    }
+
+    func rename(_ mix: SavedMix, to name: String, in song: Song) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, var current = songs.first(where: { $0.id == song.id }),
+              let index = current.mixes.firstIndex(where: { $0.id == mix.id }) else { return }
+        current.mixes[index].name = trimmed
+        save(current)
+    }
+
+    func delete(_ mix: SavedMix, in song: Song) {
+        guard var current = songs.first(where: { $0.id == song.id }) else { return }
+        current.mixes.removeAll { $0.id == mix.id }
+        save(current)
     }
 
     // MARK: - Helpers
@@ -432,11 +584,17 @@ final class AppModel {
         NSWorkspace.shared.activateFileViewerSelecting([paths.logs.appendingPathComponent("worker.log")])
     }
 
-    private func show(_ error: Error) {
+    func show(_ error: Error) {
         log.error("\(error.localizedDescription, privacy: .public)")
         alert = AlertContent(title: String(localized: "Something went wrong", bundle: .module),
                              message: error.localizedDescription)
     }
+}
+
+enum SidebarItem: Hashable {
+    case section(LibrarySection)
+    case artist(String)
+    case statistics
 }
 
 struct AlertContent: Identifiable {

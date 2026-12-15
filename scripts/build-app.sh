@@ -2,16 +2,19 @@
 # Builds "Guitar Companion.app" (arm64) from the Swift package.
 # No Xcode required: uses SwiftPM from the Command Line Tools and ad-hoc signing.
 #
-#   scripts/build-app.sh            # release build into build/
+#   scripts/build-app.sh                  # release build into build/, uses worker/.venv
 #   CONFIG=debug scripts/build-app.sh
+#   EMBED_WORKER=1 scripts/build-app.sh   # self-contained: embeds the Python runtime (~1 GB)
+#   EMBED_WORKER=1 WORKER_FLAGS=--without-converter scripts/build-app.sh   # vocals model only (~350 MB)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 CONFIG="${CONFIG:-release}"
+EMBED_WORKER="${EMBED_WORKER:-0}"
 APP="$ROOT/build/Guitar Companion.app"
 PYTHON="$ROOT/worker/.venv/bin/python"
 
-if [[ ! -x "$PYTHON" ]]; then
+if [[ "$EMBED_WORKER" != "1" && ! -x "$PYTHON" ]]; then
   echo "Worker environment missing; running scripts/setup-worker.sh" >&2
   "$ROOT/scripts/setup-worker.sh"
 fi
@@ -24,6 +27,14 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/GuitarCompanion" "$APP/Contents/MacOS/GuitarCompanion"
 cp -R "$BIN/GuitarCompanion_GuitarCompanion.bundle" "$APP/Contents/Resources/"
 [[ -f "$ROOT/Resources/AppIcon.icns" ]] && cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+
+# Development builds point at worker/.venv; self-contained builds carry their own runtime
+# and must not record a path from the build machine.
+WORKER_KEY="  <key>GCWorkerPython</key><string>$PYTHON</string>"
+if [[ "$EMBED_WORKER" == "1" ]]; then
+  "$ROOT/scripts/bundle-worker.sh" "$APP/Contents/Resources/worker" ${WORKER_FLAGS:-}
+  WORKER_KEY=""
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -44,10 +55,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
-  <key>GCWorkerPython</key><string>$PYTHON</string>
+  <key>NSMicrophoneUsageDescription</key><string>Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.</string>
+$WORKER_KEY
 </dict>
 </plist>
 PLIST
+mkdir -p "$APP/Contents/Resources/el.lproj" "$APP/Contents/Resources/en.lproj"
+cat > "$APP/Contents/Resources/el.lproj/InfoPlist.strings" <<'STRINGS'
+"NSMicrophoneUsageDescription" = "Το Guitar Companion ακούει την είσοδο της κιθάρας σας για το κουρδιστήρι, το monitoring και την εγγραφή. Ο ήχος μένει σε αυτό το Mac.";
+STRINGS
+cat > "$APP/Contents/Resources/en.lproj/InfoPlist.strings" <<'STRINGS'
+"NSMicrophoneUsageDescription" = "Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.";
+STRINGS
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --sign - --timestamp=none "$APP"
 echo "Built: $APP"

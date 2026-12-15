@@ -11,11 +11,15 @@ struct PracticeView: View {
             HStack {
                 Label(String(localized: "Practice", bundle: .module), systemImage: "metronome")
                     .font(.title2.weight(.semibold))
+                CurrentChordView()
                 Spacer()
                 LoopControls()
             }
             WaveformView()
                 .frame(height: 92)
+            ChordLaneView()
+                .frame(height: 26)
+            TempoKeyBar()
             HStack(alignment: .top, spacing: 28) {
                 SpeedControl()
                 PitchControl()
@@ -102,8 +106,179 @@ struct WaveformView: View {
         } else {
             context.fill(Path(CGRect(x: 0, y: mid - 0.5, width: size.width, height: 1)), with: .color(.secondary))
         }
+        if let analysis = model.analysis {
+            // Beat grid ticks along the top edge; bar starts are taller.
+            let beats = analysis.beatTimes(duration: duration)
+            if size.width / CGFloat(max(beats.count, 1)) >= 3 {
+                var ticks = Path(), bars = Path()
+                for (index, time) in beats.enumerated() {
+                    let bx = size.width * time / duration
+                    if analysis.isDownbeat(index: index) { bars.addRect(CGRect(x: bx, y: 0, width: 1, height: 9)) }
+                    else { ticks.addRect(CGRect(x: bx, y: 0, width: 1, height: 4)) }
+                }
+                context.fill(ticks, with: .color(.secondary.opacity(0.5)))
+                context.fill(bars, with: .color(.secondary.opacity(0.9)))
+            }
+        }
         let x = size.width * progress
         context.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
+    }
+}
+
+/// Detected chords under the waveform; faint when uncertain. Click to jump.
+struct ChordLaneView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        GeometryReader { geo in
+            if let analysis = model.analysis {
+                let duration = max(model.player.duration, 0.001)
+                Canvas { context, size in
+                    for segment in analysis.chords {
+                        guard let chord = segment.chord else { continue }
+                        let rect = CGRect(x: size.width * segment.start / duration, y: 2,
+                                          width: max(1, size.width * (segment.end - segment.start) / duration - 1),
+                                          height: size.height - 4)
+                        let alpha = 0.25 + 0.55 * segment.confidence
+                        context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Theme.accent.opacity(alpha * 0.45)))
+                        let label = Text(chord.transposed(by: model.transposition).name)
+                            .font(.caption2.weight(.semibold)).foregroundColor(.primary.opacity(alpha + 0.2))
+                        var resolved = context.resolve(label)
+                        if resolved.measure(in: rect.size).width + 4 > rect.width {
+                            // Narrow segment: try a smaller size before giving up on the name.
+                            resolved = context.resolve(Text(chord.transposed(by: model.transposition).name)
+                                .font(.system(size: 8, weight: .semibold)).foregroundColor(.primary.opacity(alpha + 0.2)))
+                        }
+                        if resolved.measure(in: rect.size).width + 2 <= rect.width {
+                            context.draw(resolved, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    let time = Double(location.x / max(geo.size.width, 1)) * duration
+                    if let segment = analysis.chord(at: time) { model.seek(to: segment.start) }
+                }
+                .help(String(localized: "Detected chords (estimates; faint = less certain). Click to jump.", bundle: .module))
+            } else if model.analysisInProgress {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Analysing tempo, key and chords…", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// The chord at the playhead, large, with the next one.
+struct CurrentChordView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
+            if let analysis = model.analysis {
+                let now = model.player.currentTime
+                let current = analysis.chord(at: now)
+                let next = analysis.chords.first { $0.start > now && $0.chord != nil && $0.chord != current?.chord }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(current?.chord?.transposed(by: model.transposition).name ?? "–")
+                        .font(.title.weight(.bold)).monospaced()
+                        .foregroundStyle(Theme.accent.opacity(0.4 + 0.6 * (current?.confidence ?? 0)))
+                    if let chord = next?.chord {
+                        Text("→ \(chord.transposed(by: model.transposition).name)").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.leading, 12)
+                .accessibilityLabel(Text("Current chord", bundle: .module))
+            }
+        }
+    }
+}
+
+/// Tempo, beat grid, key, metronome and count-in, with manual correction.
+struct TempoKeyBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let analysis = model.analysis {
+            HStack(spacing: 14) {
+                tempo(analysis).fixedSize()
+                key(analysis).fixedSize()
+                Spacer(minLength: 0)
+                metronome.fixedSize()
+            }
+            .font(.callout)
+        }
+    }
+
+    private func tempo(_ analysis: SongAnalysis) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "metronome").foregroundStyle(.secondary)
+            Text(String(format: "%@%.0f BPM", analysis.bpmOverride == nil && analysis.bpmConfidence < 0.5 ? "≈" : "", analysis.bpm))
+                .monospacedDigit().fontWeight(.semibold)
+                .help(analysis.bpmOverride != nil ? String(localized: "Set by you", bundle: .module)
+                      : String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .module),
+                               Int(analysis.bpmConfidence * 100)))
+            Menu {
+                Button(String(localized: "Half Tempo", bundle: .module)) { model.halveTempo() }
+                Button(String(localized: "Double Tempo", bundle: .module)) { model.doubleTempo() }
+                Button(String(localized: "+1 BPM", bundle: .module)) { model.setTempo(analysis.bpm.rounded() + 1) }
+                Button(String(localized: "−1 BPM", bundle: .module)) { model.setTempo(analysis.bpm.rounded() - 1) }
+                Divider()
+                Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
+                Divider()
+                Button(String(localized: "Reset to Detected", bundle: .module)) { model.resetAnalysisCorrections() }
+                    .disabled(!analysis.hasCorrections)
+                Button(String(localized: "Analyse Again", bundle: .module)) { model.reanalyze() }
+            } label: { Image(systemName: "slider.horizontal.3") }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help(String(localized: "Correct tempo and beat grid", bundle: .module))
+            Button(String(localized: "Tap", bundle: .module)) { model.tap() }
+                .help(String(localized: "Tap along to set the tempo (T)", bundle: .module))
+        }
+    }
+
+    private func key(_ analysis: SongAnalysis) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "music.quarternote.3").foregroundStyle(.secondary)
+            Menu {
+                ForEach(MusicalKey.all, id: \.self) { key in
+                    Button { model.setKey(key) } label: {
+                        if key == analysis.key { Label(key.name, systemImage: "checkmark") } else { Text(key.name) }
+                    }
+                }
+            } label: {
+                if let key = analysis.key {
+                    let heard = key.transposed(by: model.transposition)
+                    Text(model.transposition == 0 ? key.name : "\(key.shortName) → \(heard.shortName)")
+                } else {
+                    Text("Key unknown", bundle: .module)
+                }
+            }
+            .help(analysis.keyOverride != nil ? String(localized: "Set by you", bundle: .module)
+                  : String(format: String(localized: "Detected, confidence %d%%. Relative major/minor keys are easily confused.", bundle: .module),
+                           Int(analysis.keyConfidence * 100)))
+        }
+    }
+
+    private var metronome: some View {
+        HStack(spacing: 8) {
+            Toggle(isOn: Binding(get: { model.practice.metronome }, set: { model.setMetronome($0) })) {
+                Label(String(localized: "Click", bundle: .module), systemImage: model.practice.metronome ? "metronome.fill" : "metronome")
+            }
+            .toggleStyle(.button)
+            .fixedSize()
+            .help(String(localized: "Metronome on the beat grid (K)", bundle: .module))
+            Slider(value: Binding(get: { Double(model.practice.clickVolume) }, set: { model.setClickVolume(Float($0)) }), in: 0...1)
+                .frame(width: 70)
+                .accessibilityLabel(Text("Metronome volume", bundle: .module))
+            Picker(selection: Binding(get: { model.practice.countInBars }, set: { model.setCountIn(bars: $0) })) {
+                Text("No count-in", bundle: .module).tag(0)
+                Text("Count-in 1 bar", bundle: .module).tag(1)
+                Text("Count-in 2 bars", bundle: .module).tag(2)
+            } label: { EmptyView() }
+            .labelsHidden().fixedSize()
+        }
     }
 }
 

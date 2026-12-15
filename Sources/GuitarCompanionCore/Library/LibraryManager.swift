@@ -44,6 +44,39 @@ public struct LibraryManager: Sendable {
         song.stems.compactMapValues { resolve($0, in: song) }
     }
 
+    // MARK: - Takes
+
+    public func relativeTakePath(_ id: UUID) -> String { "takes/\(id.uuidString).wav" }
+
+    /// Where a new take is written; creates the takes folder.
+    public func newTakeURL(for song: Song, id: UUID) throws -> URL {
+        let url = paths.songDirectory(for: song.id).appendingPathComponent(relativeTakePath(id))
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Existing take files, keyed by take.
+    public func takeURLs(for song: Song) -> [UUID: URL] {
+        var result: [UUID: URL] = [:]
+        for take in song.takes {
+            if let url = resolve(take.fileName, in: song), FileManager.default.fileExists(atPath: url.path) {
+                result[take.id] = url
+            }
+        }
+        return result
+    }
+
+    /// Removes a take from the song and deletes its file (only inside the song directory).
+    public func deleteTake(_ take: Take, from song: Song) throws -> Song {
+        var updated = song
+        updated.takes.removeAll { $0.id == take.id }
+        try store.upsert(updated)
+        if let url = resolve(take.fileName, in: song), FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+        return updated
+    }
+
     /// Resolves a stored relative path, rejecting anything outside the song directory.
     private func resolve(_ relative: String, in song: Song) -> URL? {
         let directory = paths.songDirectory(for: song.id).standardizedFileURL

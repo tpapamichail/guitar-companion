@@ -9,6 +9,7 @@ from __future__ import annotations
 import gc
 import importlib
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -36,6 +37,10 @@ class MLXBackend:
         self.model_dir = Path(model_dir)
         self.model_dir.mkdir(parents=True, exist_ok=True)
         self._separator = None
+        # Demucs conversions default to ~/.cache; keep them with the other
+        # models, and never adopt weights from caches outside the model dir.
+        os.environ["MLX_AUDIO_SEPARATOR_DEMUCS_CACHE_DIR"] = str(self.model_dir / "demucs-mlx")
+        os.environ["MLX_AUDIO_SEPARATOR_NO_LEGACY_CACHE"] = "1"
 
     def load(self, filename: str, on_progress: ProgressCallback, token: CancelToken) -> None:
         from mlx_audio_separator import Separator

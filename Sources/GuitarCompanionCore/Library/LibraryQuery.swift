@@ -13,11 +13,27 @@ public struct LibraryQuery: Equatable, Sendable {
     public var section: LibrarySection
     public var search: String
     public var sort: LibrarySort
+    /// Only songs by this artist (case-insensitive), or all when nil.
+    public var artist: String?
 
-    public init(section: LibrarySection = .all, search: String = "", sort: LibrarySort = .dateImported) {
+    public init(section: LibrarySection = .all, search: String = "", sort: LibrarySort = .dateImported,
+                artist: String? = nil) {
         self.section = section
         self.search = search
         self.sort = sort
+        self.artist = artist
+    }
+
+    /// Distinct artist names for the sidebar (first spelling wins), sorted.
+    public static func artists(in songs: [Song]) -> [String] {
+        var seen: [String: String] = [:]
+        for song in songs {
+            let name = song.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let key = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            if seen[key] == nil { seen[key] = name }
+        }
+        return seen.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     public func apply(to songs: [Song]) -> [Song] {
@@ -26,6 +42,12 @@ public struct LibraryQuery: Equatable, Sendable {
         case .all: break
         case .favorites: result = result.filter(\.isFavorite)
         case .recent: result = result.filter { $0.lastPracticed != nil }
+        }
+        if let artist {
+            result = result.filter {
+                $0.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .compare(artist, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }
         }
         let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !needle.isEmpty {

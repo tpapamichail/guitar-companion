@@ -38,6 +38,10 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     public var lastPracticed: Date?
     public var loops: [SavedLoop] = []
     public var practice = PracticeSettings()
+    public var mixes: [SavedMix] = []
+    public var analysis: SongAnalysis?
+    /// Guitar recordings aligned to the song, newest last.
+    public var takes: [Take] = []
 
     public init(id: UUID, title: String, artist: String, album: String, durationSeconds: Double,
                 sampleRate: Double, sourceFileName: String, originalPath: String,
@@ -55,6 +59,11 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var hasStems: Bool { !stems.isEmpty }
+
+    /// Folder (relative to the song directory) holding the current stems.
+    public var stemsFolder: String? {
+        stems.values.sorted().first.map { ($0 as NSString).deletingLastPathComponent }
+    }
 
     /// Tolerates documents written by earlier versions (missing newer keys).
     public init(from decoder: Decoder) throws {
@@ -76,5 +85,8 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         lastPracticed = try c.decodeIfPresent(Date.self, forKey: .lastPracticed)
         loops = try c.decodeIfPresent([SavedLoop].self, forKey: .loops) ?? []
         practice = try c.decodeIfPresent(PracticeSettings.self, forKey: .practice) ?? PracticeSettings()
+        mixes = try c.decodeIfPresent([SavedMix].self, forKey: .mixes) ?? []
+        analysis = try c.decodeIfPresent(SongAnalysis.self, forKey: .analysis)
+        takes = try c.decodeIfPresent([Take].self, forKey: .takes) ?? []
     }
 }

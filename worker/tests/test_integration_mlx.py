@@ -127,3 +127,25 @@ def test_worker_separates_six_stems_on_gpu(tmp_path, model_dir):
         assert proc.wait(30) == 0
     finally:
         proc.kill()
+
+
+@pytest.mark.parametrize("model_id", ["htdemucs", "htdemucs-ft"])
+def test_worker_separates_four_stems_on_gpu(tmp_path, model_dir, model_id):
+    from gc_worker.catalog import converter_available, find_model, is_installed
+    if not is_installed(find_model(model_id), model_dir) and not converter_available():
+        pytest.skip(f"{model_id} not converted and the converter extra is not installed")
+    song = tmp_path / "band.wav"
+    make_wav(song, seconds=20)
+    proc = spawn(model_dir)
+    try:
+        send(proc, {"type": "separate", "id": "d", "input": str(song),
+                    "output_dir": str(tmp_path / "stems4"), "model": model_id})
+        result, events = read_until(proc, {"result", "error", "cancelled"})
+        assert result["type"] == "result", events[-3:]
+        assert list(result["stems"]) == ["vocals", "drums", "bass", "other"]
+        assert {frames(p) for p in result["stems"].values()} == {frames(str(song))}
+        assert is_installed(find_model(model_id), model_dir)
+        send(proc, {"type": "shutdown", "id": "s"})
+        assert proc.wait(30) == 0
+    finally:
+        proc.kill()

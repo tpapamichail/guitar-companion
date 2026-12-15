@@ -10,7 +10,10 @@ dependencies = [
 [project.optional-dependencies]
 # Needed only to convert PyTorch checkpoints (e.g. BS-Roformer-SW) to MLX
 # safetensors once. Loaded with torch.load(weights_only=True).
-convert = ["torch>=2.6"]
+convert = [
+    "demucs>=4.0",
+    "torch>=2.6",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]

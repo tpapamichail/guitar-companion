@@ -13,6 +13,20 @@ import Testing
         return [a, b, c]
     }
 
+    @Test func filterByArtistIgnoresCaseAndCombinesWithSearch() {
+        var extra = sampleSong(title: "Shine On", imported: Date(timeIntervalSince1970: 4))
+        extra.artist = "floyd tribute"
+        let all = songs() + [extra]
+        #expect(LibraryQuery(artist: "Floyd Tribute").apply(to: all).map(\.title) == ["Shine On", "Wish You Were Here"])
+        #expect(LibraryQuery(search: "wish", artist: "Floyd Tribute").apply(to: all).map(\.title) == ["Wish You Were Here"])
+    }
+
+    @Test func artistListIsUniqueSortedAndSkipsUnknown() {
+        var unknown = sampleSong(title: "Demo"); unknown.artist = "  "
+        var dup = sampleSong(title: "Other"); dup.artist = "practice trio"
+        #expect(LibraryQuery.artists(in: songs() + [unknown, dup]) == ["Floyd Tribute", "Practice Trio", "Ελληνική Μπάντα"])
+    }
+
     @Test func allSortedByDateImportedNewestFirst() {
         #expect(LibraryQuery().apply(to: songs()).map(\.title) == ["Wish You Were Here", "Blues in A", "Άσπρη Μέρα"])
     }

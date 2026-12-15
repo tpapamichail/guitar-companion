@@ -53,4 +53,35 @@ import Testing
         tampered.stems = [.vocals: "../../../etc/passwd"]
         #expect(manager.stemURLs(for: tampered).isEmpty)
     }
+
+    @Test func storesTakesInsideTheSongDirectory() async throws {
+        let (root, paths, store, manager, song, _) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID()
+        let url = try manager.newTakeURL(for: song, id: id)
+        #expect(url == paths.songDirectory(for: song.id).appendingPathComponent("takes/\(id.uuidString).wav"))
+        #expect(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path))
+        try writeTone(to: url)
+        var updated = song
+        let take = Take(id: id, name: "Take 1", fileName: manager.relativeTakePath(id), date: Date(), start: 0, end: 1, rate: 1)
+        updated.takes = [take]
+        try store.upsert(updated)
+        #expect(manager.takeURLs(for: updated) == [id: url])
+
+        let after = try manager.deleteTake(take, from: updated)
+        #expect(after.takes.isEmpty)
+        #expect(try store.allSongs().first?.takes.isEmpty == true)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func refusesTakePathsThatEscapeTheSongDirectory() async throws {
+        let (root, _, _, manager, song, original) = try await setUp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var tampered = song
+        let take = Take(id: UUID(), name: "x", fileName: "../../original.wav", date: Date(), start: 0, end: 1, rate: 1)
+        tampered.takes = [take]
+        #expect(manager.takeURLs(for: tampered).isEmpty)
+        _ = try manager.deleteTake(take, from: tampered)
+        #expect(FileManager.default.fileExists(atPath: original.path))
+    }
 }
