@@ -4,30 +4,6 @@ import Testing
 @testable import GuitarCompanionCore
 
 @Suite struct VocalLevelerTests {
-    /// dB RMS of channel 0 over [from, to) seconds.
-    func level(_ url: URL, _ from: Double, _ to: Double) throws -> Double {
-        let file = try AVAudioFile(forReading: url)
-        let sr = file.processingFormat.sampleRate
-        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
-        try file.read(into: buffer)
-        let x = buffer.floatChannelData![0]
-        let a = Int(from * sr), b = Int(to * sr)
-        var sum: Double = 0
-        for i in a..<b { sum += Double(x[i] * x[i]) }
-        return 10 * log10(sum / Double(b - a) + 1e-20)
-    }
-
-    func peak(_ url: URL) throws -> Float {
-        let file = try AVAudioFile(forReading: url)
-        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
-        try file.read(into: buffer)
-        var p: Float = 0
-        for c in 0..<Int(buffer.format.channelCount) {
-            for i in 0..<Int(buffer.frameLength) { p = max(p, abs(buffer.floatChannelData![c][i])) }
-        }
-        return p
-    }
-
     /// Phrases (2 s each) with silence between: loud, quiet, loud, very quiet.
     let phrases: [(start: Double, amplitude: Float)] = [(0, 0.9), (3, 0.09), (6, 0.6), (9, 0.07)]
 
@@ -46,11 +22,11 @@ import Testing
         let original = try Data(contentsOf: input)
         try VocalLeveler.render(input, to: output)
 
-        let before = try phrases.map { try level(input, $0.start + 0.5, $0.start + 1.5) }
-        let after = try phrases.map { try level(output, $0.start + 0.5, $0.start + 1.5) }
+        let before = try phrases.map { try audioLevelDB(input, $0.start + 0.5, $0.start + 1.5) }
+        let after = try phrases.map { try audioLevelDB(output, $0.start + 0.5, $0.start + 1.5) }
         #expect(before.max()! - before.min()! > 20)
         #expect(after.max()! - after.min()! < 4, "phrase levels after (dB): \(after)")
-        #expect(try peak(output) <= 1)
+        #expect(try audioPeak(output) <= 1)
         #expect(try Data(contentsOf: input) == original)  // the stem itself is never changed
     }
 
@@ -63,7 +39,7 @@ import Testing
             return t < 2 ? 0.3 * sin(Float(2 * .pi * 220 * t)) : 0.0005 * Float.random(in: -1...1)
         }
         try VocalLeveler.render(input, to: output)
-        let hissBefore = try level(input, 3, 5.5), hissAfter = try level(output, 3, 5.5)
+        let hissBefore = try audioLevelDB(input, 3, 5.5), hissAfter = try audioLevelDB(output, 3, 5.5)
         #expect(hissAfter < hissBefore + 1, "hiss \(hissBefore) → \(hissAfter) dB")
     }
 

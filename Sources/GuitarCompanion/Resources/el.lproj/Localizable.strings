@@ -275,6 +275,8 @@
 "Download media you may use (needs yt-dlp and FFmpeg)" = "Λήψη υλικού που επιτρέπεται να χρησιμοποιήσετε (χρειάζεται yt-dlp και FFmpeg)";
 "From the Web…" = "Από το web…";
 
+"Steady music during vocals" = "Σταθερή μουσική όταν μπαίνει η φωνή";
+"Gently lifts the backing when it dips during singing. Applies to playback, Backing Track and Current Mix exports." = "Ενισχύει απαλά τη συνοδεία όταν χαμηλώνει με τη φωνή. Ισχύει στην αναπαραγωγή και στην εξαγωγή της συνοδείας ή της τρέχουσας μίξης.";
 "Even out vocal volume" = "Εξομάλυνση έντασης φωνής";
 "Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed." = "Ανεβάζει τις σιγανές φράσεις της φωνής και συγκρατεί τις δυνατές κατά την ακρόαση. Το αρχείο του stem δεν αλλάζει.";
 "No matches" = "Δεν βρέθηκαν αποτελέσματα";

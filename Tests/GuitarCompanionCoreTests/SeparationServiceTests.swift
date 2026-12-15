@@ -48,6 +48,7 @@ private struct Fixture {
                                                    initialPreset: .withoutVocals) { _ in }
         #expect(updated.title == "Renamed")
         #expect(updated.mixer?[.vocals].isMuted == true)
+        #expect(updated.mixer?.stabilizeBacking == true)
         #expect(try f.store.allSongs() == [updated])
     }
 

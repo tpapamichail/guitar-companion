@@ -99,6 +99,7 @@ final class AppModel {
     var urlImportTask: Task<Void, Never>?
     /// True while the leveled vocals copy is being rendered.
     var isLevelingVocals = false
+    var backingTask: Task<Void, Never>?
     /// yt-dlp, usable only together with FFmpeg (audio is decoded to WAV).
     var ytDlp: URL? { ToolLocator.ffmpeg() == nil ? nil : ToolLocator.ytDlp() }
     private(set) var importInProgress = false
@@ -344,6 +345,8 @@ final class AppModel {
         studio.stopRecording()
         studio.finishSession()
         do {
+            backingTask?.cancel()
+            backingTask = nil
             try player.load(stems: manager.stemURLs(for: song))
             let state = song.mixer ?? MixerState(stems: Array(song.stems.keys))
             mixer = state
@@ -358,6 +361,7 @@ final class AppModel {
             reloadTakes()
             loadWaveform(for: song)
             prepareAnalysis(for: song)
+            if state.stabilizeBacking { playBacking(stabilized: true, for: song) }
             if state.vocalLeveling { playVocals(leveled: true, for: song) }
         } catch {
             unloadPlayer()
@@ -368,6 +372,8 @@ final class AppModel {
     func unloadPlayer() {
         studio.stopRecording()
         studio.finishSession()
+        backingTask?.cancel()
+        backingTask = nil
         player.unload()
         loadedSongID = nil
         mixer = nil
@@ -541,9 +547,18 @@ final class AppModel {
 
     func updateMixer(_ transform: (inout MixerState) -> Void) {
         guard var state = mixer, let id = loadedSongID else { return }
+        let previous = state
         transform(&state)
         mixer = state
         player.apply(state)
+        if let song = songs.first(where: { $0.id == id }) {
+            if state.stabilizeBacking != previous.stabilizeBacking {
+                playBacking(stabilized: state.stabilizeBacking, for: song)
+            }
+            if state.vocalLeveling != previous.vocalLeveling {
+                playVocals(leveled: state.vocalLeveling, for: song)
+            }
+        }
         saveMixerTask?.cancel()
         saveMixerTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))

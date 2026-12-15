@@ -12,6 +12,7 @@ public enum ExportSelection: Hashable, Sendable {
         case .currentMix:
             return current
         case .vocalsOnly:
+            state.stabilizeBacking = false
             for kind in state.stems { state[kind].isSoloed = false; state[kind].isMuted = kind != .vocals }
         case .withoutVocals:
             for kind in state.stems { state[kind].isSoloed = false; state[kind].isMuted = kind == .vocals }

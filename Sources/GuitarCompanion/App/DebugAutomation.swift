@@ -76,6 +76,9 @@ enum DebugAutomation {
             } else {
                 model.updateMixer { $0[.instrumental].isMuted = true; $0[.vocals].volume = 0.7 }
                 let before = model.player.currentTime
+                model.updateMixer { $0.stabilizeBacking = true }
+                for _ in 0..<200 where model.backingTask != nil { try? await Task.sleep(for: .milliseconds(50)) }
+                report("steady backing on=\(model.mixer?.stabilizeBacking == true) playing=\(model.player.isPlaying)")
                 model.setVocalLeveling(true)
                 try? await Task.sleep(for: .milliseconds(100))
                 let busy = model.isLevelingVocals

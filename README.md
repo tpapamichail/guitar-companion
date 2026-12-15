@@ -24,11 +24,16 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
 * **6-stem separation** — vocals, drums, bass, guitar, piano, other — with
   BS-RoFormer SW. Its PyTorch checkpoint is downloaded once (~700 MB) and
   converted locally to MLX; separation itself runs on MLX only.
-  Measured: 3-minute song in ~23 s, peak memory ~7.3 GB (unified, GPU included).
+  Both SW modes blend predictions every 3.1 s across roughly 9.3 s windows.
+  The extra overlap takes more GPU time. On two 32 s clips, separation took
+  about 9 s per clip with the model loaded, up from 4–5 s at the previous stride.
 * **4-stem separation** (vocals, drums, bass, other) with HT-Demucs: *Fast*
   (`htdemucs`, 84 MB) or *Maximum quality* (`htdemucs_ft`, bag of 4 models,
   336 MB). Both separate a 60 s clip in ~5.5 s; the fine-tuned bag measured
   0.1–0.6 dB better per stem on our test mix.
+* **Steady music during vocals** applies a shared, peak-aware lift of up to
+  4 dB to backing parts when their level falls as singing gets louder. Works
+  with existing separations. Playback and mix exports use cached copies.
 * **Even out vocal volume**: plays an offline-leveled copy of the vocals stem
   (look-ahead gain, +20/−10 dB, gate at −50 dB); on a real song the spread
   between soft and loud phrases fell from 9.7 to 1.9 dB. Playback only.
