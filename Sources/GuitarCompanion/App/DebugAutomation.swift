@@ -42,7 +42,7 @@ enum DebugAutomation {
             snapshot(dir, "1c-renamed")
             if let mode = defaults.string(forKey: "GCDebugMode").flatMap(SeparationMode.init(rawValue:)) {
                 model.mode = mode
-                if let tier = model.selection.availableTiers(for: mode).first { model.quality = tier }
+                if let tier = model.selection.defaultTier(for: mode) { model.quality = tier }
             }
             if let tier = defaults.string(forKey: "GCDebugQuality").flatMap(QualityTier.init(rawValue:)) {
                 model.quality = tier

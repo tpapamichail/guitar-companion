@@ -58,7 +58,7 @@ final class AppModel {
     var mode: SeparationMode = .vocals {
         didSet { quality = selection.tier(for: mode, preferring: quality) ?? quality }
     }
-    var quality: QualityTier = .balanced
+    var quality: QualityTier = .max
     private(set) var job: Job?
     var selection: ModelSelection { ModelSelection(models: models) }
 
@@ -214,7 +214,7 @@ final class AppModel {
             let info = try await client.hello()
             models = try await client.listModels()
             if let first = selection.availableModes.first { mode = first }
-            if let tier = selection.availableTiers(for: mode).first { quality = tier }
+            if let tier = selection.defaultTier(for: mode) { quality = tier }
             workerStatus = .ready(info)
             log.info("Worker ready on \(info.device, privacy: .public)")
         } catch {

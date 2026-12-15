@@ -40,4 +40,12 @@ import Testing
         #expect(s.tier(for: .vocals, preferring: .fast) == .balanced)
         #expect(s.tier(for: .band6, preferring: .balanced) == nil)
     }
+
+    @Test func defaultTierIsTheHighestQualityOnOffer() {
+        let s = ModelSelection(models: [model("zf", .vocals, [.balanced]), model("sw", .vocals, [.max]),
+                                        model("f", .band4, [.fast])])
+        #expect(s.defaultTier(for: .vocals) == .max)
+        #expect(s.defaultTier(for: .band4) == .fast)
+        #expect(s.defaultTier(for: .band6) == nil)
+    }
 }

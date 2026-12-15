@@ -28,6 +28,8 @@ Select a song and choose what to separate:
 | 4 stems | vocals, drums, bass, other | HT-Demucs (Fast or Maximum quality) |
 | 6 stems | vocals, drums, bass, guitar, piano, other | BS-RoFormer SW |
 
+The highest quality on offer is preselected; choose *Balanced* or *Fast* for a quicker, smaller model.
+
 The first use of a model downloads it (and for 4/6 stems converts it once);
 later separations work offline. A 3-minute song takes roughly 10–25 seconds
 on an M4. *Separate Again…* tries another mode and keeps your current stems
