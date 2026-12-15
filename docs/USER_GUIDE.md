@@ -81,8 +81,20 @@ restores the previous mix, position and loop if the song is still selected.
   The ≈ symbol marks low confidence. The main BPM follows playback speed.
   Correct the original tempo
   (½×, 2×, ±1, Tap) and the key; set beat 1 with B.
+* **Chord guide** shows the current and upcoming shapes in standard tuning.
+  Read strings from low E on the left to high E on the right. Skip strings
+  marked × and play open strings marked ○. Numbers 1–4 mean index through
+  little finger. A horizontal bar means a barre, and a number to the left
+  gives the starting fret. Transposing changes both diagrams.
+* **When to change** — prepare the shape on the right. The dot moves toward
+  the ring over the final four beats. Play as it reaches the ring and the
+  new chord lights up on the left. The time above the line accounts for
+  playback speed. A dash means no clear chord. The timing follows the
+  estimated chord changes, including across A–B repeats and the count-in.
 * **Metronome** (K) and a one- or two-bar **count-in** follow the song's beat,
-  speed and loops.
+  speed and loops. The numbered lights mark the first beat of each bar in
+  orange and the remaining beats in teal. For a silent pulse, keep the
+  metronome on and turn the click volume down to zero.
 
 ## 4. Guitar
 
@@ -104,10 +116,14 @@ Click **Guitar** in the toolbar (⇧⌘G).
 ## 5. Record takes
 
 Press **R** (or the record button) while a song is open. Playback starts
-with the count-in if one is set; press R again to stop. Takes are placed in
-time with the song — at any speed or transposition — and play back with the
-stems. Mute, adjust or rename them under *Takes*. Clear an A–B loop before
-recording.
+with the count-in if one is set. Press **R** again or **Stop** to finish.
+The app releases the microphone when the take ends. If you turned on
+**Guitar Input** yourself, it stays on for tuning and monitoring. Click
+**Input on** in the playback bar to turn it off.
+
+Takes stay in time with the song at any speed or transposition and play
+back with the stems. Mute, adjust or rename them under *Takes*. Clear an
+A–B loop before recording.
 
 If takes sound slightly early or late with your interface, change *Latency
 correction* in the Guitar window (positive moves future takes earlier).

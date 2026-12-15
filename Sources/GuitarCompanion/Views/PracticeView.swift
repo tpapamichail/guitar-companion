@@ -9,11 +9,7 @@ struct PracticeView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let mixer = model.mixer { QuickMixBar(mixer: mixer) }
-            HStack(spacing: 10) {
-                CurrentChordView()
-                Spacer(minLength: 4)
-                LoopControls(song: song)
-            }
+            ChordGuideView()
             VStack(spacing: 4) {
                 WaveformView().frame(height: model.focusMode ? 170 : 116)
                 if model.analysis != nil || model.analysisInProgress {
@@ -22,10 +18,18 @@ struct PracticeView: View {
             }
             TempoKeyBar()
             Divider()
-            HStack(alignment: .top, spacing: 28) {
-                SpeedControl()
-                PitchControl()
-                Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    SpeedControl()
+                    PitchControl()
+                    Spacer(minLength: 0)
+                    LoopControls(song: song).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    LoopControls(song: song)
+                    HStack(alignment: .top, spacing: 24) { SpeedControl(); PitchControl() }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(16)
@@ -194,12 +198,12 @@ struct ChordLaneView: View {
                         let label = Text(name)
                             .font(.body.weight(.semibold)).foregroundColor(.primary)
                         var resolved = context.resolve(label)
-                        if resolved.measure(in: rect.size).width + 4 > rect.width {
+                        if resolved.measure(in: CGSize(width: .infinity, height: rect.height)).width + 4 > rect.width {
                             // Narrow segment: try a smaller size before giving up on the name.
                             resolved = context.resolve(Text(name)
                                 .font(.system(size: 8, weight: .semibold)).foregroundColor(.primary))
                         }
-                        if resolved.measure(in: rect.size).width + 2 <= rect.width {
+                        if resolved.measure(in: CGSize(width: .infinity, height: rect.height)).width + 2 <= rect.width {
                             context.draw(resolved, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
                         }
                     }
@@ -220,40 +224,6 @@ struct ChordLaneView: View {
     }
 }
 
-/// The chord at the playhead, large, with the next one.
-struct CurrentChordView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
-            if let analysis = model.analysis {
-                let now = model.player.currentTime
-                let current = analysis.chord(at: now)
-                let next = analysis.nextChord(after: now, loop: model.loop)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(name(current))
-                        .font(.system(size: model.focusMode ? 64 : 38, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.ink)
-                    if let next {
-                        Text("→ \(name(next))")
-                            .font(.system(size: model.focusMode ? 40 : 25, weight: .medium, design: .rounded))
-                    }
-                }
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .accessibilityElement(children: .combine)
-            } else {
-                Label(String(localized: "Practice", bundle: .module), systemImage: "metronome")
-                    .font(.title2.weight(.semibold))
-            }
-        }
-    }
-
-    private func name(_ segment: ChordSegment?) -> String {
-        guard let segment, let chord = segment.chord else { return "–" }
-        return (segment.isUncertain ? "≈" : "") + chord.transposed(by: model.transposition).name
-    }
-}
-
 /// Tempo, beat grid, key, metronome and count-in, with manual correction.
 struct TempoKeyBar: View {
     @Environment(AppModel.self) private var model
@@ -265,11 +235,11 @@ struct TempoKeyBar: View {
                     tempo(analysis).fixedSize()
                     key(analysis).fixedSize()
                     Spacer(minLength: 0)
-                    metronome.fixedSize()
+                    metronome(analysis).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { tempo(analysis); Spacer(); key(analysis) }
-                    metronome
+                    metronome(analysis)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.callout)
@@ -333,7 +303,7 @@ struct TempoKeyBar: View {
         }
     }
 
-    private var metronome: some View {
+    private func metronome(_ analysis: SongAnalysis) -> some View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { model.practice.metronome }, set: { model.setMetronome($0) })) {
                 Label(String(localized: "Click", bundle: .module), systemImage: model.practice.metronome ? "metronome.fill" : "metronome")
@@ -341,6 +311,7 @@ struct TempoKeyBar: View {
             .toggleStyle(.button)
             .fixedSize()
             .help(String(localized: "Metronome on the beat grid (K)", bundle: .module))
+            MetronomeLights(analysis: analysis)
             Slider(value: Binding(get: { Double(model.practice.clickVolume) }, set: { model.setClickVolume(Float($0)) }), in: 0...1)
                 .frame(width: 70)
                 .accessibilityLabel(Text("Metronome volume", bundle: .module))
@@ -351,6 +322,44 @@ struct TempoKeyBar: View {
             } label: { EmptyView() }
             .labelsHidden().fixedSize()
         }
+    }
+}
+
+/// Beat numbers hold their position when the click is off or paused.
+private struct MetronomeLights: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let analysis: SongAnalysis
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !model.isPlaying)) { _ in
+            let beat = model.player.metronomeBeat(for: analysis)
+            HStack(spacing: 4) {
+                ForEach(0..<analysis.beatsPerBar, id: \.self) { index in
+                    let active = beat?.number == index + 1
+                    let color = index == 0 ? Color.orange : Theme.accent
+                    let pulse = active && !reduceMotion ? beat?.pulse ?? 0 : 0
+                    Text(String(index + 1))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(active ? Color.black : Color.secondary)
+                        .frame(width: 21, height: 21)
+                        .background(active ? color : Color.secondary.opacity(0.10), in: Circle())
+                        .overlay {
+                            if index == 0 {
+                                Circle().strokeBorder(color.opacity(0.75), lineWidth: 1.5)
+                            }
+                        }
+                        .background(Circle().fill(color.opacity(pulse * 0.35)).padding(-4 * pulse))
+                }
+            }
+            .padding(.horizontal, 3)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Visual metronome", bundle: .module))
+            .accessibilityValue(beat.map {
+                String(format: String(localized: "Beat %d of %d", bundle: .module), $0.number, analysis.beatsPerBar)
+            } ?? "")
+        }
+        .help(String(localized: "Orange marks beat one. For a silent pulse, enable the metronome and turn its volume down to zero.", bundle: .module))
     }
 }
 

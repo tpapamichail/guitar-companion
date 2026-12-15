@@ -16,11 +16,12 @@ final class StudioModel {
             Self.store(settings)
         }
     }
-    private(set) var isInputOn = false
+    private let input = GuitarInputSession()
+    var isInputOn: Bool { input.rig != nil }
     private(set) var inputDevices: [AudioDevice] = []
     private(set) var plugins: [PluginInfo] = []
     private(set) var latency: Double = 0
-    private(set) var rig: GuitarRig?
+    var rig: GuitarRig? { input.rig }
 
     // Tuner
     private(set) var tuning: TunerReading?
@@ -31,7 +32,7 @@ final class StudioModel {
     }
 
     // Recording
-    private(set) var isRecording = false
+    var isRecording: Bool { recording != nil || input.isOpeningForTake }
     private(set) var isProcessingTake = false
     fileprivate var recording: Recording?
 
@@ -53,42 +54,54 @@ final class StudioModel {
     }
 
     func setInput(_ on: Bool) async {
-        if !on {
-            if isRecording { stopRecording() }
-            rig?.stop()
-            rig = nil
-            isInputOn = false
-            tuning = nil
-            inputPeak = 0
-            return
-        }
-        guard await Self.microphoneAccess() else {
-            app?.alert = AlertContent(
-                title: String(localized: "Microphone Access Needed", bundle: .module),
-                message: String(localized: "Allow Guitar Companion to use the microphone in System Settings → Privacy & Security → Microphone, then try again.", bundle: .module))
-            return
-        }
-        do {
-            let rig = try GuitarRig()
-            rig.settings = settings
-            if let plugin = settings.plugin { try? await rig.loadPlugin(plugin) }
-            attachTuner(to: rig)
-            try rig.start()
-            self.rig = rig
-            isInputOn = true
-            latency = rig.monitoringLatency
-        } catch {
-            app?.show(error)
+        if on {
+            _ = await openInput(for: .manual)
+        } else {
+            stopRecording()
+            input.close()
+            resetInputDisplay()
         }
     }
 
-    /// Restarts the input after a device, channel or buffer change.
-    func restartInput() {
-        guard isInputOn else { return }
-        Task {
-            await setInput(false)
-            await setInput(true)
+    private func openInput(for purpose: GuitarInputSession.Purpose) async -> GuitarRig? {
+        do {
+            let opened = try await input.open(for: purpose) {
+                guard await Self.microphoneAccess() else {
+                    app?.alert = AlertContent(
+                        title: String(localized: "Microphone Access Needed", bundle: .module),
+                        message: String(localized: "Allow Guitar Companion to use the microphone in System Settings → Privacy & Security → Microphone, then try again.", bundle: .module))
+                    return nil
+                }
+                let candidate = try GuitarRig()
+                candidate.settings = settings
+                if let plugin = settings.plugin { try? await candidate.loadPlugin(plugin) }
+                attachTuner(to: candidate)
+                return candidate
+            }
+            guard let opened, opened === rig else { return nil }
+            latency = opened.monitoringLatency
+            return opened
+        } catch {
+            app?.show(error)
+            return nil
         }
+    }
+
+    private func resetInputDisplay() {
+        tuning = nil
+        inputPeak = 0
+        isClipping = false
+        latency = 0
+    }
+
+    /// Device changes end a take. Only a manually enabled input should restart.
+    func restartInput() {
+        guard isInputOn || input.isOpeningForTake else { return }
+        let restart = input.isManual
+        stopRecording()
+        input.close()
+        resetInputDisplay()
+        if restart { Task { await setInput(true) } }
     }
 
     func loadPlugin(_ reference: PluginReference?) {
@@ -97,8 +110,10 @@ final class StudioModel {
         Task {
             do {
                 try await rig.loadPlugin(reference)
+                guard self.rig === rig else { return }
                 latency = rig.monitoringLatency
             } catch {
+                guard self.rig === rig else { return }
                 settings.plugin = nil
                 app?.show(error)
             }
@@ -127,9 +142,12 @@ final class StudioModel {
 
     private func attachTuner(to rig: GuitarRig) {
         let analyser = TunerAnalyser(sampleRate: rig.sampleRate)
-        rig.onDryInput = { [weak self] samples in
+        rig.onDryInput = { [weak self, weak rig] samples in
             guard let update = analyser.feed(samples) else { return }
-            Task { @MainActor in self?.receive(update) }
+            Task { @MainActor [weak self, weak rig] in
+                guard let self, let rig, self.rig === rig else { return }
+                self.receive(update)
+            }
         }
     }
 
@@ -157,8 +175,12 @@ final class StudioModel {
             app?.alert = AlertContent(title: String(localized: "Cannot Record", bundle: .module), message: reason)
             return
         }
-        if !isInputOn { await setInput(true) }
-        guard let app, let rig, let songID = app.loadedSongID else { return }
+        guard let app, let songID = app.loadedSongID,
+              let rig = await openInput(for: .take), self.rig === rig else { return }
+        guard app.loadedSongID == songID, recordingBlockReason == nil else {
+            endTakeInput()
+            return
+        }
         let raw = FileManager.default.temporaryDirectory.appendingPathComponent("take-\(UUID().uuidString).caf")
         do {
             let recorder = try TakeRecorder(url: raw, sampleRate: rig.sampleRate)
@@ -171,19 +193,28 @@ final class StudioModel {
                                   compensation: rig.inputLatency + app.player.outputLatency + settings.latencyNudgeMS / 1000,
                                   stemFrames: app.player.length, stemSampleRate: app.player.sampleRate)
             rig.onCapture = { buffer, time in recorder.append(buffer, at: time) }
-            isRecording = true
         } catch {
+            endTakeInput()
+            try? FileManager.default.removeItem(at: raw)
             app.show(error)
         }
     }
 
+    private func endTakeInput() {
+        input.endTake()
+        if !isInputOn { resetInputDisplay() }
+    }
+
     /// Ends the take; called on any transport change that would break its alignment.
     func stopRecording() {
-        guard isRecording, let recording, let app else { return }
-        rig?.onCapture = nil
-        isRecording = false
+        guard isRecording else { return }
+        endTakeInput()
+        guard let recording else { return }
         self.recording = nil
-        guard let song = app.songs.first(where: { $0.id == recording.songID }) else { return }
+        guard let app, let song = app.songs.first(where: { $0.id == recording.songID }) else {
+            try? FileManager.default.removeItem(at: recording.raw)
+            return
+        }
         let id = UUID()
         let manager = app.manager
         isProcessingTake = true
@@ -302,7 +333,6 @@ extension StudioModel {
         recording = Recording(songID: songID, recorder: recorder, raw: raw, clock: AVAudioTime.seconds(forHostTime: now),
                               song: songNow, rate: Double(app.player.rate), pitch: app.player.pitchSemitones,
                               compensation: 0, stemFrames: app.player.length, stemSampleRate: app.player.sampleRate)
-        isRecording = true
         let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         let chunk = 1_024, total = Int(seconds * sampleRate)
         for start in stride(from: 0, to: total, by: chunk) {
