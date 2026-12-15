@@ -8,21 +8,71 @@ multitrack mixer. No accounts, no cloud, no telemetry.
 The app **extracts** existing recorded parts. It never synthesizes, clones
 or imitates any voice.
 
-## Install with Homebrew
+## Install Guitar Companion
 
-On an **Apple Silicon Mac running macOS 15 or later**:
+You need an **Apple Silicon Mac running macOS 15 or later**. You can install
+and use Guitar Companion without an Apple Developer ID or a paid Apple
+Developer account.
+
+* [Build from source](#build-from-source) for a locally signed app. This is
+  the recommended option for version 0.1.0.
+* [Install with Homebrew](#install-with-homebrew) for the prebuilt app.
+  macOS may block this release on first launch.
+
+### Build from source
+
+The [Homebrew tap](https://github.com/tpapamichail/homebrew-tap) currently
+provides a cask only. To compile the app on your Mac, install Apple's
+Command Line Tools with `xcode-select --install` if you don't already have
+them or Xcode. Wait for installation to finish, then run these commands
+in Terminal with [Homebrew](https://brew.sh/) installed.
+
+```sh
+brew install uv ffmpeg
+git clone https://github.com/tpapamichail/guitar-companion.git
+cd guitar-companion
+git switch --detach v0.1.0
+scripts/setup-worker.sh
+scripts/build-app.sh
+open "build/Guitar Companion.app"
+```
+
+Keep the `guitar-companion` folder in place. The app uses the Python
+environment in `worker/.venv` for stem separation. If you move the folder,
+run `scripts/build-app.sh` again from its new location.
+
+### Install with Homebrew
 
 ```sh
 brew install --cask tpapamichail/tap/guitar-companion
 open -a "Guitar Companion"
 ```
 
-The [Homebrew tap](https://github.com/tpapamichail/homebrew-tap) installs
-FFmpeg and the [release app](https://github.com/tpapamichail/guitar-companion/releases/latest)
+The cask installs FFmpeg and the
+[release app](https://github.com/tpapamichail/guitar-companion/releases/latest)
 with Python, MLX and the model converter included. Models download on first use.
-Version 0.1.0 is ad-hoc signed and has no Apple notarization. If macOS blocks
-the first launch, review [Apple's guidance](https://support.apple.com/en-us/102445)
-before deciding whether to open the app.
+
+#### If macOS blocks the first launch
+
+Version 0.1.0 is ad-hoc signed and has no Apple notarization. During testing
+on macOS 27.2, Gatekeeper rejected the downloaded app and macOS stopped
+the embedded Python worker when we tested it directly.
+
+If macOS says it cannot verify the developer, review
+[Apple's guidance](https://support.apple.com/en-us/102445). Only proceed
+if you trust the download and are confident it has not been modified.
+
+1. Try opening **Guitar Companion** from **Applications**.
+2. In **System Settings → Privacy & Security**, scroll to **Security**.
+3. If **Open Anyway** appears for Guitar Companion, click it and confirm
+   with **Open**.
+
+If the option is missing or the app opens but stem separation fails to
+start, quit the app and [build from source](#build-from-source). Launch
+the local copy with `open "build/Guitar Companion.app"` from the project
+folder to avoid reopening the cask version.
+
+#### Update or remove the cask
 
 Use `brew upgrade --cask guitar-companion` to update or
 `brew uninstall --cask guitar-companion` to remove the app. Your songs,
@@ -129,22 +179,19 @@ See [ROADMAP.md](ROADMAP.md) for what comes next and
 In a development build, Python packages live in `worker/.venv`,
 models and the library in `~/Library/Application Support/GuitarCompanion`.
 
-## Build and run
+## Development and distribution builds
 
-```bash
-scripts/setup-worker.sh      # once: creates worker/.venv with MLX + mlx-audio-separator
-                             # (+ PyTorch converter; --without-converter skips it and
-                             #  hides models that need conversion)
-scripts/build-app.sh         # builds build/Guitar Companion.app (arm64, ad-hoc signed)
-open "build/Guitar Companion.app"
-```
+Follow [Build from source](#build-from-source) for a local build. To save disk
+space, use `scripts/setup-worker.sh --without-converter` in the setup step.
+This skips PyTorch and hides models that need conversion.
 
 The development build finds the worker through the `GCWorkerPython` key that
 `build-app.sh` writes into Info.plist (or the `GC_WORKER_PYTHON`
 environment variable). Moving the repository requires rebuilding the app.
 
-For a self-contained app that runs on another Mac, embed the runtime and sign
-it (see [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)):
+For maintainers preparing a notarized release for other Macs, the following
+steps require a Developer ID Application certificate and a notarization
+profile. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ```bash
 EMBED_WORKER=1 scripts/build-app.sh
