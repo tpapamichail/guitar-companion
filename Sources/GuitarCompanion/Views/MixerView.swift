@@ -20,6 +20,15 @@ struct MixerView: View {
                 ForEach(mixer.stems, id: \.self) { kind in
                     ChannelStrip(kind: kind, channel: mixer[kind], silenced: mixer.effectiveGain(for: kind) == 0)
                 }
+                if mixer.stems.contains(.vocals) {
+                    HStack(spacing: 8) {
+                        Toggle(String(localized: "Even out vocal volume", bundle: .module),
+                               isOn: Binding(get: { mixer.vocalLeveling }, set: { model.setVocalLeveling($0) }))
+                            .toggleStyle(.switch).controlSize(.small)
+                        if model.isLevelingVocals { ProgressView().controlSize(.small) }
+                    }
+                    .help(String(localized: "Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed.", bundle: .module))
+                }
             }
             .padding(20)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))

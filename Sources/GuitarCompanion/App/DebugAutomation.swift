@@ -75,6 +75,18 @@ enum DebugAutomation {
                 model.seek(to: 9)
             } else {
                 model.updateMixer { $0[.instrumental].isMuted = true; $0[.vocals].volume = 0.7 }
+                let before = model.player.currentTime
+                model.setVocalLeveling(true)
+                try? await Task.sleep(for: .milliseconds(100))
+                let busy = model.isLevelingVocals
+                for _ in 0..<200 where model.isLevelingVocals { try? await Task.sleep(for: .milliseconds(50)) }
+                let leveled = model.manager.stemURLs(for: separated)[.vocals]!
+                    .deletingLastPathComponent().appendingPathComponent("vocals.leveled.wav")
+                report(String(format: "vocal leveling on=%@ busySeen=%@ file=%@ playing=%@ t %.2f→%.2f",
+                              model.mixer?.vocalLeveling == true ? "yes" : "no", busy ? "yes" : "no",
+                              FileManager.default.fileExists(atPath: leveled.path) ? "yes" : "no",
+                              model.isPlaying ? "yes" : "no", before, model.player.currentTime))
+                snapshot(dir, "3b-vocal-leveling")
             }
             try? await Task.sleep(for: .seconds(1.2))
             report(String(format: "playing=%@ t=%.2f", model.isPlaying ? "yes" : "no", model.player.currentTime))

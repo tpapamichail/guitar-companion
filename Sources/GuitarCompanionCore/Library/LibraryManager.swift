@@ -56,6 +56,23 @@ public struct LibraryManager: Sendable {
         return updated
     }
 
+    /// A leveled copy of the vocals stem (see `VocalLeveler`), rendered on first
+    /// use next to the stem so that deleting the stems removes it too.
+    public func leveledVocals(for song: Song) async throws -> URL {
+        guard let vocals = stemURLs(for: song)[.vocals] else {
+            throw PlayerError.mismatchedStems("\(song.title) has no vocals stem")
+        }
+        let url = vocals.deletingLastPathComponent().appendingPathComponent("vocals.leveled.wav")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        try await Task.detached(priority: .userInitiated) {
+            let partial = url.deletingLastPathComponent().appendingPathComponent(".vocals.leveled.partial.wav")
+            try? FileManager.default.removeItem(at: partial)
+            try VocalLeveler.render(vocals, to: partial)
+            try FileManager.default.moveItem(at: partial, to: url)
+        }.value
+        return url
+    }
+
     public func stemURLs(for song: Song) -> [StemKind: URL] {
         song.stems.compactMapValues { resolve($0, in: song) }
     }

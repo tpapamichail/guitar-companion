@@ -84,6 +84,8 @@ final class AppModel {
     var isURLImportPresented = false
     var editingInfoID: UUID?
     var urlImportTask: Task<Void, Never>?
+    /// True while the leveled vocals copy is being rendered.
+    var isLevelingVocals = false
     /// yt-dlp, usable only together with FFmpeg (audio is decoded to WAV).
     var ytDlp: URL? { ToolLocator.ffmpeg() == nil ? nil : ToolLocator.ytDlp() }
     private(set) var importInProgress = false
@@ -287,6 +289,7 @@ final class AppModel {
             reloadTakes()
             loadWaveform(for: song)
             prepareAnalysis(for: song)
+            if state.vocalLeveling { playVocals(leveled: true, for: song) }
         } catch {
             unloadPlayer()
             show(error)

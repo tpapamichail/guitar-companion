@@ -29,6 +29,9 @@ Working and tested end-to-end on an M4 Pro (24 GB, macOS 27.2):
   (`htdemucs`, 84 MB) or *Maximum quality* (`htdemucs_ft`, bag of 4 models,
   336 MB). Both separate a 60 s clip in ~5.5 s; the fine-tuned bag measured
   0.1–0.6 dB better per stem on our test mix.
+* **Even out vocal volume**: plays an offline-leveled copy of the vocals stem
+  (look-ahead gain, +20/−10 dB, gate at −50 dB); on a real song the spread
+  between soft and loud phrases fell from 9.7 to 1.9 dB. Playback only.
 * Practice presets: Original Mix, Vocals Only, Guitar Practice (everything but
   guitar), Rhythm Section (drums + bass), Guitar Solo. Presets that need stems
   the song does not have are disabled with an explanation; any manual change

@@ -274,3 +274,6 @@
 "Song Info" = "Στοιχεία τραγουδιού";
 "Download media you may use (needs yt-dlp and FFmpeg)" = "Λήψη υλικού που επιτρέπεται να χρησιμοποιήσετε (χρειάζεται yt-dlp και FFmpeg)";
 "From the Web…" = "Από το web…";
+
+"Even out vocal volume" = "Εξομάλυνση έντασης φωνής";
+"Raises quiet vocal phrases and tames loud ones while you listen. The stem file is not changed." = "Ανεβάζει τις σιγανές φράσεις της φωνής και συγκρατεί τις δυνατές κατά την ακρόαση. Το αρχείο του stem δεν αλλάζει.";

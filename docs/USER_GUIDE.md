@@ -41,6 +41,12 @@ until the new ones are ready.
 * **Mixer**: volume, mute (M), solo (S) and pan per part. Presets such as
   *Guitar Practice* (everything except guitar) set it up in one click; save
   your own mixes under *My Mixes*.
+* **Even out vocal volume** (in the mixer, when the song has a vocals part):
+  a solo voice naturally swings between soft and loud phrases. This switch
+  plays a leveled copy instead: quiet phrases are raised (up to +20 dB),
+  loud ones held back, pauses and breaths left alone. The copy is made once
+  (a few seconds), the original part is not changed, and exports use the
+  original.
 * **Speed** 50–150 % without changing pitch; **Transpose** ±12 semitones.
 * **Loops**: drag over the waveform, or press [ and ] at the playhead. Save
   loops you return to.
