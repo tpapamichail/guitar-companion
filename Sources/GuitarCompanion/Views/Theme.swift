@@ -99,3 +99,15 @@ struct ArtworkView: View {
         .accessibilityHidden(true)
     }
 }
+
+extension PracticePreset {
+    var localizedName: String {
+        switch self {
+        case .originalMix: String(localized: "Original Mix", bundle: .module)
+        case .vocalsOnly: String(localized: "Vocals Only", bundle: .module)
+        case .guitarPractice: String(localized: "Guitar Practice (No Guitar)", bundle: .module)
+        case .rhythmSection: String(localized: "Rhythm Section", bundle: .module)
+        case .guitarSolo: String(localized: "Guitar Solo", bundle: .module)
+        }
+    }
+}

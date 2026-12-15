@@ -17,7 +17,7 @@ struct GuitarCompanionApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .frame(minWidth: 980, minHeight: 620)
+                .frame(minWidth: 1180, minHeight: 680)
                 .tint(Theme.accent)
         }
         .defaultSize(width: 1320, height: 820)
@@ -55,6 +55,23 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut(.rightArrow, modifiers: [])
             .disabled(model.loadedSongID == nil)
+            Divider()
+            Button(String(localized: "Set Loop Start", bundle: .module)) { model.markLoopStart() }
+                .keyboardShortcut("[", modifiers: [])
+                .disabled(model.loadedSongID == nil)
+            Button(String(localized: "Set Loop End", bundle: .module)) { model.markLoopEnd() }
+                .keyboardShortcut("]", modifiers: [])
+                .disabled(model.loadedSongID == nil)
+            Button(String(localized: "Clear Loop", bundle: .module)) { model.setLoop(nil) }
+                .keyboardShortcut("\\", modifiers: [])
+                .disabled(model.loop == nil)
+            Divider()
+            Button(String(localized: "Slower", bundle: .module)) { model.setRate(model.practice.rate - 0.05) }
+                .keyboardShortcut("-", modifiers: [])
+                .disabled(model.loadedSongID == nil)
+            Button(String(localized: "Faster", bundle: .module)) { model.setRate(model.practice.rate + 0.05) }
+                .keyboardShortcut("=", modifiers: [])
+                .disabled(model.loadedSongID == nil)
         }
     }
 }

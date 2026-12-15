@@ -31,6 +31,10 @@ enum DebugAutomation {
             snapshot(dir, "1-imported")
             guard let song = model.selectedSong else { report("FAIL import"); NSApp.terminate(nil); return }
             report("imported \(song.title) \(song.durationSeconds)s")
+            if let mode = defaults.string(forKey: "GCDebugMode").flatMap(SeparationMode.init(rawValue:)) {
+                model.mode = mode
+                if let tier = model.selection.availableTiers(for: mode).first { model.quality = tier }
+            }
             model.startSeparation(for: song)
             var captured = false
             while model.job != nil {
@@ -48,15 +52,28 @@ enum DebugAutomation {
             report("stems: \(separated.stems.keys.sorted().map(\.rawValue)) model \(separated.separation?.modelName ?? "-")")
             model.togglePlayback()
             try? await Task.sleep(for: .seconds(1.5))
-            model.updateMixer { $0[.instrumental].isMuted = true; $0[.vocals].volume = 0.7 }
-            try? await Task.sleep(for: .seconds(0.6))
+            if separated.stems[.guitar] != nil {
+                model.applyPreset(.guitarPractice)
+                model.setRate(0.75)
+                model.setPitch(-2)
+                model.setLoop(LoopRegion(start: 8, end: 16))
+                model.saveCurrentLoop()
+                model.seek(to: 9)
+            } else {
+                model.updateMixer { $0[.instrumental].isMuted = true; $0[.vocals].volume = 0.7 }
+            }
+            try? await Task.sleep(for: .seconds(1.2))
             report(String(format: "playing=%@ t=%.2f", model.isPlaying ? "yes" : "no", model.player.currentTime))
             NSApp.appearance = NSAppearance(named: .darkAqua)
-            try? await Task.sleep(for: .seconds(0.4))
+            try? await Task.sleep(for: .seconds(1.0))
             snapshot(dir, "3-mixer-dark")
             NSApp.appearance = NSAppearance(named: .aqua)
             try? await Task.sleep(for: .seconds(0.4))
             snapshot(dir, "4-mixer-light")
+            report(String(format: "rate=%.2f pitch=%.0f loop=%@ preset=%@ waveform=%d",
+                          model.practice.rate, model.practice.pitchSemitones,
+                          model.loop.map { "\($0.start)-\($0.end)" } ?? "none",
+                          model.mixer.flatMap(PracticePreset.matching)?.rawValue ?? "custom", model.waveform.count))
             model.stopPlayback()
             try? await Task.sleep(for: .seconds(0.6))  // let the debounced mixer save land
             report("done")
@@ -65,8 +82,12 @@ enum DebugAutomation {
     }
 
     static func snapshot(_ dir: URL, _ name: String) {
-        guard let view = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })?.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
+              let view = window.contentView else { return }
+        // Force a full redraw so appearance changes reach layer-backed scroll views.
+        view.needsDisplay = true
+        window.displayIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
     }

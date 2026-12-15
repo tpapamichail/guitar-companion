@@ -4,6 +4,7 @@ import SwiftUI
 struct SongDetailView: View {
     @Environment(AppModel.self) private var model
     let song: Song
+    private let reseparateState = State<Bool>(initialValue: false)
 
     var body: some View {
         ScrollView {
@@ -12,6 +13,10 @@ struct SongDetailView: View {
                 if model.job?.songID == song.id {
                     SeparationProgressView()
                 } else if song.hasStems && model.loadedSongID == song.id {
+                    if reseparateState.wrappedValue {
+                        SeparationSetupView(song: song, onCancel: { reseparateState.wrappedValue = false })
+                    }
+                    PracticeView(song: song)
                     MixerView(song: song)
                 } else if !song.hasStems {
                     SeparationSetupView(song: song)
@@ -58,6 +63,9 @@ struct SongDetailView: View {
                 .accessibilityLabel(Text(song.isFavorite ? "Remove from Favorites" : "Add to Favorites", bundle: .module))
                 if song.hasStems && model.job == nil {
                     ExportMenu(song: song)
+                    Button(String(localized: "Separate Again…", bundle: .module)) { reseparateState.wrappedValue.toggle() }
+                        .buttonStyle(.link)
+                        .help(String(localized: "Process this song again, for example with 6 stems. The current stems are kept until the new ones are ready.", bundle: .module))
                 }
             }
         }
@@ -94,6 +102,7 @@ struct ExportMenu: View {
 struct SeparationSetupView: View {
     @Environment(AppModel.self) private var model
     let song: Song
+    var onCancel: (() -> Void)?
 
     var body: some View {
         @Bindable var model = model
@@ -126,17 +135,18 @@ struct SeparationSetupView: View {
                             Text("Model", bundle: .module).foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(chosen.displayName)
-                                Text(chosen.isInstalled
-                                     ? String(localized: "Installed", bundle: .module)
-                                     : String(format: String(localized: "Downloads about %d MB on first use, then works offline", bundle: .module), chosen.approxDownloadMB))
+                                Text(modelNote(chosen))
                                     .font(.caption).foregroundStyle(.secondary)
+                                Text(chosen.stems.map(\.localizedName).joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.tertiary)
                             }
                         }
                     }
                 }
-                if selection.availableModes == [.vocals] {
-                    Text("Drums, bass and guitar separation will appear here once a supporting model is installed.", bundle: .module)
-                        .font(.caption).foregroundStyle(.tertiary)
+                ForEach(selection.unavailableModels) { unavailable in
+                    Label(String(format: String(localized: "%@ needs the model converter. Run scripts/setup-worker.sh to install it.", bundle: .module), unavailable.displayName),
+                          systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Button {
                     model.startSeparation(for: song)
@@ -146,6 +156,9 @@ struct SeparationSetupView: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .disabled(chosen == nil || model.job != nil)
+                if let onCancel {
+                    Button(String(localized: "Cancel", bundle: .module), action: onCancel)
+                }
                 if model.job != nil {
                     Text("Another song is being separated.", bundle: .module).font(.caption).foregroundStyle(.secondary)
                 }
@@ -156,6 +169,14 @@ struct SeparationSetupView: View {
         .padding(20)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.corner))
     }
+}
+
+private func modelNote(_ model: SeparationModel) -> String {
+    if model.isInstalled { return String(localized: "Installed", bundle: .module) }
+    if model.requiresConversion {
+        return String(format: String(localized: "First use downloads about %d MB and converts it for the GPU once, then works offline", bundle: .module), model.approxDownloadMB)
+    }
+    return String(format: String(localized: "Downloads about %d MB on first use, then works offline", bundle: .module), model.approxDownloadMB)
 }
 
 /// Dedicated processing view: stage, measurable progress, elapsed, ETA when reliable.
@@ -177,6 +198,11 @@ struct SeparationProgressView: View {
                     let elapsed = context.date.timeIntervalSince(job.started)
                     HStack {
                         Text((job.stage ?? .loadingModel).localizedName)
+                        if let fraction = job.fraction, job.stage == .downloadingModel {
+                            Text(fraction >= 0.999 ? String(localized: "· preparing for the GPU (first use only)…", bundle: .module)
+                                                   : String(format: "%d%%", Int(fraction * 100)))
+                                .monospacedDigit()
+                        }
                         Spacer()
                         Text("Elapsed \(TimeFormatting.clock(elapsed))", bundle: .module).monospacedDigit()
                         if let fraction = job.fraction, fraction >= 0.15, fraction < 1, job.stage == .separating {

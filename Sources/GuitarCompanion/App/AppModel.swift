@@ -46,6 +46,9 @@ final class AppModel {
     private(set) var loadedSongID: UUID?
     private(set) var isPlaying = false
     private(set) var mixer: MixerState?
+    private(set) var waveform: [Float] = []
+    private(set) var loop: LoopRegion?
+    private(set) var practice = PracticeSettings()
 
     // Feedback
     var alert: AlertContent?
@@ -58,6 +61,8 @@ final class AppModel {
     private let importer: AudioImporter
     private let client: WorkerClient?
     private var saveMixerTask: Task<Void, Never>?
+    private var savePracticeTask: Task<Void, Never>?
+    private var waveformTask: Task<Void, Never>?
 
     init() {
         do {
@@ -216,8 +221,14 @@ final class AppModel {
             let state = song.mixer ?? MixerState(stems: Array(song.stems.keys))
             mixer = state
             player.apply(state)
+            practice = song.practice
+            player.rate = practice.rate
+            player.pitchSemitones = practice.pitchSemitones
+            loop = nil
+            player.loop = nil
             loadedSongID = song.id
             isPlaying = false
+            loadWaveform(for: song)
         } catch {
             unloadPlayer()
             show(error)
@@ -229,6 +240,104 @@ final class AppModel {
         loadedSongID = nil
         mixer = nil
         isPlaying = false
+        waveform = []
+        loop = nil
+        waveformTask?.cancel()
+    }
+
+    private func loadWaveform(for song: Song) {
+        waveformTask?.cancel()
+        waveform = []
+        let urls = Array(manager.stemURLs(for: song).values)
+        let cache = paths.songDirectory(for: song.id)
+            .appendingPathComponent("waveform-\(song.stems.values.sorted().first.map { ($0 as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: "-") } ?? "none").json")
+        waveformTask = Task {
+            let peaks = await Task.detached(priority: .utility) { () -> [Float] in
+                if let data = try? Data(contentsOf: cache), let cached = try? JSONDecoder().decode([Float].self, from: data) {
+                    return cached
+                }
+                let peaks = (try? Waveform.peaks(of: urls, bins: 1600)) ?? []
+                if !peaks.isEmpty, let data = try? JSONEncoder().encode(peaks) { try? data.write(to: cache) }
+                return peaks
+            }.value
+            if !Task.isCancelled, loadedSongID == song.id { waveform = peaks }
+        }
+    }
+
+    // MARK: - Practice: speed, pitch, loops
+
+    func setRate(_ rate: Float) {
+        player.rate = rate
+        practice.rate = player.rate
+        persistPractice()
+    }
+
+    func setPitch(_ semitones: Float) {
+        player.pitchSemitones = semitones.rounded()
+        practice.pitchSemitones = player.pitchSemitones
+        persistPractice()
+    }
+
+    private func persistPractice() {
+        guard let id = loadedSongID else { return }
+        let settings = practice
+        savePracticeTask?.cancel()
+        savePracticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self, var song = self.songs.first(where: { $0.id == id }) else { return }
+            song.practice = settings
+            self.save(song)
+        }
+    }
+
+    func setLoop(_ region: LoopRegion?) {
+        loop = region
+        player.loop = region
+    }
+
+    /// Marks A or B at the playhead; the other end defaults to ±4 s.
+    func markLoopStart() {
+        let now = player.currentTime
+        setLoop(LoopRegion(start: now, end: max(loop?.end ?? 0, now + 4)).flatMap(clamped))
+    }
+
+    func markLoopEnd() {
+        let now = player.currentTime
+        setLoop(LoopRegion(start: min(loop?.start ?? .infinity, max(0, now - 4)), end: now).flatMap(clamped))
+    }
+
+    private func clamped(_ region: LoopRegion) -> LoopRegion? {
+        LoopRegion(start: max(0, region.start), end: min(player.duration, region.end))
+    }
+
+    func saveCurrentLoop() {
+        guard let loop, let id = loadedSongID, var song = songs.first(where: { $0.id == id }) else { return }
+        song.loops.append(SavedLoop(name: song.nextLoopName(prefix: String(localized: "Loop", bundle: .module)), region: loop))
+        save(song)
+    }
+
+    func activate(_ saved: SavedLoop) {
+        setLoop(saved.region)
+        seek(to: saved.region.start)
+        if !player.isPlaying { togglePlayback() }
+    }
+
+    func rename(_ saved: SavedLoop, to name: String, in song: Song) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, var current = songs.first(where: { $0.id == song.id }),
+              let index = current.loops.firstIndex(where: { $0.id == saved.id }) else { return }
+        current.loops[index].name = trimmed
+        save(current)
+    }
+
+    func delete(_ saved: SavedLoop, in song: Song) {
+        guard var current = songs.first(where: { $0.id == song.id }) else { return }
+        current.loops.removeAll { $0.id == saved.id }
+        save(current)
+    }
+
+    func applyPreset(_ preset: PracticePreset) {
+        updateMixer { $0 = preset.apply(to: $0) }
     }
 
     func togglePlayback() {
