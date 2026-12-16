@@ -204,6 +204,11 @@ To bundle the worker, run `EMBED_WORKER=1 scripts/build-app.sh`. For a notarized
 
 Run `scripts/test.sh` for the Swift and Python unit tests and the Greek localization check.
 
+To check playback shortcuts, song selection and the sort control in English and Greek, run
+`GC_SHORTCUT_TEST=1 scripts/test.sh --filter PlaybackShortcutTests`
+in a graphical macOS session. The test brings the app to the foreground
+with a temporary library and a silent audio file. It requires no GPU separation.
+
 To measure chord recognition with and without a known beat grid, run
 `GC_CHORD_BENCHMARK=1 scripts/test.sh --filter ChordBenchmarkTests`.
 This optional benchmark uses the macOS General MIDI sound bank to render

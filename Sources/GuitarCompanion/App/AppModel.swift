@@ -26,6 +26,15 @@ final class AppModel {
         var task: Task<Void, Never>?
     }
 
+    // Set the application appearance once for all windows, including native panels.
+    let appearance = AppearanceSettings { mode in
+        NSApplication.shared.appearance = switch mode {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
     // Library
     private(set) var songs: [Song] = []
     var query = LibraryQuery()
@@ -136,7 +145,7 @@ final class AppModel {
             client = WorkerClient(launch: launch)
         } else {
             client = nil
-            workerStatus = .unavailable(String(localized: "The AI worker is not configured. See README → Worker setup.", bundle: .module))
+            workerStatus = .unavailable(String(localized: "The AI worker is not configured. See README → Worker setup.", bundle: .appStrings))
         }
         player.onPlaybackFinished = { [weak self] in
             self?.studio.stopRecording()
@@ -181,7 +190,7 @@ final class AppModel {
         reloadSongs()
         if let lastImported { query.clearFilters(); selectedSongID = lastImported.id }
         if !failures.isEmpty {
-            alert = AlertContent(title: String(localized: "Some files could not be imported", bundle: .module),
+            alert = AlertContent(title: String(localized: "Some files could not be imported", bundle: .appStrings),
                                  message: failures.joined(separator: "\n"))
         }
     }
@@ -214,7 +223,7 @@ final class AppModel {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = String(localized: "Save Takes and Remove", bundle: .module)
+        panel.prompt = String(localized: "Save Takes and Remove", bundle: .appStrings)
         guard panel.runModal() == .OK, let parent = panel.url, canChangeSongFiles(song) else { return }
         backingUpSongID = song.id
         let library = manager
@@ -228,7 +237,7 @@ final class AppModel {
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             } catch {
                 backingUpSongID = nil
-                alert = AlertContent(title: String(localized: "Song kept in library", bundle: .module),
+                alert = AlertContent(title: String(localized: "Song kept in library", bundle: .appStrings),
                                      message: error.localizedDescription)
             }
         }
@@ -236,8 +245,8 @@ final class AppModel {
 
     func delete(_ song: Song) {
         guard canChangeSongFiles(song), songs.first(where: { $0.id == song.id })?.takes == song.takes else {
-            alert = AlertContent(title: String(localized: "Song kept in library", bundle: .module),
-                                 message: String(localized: "Check your recordings and try again.", bundle: .module))
+            alert = AlertContent(title: String(localized: "Song kept in library", bundle: .appStrings),
+                                 message: String(localized: "Check your recordings and try again.", bundle: .appStrings))
             return
         }
         do {
@@ -325,7 +334,7 @@ final class AppModel {
                     }
                 }
                 if case WorkerClientError.cancelled = error { return }
-                alert = AlertContent(title: String(localized: "Separation failed", bundle: .module),
+                alert = AlertContent(title: String(localized: "Separation failed", bundle: .appStrings),
                                      message: error.localizedDescription, offerLog: true)
             }
         }
@@ -468,7 +477,7 @@ final class AppModel {
 
     func saveCurrentLoop() {
         guard let loop, let id = loadedSongID, var song = songs.first(where: { $0.id == id }) else { return }
-        song.loops.append(SavedLoop(name: song.nextLoopName(prefix: String(localized: "Loop", bundle: .module)), region: loop))
+        song.loops.append(SavedLoop(name: song.nextLoopName(prefix: String(localized: "Loop", bundle: .appStrings)), region: loop))
         save(song)
     }
 
@@ -620,7 +629,7 @@ final class AppModel {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = String(localized: "Export Here", bundle: .module)
+        panel.prompt = String(localized: "Export Here", bundle: .appStrings)
         guard panel.runModal() == .OK, let parent = panel.url else { return }
         var folder = parent.appendingPathComponent("\(song.title) - Stems", isDirectory: true)
         var n = 2
@@ -653,8 +662,8 @@ final class AppModel {
             switch result {
             case .success(let reports):
                 if let lowest = reports.map(\.normalizationGain).min(), lowest < 1 {
-                    alert = AlertContent(title: String(localized: "Export complete", bundle: .module),
-                                         message: String(format: String(localized: "The mix would have clipped, so it was lowered by %.1f dB.", bundle: .module), -20 * log10(lowest)))
+                    alert = AlertContent(title: String(localized: "Export complete", bundle: .appStrings),
+                                         message: String(format: String(localized: "The mix would have clipped, so it was lowered by %.1f dB.", bundle: .appStrings), -20 * log10(lowest)))
                 }
                 NSWorkspace.shared.activateFileViewerSelecting([reveal])
             case .failure(let error):
@@ -667,7 +676,7 @@ final class AppModel {
 
     func saveCurrentMix() {
         guard let mixer, let id = loadedSongID, var song = songs.first(where: { $0.id == id }) else { return }
-        song.mixes.append(SavedMix(name: song.nextMixName(prefix: String(localized: "Mix", bundle: .module)), mixer: mixer))
+        song.mixes.append(SavedMix(name: song.nextMixName(prefix: String(localized: "Mix", bundle: .appStrings)), mixer: mixer))
         save(song)
     }
 
@@ -697,7 +706,7 @@ final class AppModel {
 
     func show(_ error: Error) {
         log.error("\(error.localizedDescription, privacy: .public)")
-        alert = AlertContent(title: String(localized: "Something went wrong", bundle: .module),
+        alert = AlertContent(title: String(localized: "Something went wrong", bundle: .appStrings),
                              message: error.localizedDescription)
     }
 }

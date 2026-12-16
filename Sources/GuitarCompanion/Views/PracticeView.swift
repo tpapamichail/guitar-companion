@@ -64,11 +64,11 @@ private struct QuickMixBar: View {
 }
 
 private extension PracticePreset {
-    var shortTitle: String {
+    @MainActor var shortTitle: String {
         switch self {
-        case .originalMix: String(localized: "Full mix", bundle: .module)
-        case .guitarPractice: String(localized: "No guitar", bundle: .module)
-        case .guitarSolo: String(localized: "Guitar only", bundle: .module)
+        case .originalMix: String(localized: "Full mix", bundle: .appStrings)
+        case .guitarPractice: String(localized: "No guitar", bundle: .appStrings)
+        case .guitarSolo: String(localized: "Guitar only", bundle: .appStrings)
         default: localizedName
         }
     }
@@ -118,9 +118,9 @@ struct WaveformView: View {
         }
         .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .help(String(localized: "Drag a range to loop. Drag either handle to adjust it.", bundle: .module))
+        .help(String(localized: "Drag a range to loop. Drag either handle to adjust it.", bundle: .appStrings))
         .accessibilityElement()
-        .accessibilityLabel(Text("Waveform. Click to seek, drag to set a loop.", bundle: .module))
+        .accessibilityLabel(Text("Waveform. Click to seek, drag to set a loop.", bundle: .appStrings))
     }
 
     private func fraction(_ x: CGFloat, _ width: CGFloat) -> Double {
@@ -213,11 +213,11 @@ struct ChordLaneView: View {
                     let time = Double(location.x / max(geo.size.width, 1)) * duration
                     if let segment = analysis.chord(at: time) { model.seek(to: segment.start) }
                 }
-                .help(String(localized: "≈ indicates an uncertain chord. Click to jump.", bundle: .module))
+                .help(String(localized: "≈ indicates an uncertain chord. Click to jump.", bundle: .appStrings))
             } else if model.analysisInProgress {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Analysing tempo, key and chords…", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                    Text("Analysing tempo, key and chords…", bundle: .appStrings).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -258,37 +258,37 @@ struct TempoKeyBar: View {
                                 analysis.practiceBPM(rate: model.practice.rate, at: time)))
                         .font(.headline).monospacedDigit()
                     if model.practice.rate != 1 {
-                        Text(String(format: String(localized: "Original %.0f", bundle: .module),
+                        Text(String(format: String(localized: "Original %.0f", bundle: .appStrings),
                                     analysis.practiceBPM(rate: 1, at: time)))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            .help(analysis.bpmOverride != nil ? String(localized: "Set by you", bundle: .module)
-                      : String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .module),
+            .help(analysis.bpmOverride != nil ? String(localized: "Set by you", bundle: .appStrings)
+                      : String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .appStrings),
                                Int(analysis.bpmConfidence * 100)))
             Menu {
                 if analysis.detectedBeats != nil {
                     Toggle(isOn: Binding(get: { analysis.followsTempoChanges }, set: { model.followTempoChanges($0) })) {
-                        Text("Follow tempo changes", bundle: .module)
+                        Text("Follow tempo changes", bundle: .appStrings)
                     }
                     Divider()
                 }
-                Button(String(localized: "Half Tempo", bundle: .module)) { model.adjustTempo { $0 / 2 } }
-                Button(String(localized: "Double Tempo", bundle: .module)) { model.adjustTempo { $0 * 2 } }
-                Button(String(localized: "+1 BPM", bundle: .module)) { model.adjustTempo { $0.rounded() + 1 } }
-                Button(String(localized: "−1 BPM", bundle: .module)) { model.adjustTempo { $0.rounded() - 1 } }
+                Button(String(localized: "Half Tempo", bundle: .appStrings)) { model.adjustTempo { $0 / 2 } }
+                Button(String(localized: "Double Tempo", bundle: .appStrings)) { model.adjustTempo { $0 * 2 } }
+                Button(String(localized: "+1 BPM", bundle: .appStrings)) { model.adjustTempo { $0.rounded() + 1 } }
+                Button(String(localized: "−1 BPM", bundle: .appStrings)) { model.adjustTempo { $0.rounded() - 1 } }
                 Divider()
-                Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
+                Button(String(localized: "Set Beat 1 at Playhead", bundle: .appStrings)) { model.setBeatOneAtPlayhead() }
                 Divider()
-                Button(String(localized: "Reset to Detected", bundle: .module)) { model.resetAnalysisCorrections() }
+                Button(String(localized: "Reset to Detected", bundle: .appStrings)) { model.resetAnalysisCorrections() }
                     .disabled(!analysis.hasCorrections)
-                Button(String(localized: "Analyse Again", bundle: .module)) { model.reanalyze() }
+                Button(String(localized: "Analyse Again", bundle: .appStrings)) { model.reanalyze() }
             } label: { Image(systemName: "slider.horizontal.3") }
                 .menuStyle(.borderlessButton).fixedSize()
-                .help(String(localized: "Correct tempo and beat grid", bundle: .module))
-            Button(String(localized: "Tap", bundle: .module)) { model.tap() }
-                .help(String(localized: "Tap along to set the tempo (T)", bundle: .module))
+                .help(String(localized: "Correct tempo and beat grid", bundle: .appStrings))
+            Button(String(localized: "Tap", bundle: .appStrings)) { model.tap() }
+                .help(String(localized: "Tap along to set the tempo (T)", bundle: .appStrings))
         }
     }
 
@@ -296,32 +296,32 @@ struct TempoKeyBar: View {
         let automatic = analysis.meterOverride == nil
         let uncertain = automatic && analysis.meterConfidence < 0.5
         let detected = analysis.detectedMeter?.meter.label ?? "≈4/4"
-        let confidence = String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .module),
+        let confidence = String(format: String(localized: "Detected, confidence %d%%. Check by ear and correct if needed.", bundle: .appStrings),
                                 Int(analysis.meterConfidence * 100))
         return Menu {
             if analysis.clickDivision > 1 {
-                Text(String(format: String(localized: "%d clicks per pulse", bundle: .module), analysis.clickDivision))
+                Text(String(format: String(localized: "%d clicks per pulse", bundle: .appStrings), analysis.clickDivision))
             }
             Picker(selection: Binding(get: { analysis.meterOverride }, set: { choice in
                 model.updateAnalysis { $0.meterOverride = choice }
             })) {
-                Text(String(format: String(localized: "Automatic (%@)", bundle: .module), detected))
+                Text(String(format: String(localized: "Automatic (%@)", bundle: .appStrings), detected))
                     .tag(Meter?.none)
                 Divider()
                 ForEach(Meter.allCases, id: \.self) { meter in
                     Text(verbatim: meter.label).tag(Optional(meter))
                 }
-            } label: { Text("Time signature", bundle: .module) }
+            } label: { Text("Time signature", bundle: .appStrings) }
             .pickerStyle(.inline)
             Divider()
-            Button(String(localized: "Set Beat 1 at Playhead", bundle: .module)) { model.setBeatOneAtPlayhead() }
+            Button(String(localized: "Set Beat 1 at Playhead", bundle: .appStrings)) { model.setBeatOneAtPlayhead() }
         } label: {
             Text(verbatim: (uncertain ? "≈" : "") + analysis.meter.label).monospacedDigit()
         }
         .menuStyle(.borderlessButton).fixedSize()
-        .accessibilityLabel(Text("Time signature", bundle: .module))
+        .accessibilityLabel(Text("Time signature", bundle: .appStrings))
         .accessibilityValue(Text(verbatim: analysis.meter.label))
-        .help(automatic ? confidence : String(localized: "Set by you", bundle: .module))
+        .help(automatic ? confidence : String(localized: "Set by you", bundle: .appStrings))
     }
 
     private func key(_ analysis: SongAnalysis) -> some View {
@@ -338,11 +338,11 @@ struct TempoKeyBar: View {
                     let heard = key.transposed(by: model.transposition)
                     Text(model.transposition == 0 ? key.name : "\(key.shortName) → \(heard.shortName)")
                 } else {
-                    Text("Key unknown", bundle: .module)
+                    Text("Key unknown", bundle: .appStrings)
                 }
             }
-            .help(analysis.keyOverride != nil ? String(localized: "Set by you", bundle: .module)
-                  : String(format: String(localized: "Detected, confidence %d%%. Relative major/minor keys are easily confused.", bundle: .module),
+            .help(analysis.keyOverride != nil ? String(localized: "Set by you", bundle: .appStrings)
+                  : String(format: String(localized: "Detected, confidence %d%%. Relative major/minor keys are easily confused.", bundle: .appStrings),
                            Int(analysis.keyConfidence * 100)))
         }
     }
@@ -350,19 +350,19 @@ struct TempoKeyBar: View {
     private func metronome(_ analysis: SongAnalysis) -> some View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { model.practice.metronome }, set: { model.setMetronome($0) })) {
-                Label(String(localized: "Click", bundle: .module), systemImage: model.practice.metronome ? "metronome.fill" : "metronome")
+                Label(String(localized: "Click", bundle: .appStrings), systemImage: model.practice.metronome ? "metronome.fill" : "metronome")
             }
             .toggleStyle(.button)
             .fixedSize()
-            .help(String(localized: "Metronome on the beat grid (K)", bundle: .module))
+            .help(String(localized: "Metronome on the beat grid (K)", bundle: .appStrings))
             MetronomeLights(analysis: analysis)
             Slider(value: Binding(get: { Double(model.practice.clickVolume) }, set: { model.setClickVolume(Float($0)) }), in: 0...1)
                 .frame(width: 70)
-                .accessibilityLabel(Text("Metronome volume", bundle: .module))
+                .accessibilityLabel(Text("Metronome volume", bundle: .appStrings))
             Picker(selection: Binding(get: { model.practice.countInBars }, set: { model.setCountIn(bars: $0) })) {
-                Text("No count-in", bundle: .module).tag(0)
-                Text("Count-in 1 bar", bundle: .module).tag(1)
-                Text("Count-in 2 bars", bundle: .module).tag(2)
+                Text("No count-in", bundle: .appStrings).tag(0)
+                Text("Count-in 1 bar", bundle: .appStrings).tag(1)
+                Text("Count-in 2 bars", bundle: .appStrings).tag(2)
             } label: { EmptyView() }
             .labelsHidden().fixedSize()
         }
@@ -401,12 +401,12 @@ private struct MetronomeLights: View {
             }
             .padding(.horizontal, 3)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Visual metronome", bundle: .module))
+            .accessibilityLabel(Text("Visual metronome", bundle: .appStrings))
             .accessibilityValue(beat.map {
-                String(format: String(localized: "Beat %d of %d", bundle: .module), $0.number, analysis.beatsPerBar)
+                String(format: String(localized: "Beat %d of %d", bundle: .appStrings), $0.number, analysis.beatsPerBar)
             } ?? "")
         }
-        .help(String(localized: "Orange marks beat one. Teal rings mark group starts. For a silent pulse, turn the metronome volume down to zero.", bundle: .module))
+        .help(String(localized: "Orange marks beat one. Teal rings mark group starts. For a silent pulse, turn the metronome volume down to zero.", bundle: .appStrings))
     }
 }
 
@@ -417,27 +417,27 @@ struct LoopControls: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button { model.markLoopStart() } label: { Text("A", bundle: .module).fontWeight(.bold) }
-                .help(String(localized: "Set loop start at the playhead ( [ )", bundle: .module))
-            Button { model.markLoopEnd() } label: { Text("B", bundle: .module).fontWeight(.bold) }
-                .help(String(localized: "Set loop end at the playhead ( ] )", bundle: .module))
+            Button { model.markLoopStart() } label: { Text("A", bundle: .appStrings).fontWeight(.bold) }
+                .help(String(localized: "Set loop start at the playhead ( [ )", bundle: .appStrings))
+            Button { model.markLoopEnd() } label: { Text("B", bundle: .appStrings).fontWeight(.bold) }
+                .help(String(localized: "Set loop end at the playhead ( ] )", bundle: .appStrings))
             if let loop = model.loop {
                 Text("\(TimeFormatting.clock(loop.start)) – \(TimeFormatting.clock(loop.end))")
                     .monospacedDigit().font(.callout).foregroundStyle(Theme.ink)
                 Button { model.saveCurrentLoop() } label: { Image(systemName: "bookmark") }
-                    .help(String(localized: "Save loop", bundle: .module))
+                    .help(String(localized: "Save loop", bundle: .appStrings))
                 Button { model.setLoop(nil) } label: { Image(systemName: "xmark.circle") }
-                    .help(String(localized: "Clear loop", bundle: .module))
+                    .help(String(localized: "Clear loop", bundle: .appStrings))
             } else {
-                Text("Drag to loop", bundle: .module)
+                Text("Drag to loop", bundle: .appStrings)
                     .font(.callout).foregroundStyle(.secondary)
             }
             if !song.loops.isEmpty {
                 Button { savedState.wrappedValue.toggle() } label: {
                     Label(String(song.loops.count), systemImage: "repeat")
                 }
-                .accessibilityLabel(Text("Saved Loops", bundle: .module))
-                .help(String(localized: "Saved Loops", bundle: .module))
+                .accessibilityLabel(Text("Saved Loops", bundle: .appStrings))
+                .help(String(localized: "Saved Loops", bundle: .appStrings))
                 .popover(isPresented: savedState.projectedValue) {
                     ScrollView { SavedLoopsView(song: song).padding() }
                         .frame(width: 380, height: min(320, 70 + CGFloat(song.loops.count) * 32))
@@ -454,18 +454,18 @@ struct SpeedControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Speed", bundle: .module).foregroundStyle(.secondary)
+                Text("Speed", bundle: .appStrings).foregroundStyle(.secondary)
                 Text(String(format: "%d%%", Int((model.practice.rate * 100).rounded()))).monospacedDigit()
                 if model.practice.rate != 1 {
-                    Button(String(localized: "Reset", bundle: .module)) { model.setRate(1) }.buttonStyle(.link)
+                    Button(String(localized: "Reset", bundle: .appStrings)) { model.setRate(1) }.buttonStyle(.link)
                 }
             }
             Slider(value: Binding(get: { Double(model.practice.rate) },
                                   set: { model.setRate(Float(($0 * 20).rounded() / 20)) }),
                    in: 0.5...1.5)
                 .frame(width: 220)
-                .accessibilityLabel(Text("Playback speed", bundle: .module))
-            Text("Pitch is preserved", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                .accessibilityLabel(Text("Playback speed", bundle: .appStrings))
+            Text("Pitch is preserved", bundle: .appStrings).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -476,18 +476,18 @@ struct PitchControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Transpose", bundle: .module).foregroundStyle(.secondary)
+                Text("Transpose", bundle: .appStrings).foregroundStyle(.secondary)
                 Text(semitoneText).monospacedDigit()
                 if model.practice.pitchSemitones != 0 {
-                    Button(String(localized: "Reset", bundle: .module)) { model.setPitch(0) }.buttonStyle(.link)
+                    Button(String(localized: "Reset", bundle: .appStrings)) { model.setPitch(0) }.buttonStyle(.link)
                 }
             }
             Stepper(value: Binding(get: { Double(model.practice.pitchSemitones) },
                                    set: { model.setPitch(Float($0)) }),
                     in: -12...12, step: 1) {
-                Text("Semitones", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                Text("Semitones", bundle: .appStrings).font(.caption).foregroundStyle(.secondary)
             }
-            .accessibilityLabel(Text("Transpose in semitones", bundle: .module))
+            .accessibilityLabel(Text("Transpose in semitones", bundle: .appStrings))
         }
     }
 
@@ -510,11 +510,11 @@ struct SavedLoopsView: View {
     var body: some View {
         if !song.loops.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Saved Loops", bundle: .module).font(.headline)
+                Text("Saved Loops", bundle: .appStrings).font(.headline)
                 ForEach(song.loops) { saved in
                     HStack {
                         if editing == saved.id {
-                            TextField(String(localized: "Loop name", bundle: .module), text: draftState.projectedValue)
+                            TextField(String(localized: "Loop name", bundle: .appStrings), text: draftState.projectedValue)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(maxWidth: 220)
                                 .onSubmit { model.rename(saved, to: draftState.wrappedValue, in: song); editing = nil }
@@ -528,9 +528,9 @@ struct SavedLoopsView: View {
                             .monospacedDigit().font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button { draftState.wrappedValue = saved.name; editing = saved.id } label: { Image(systemName: "pencil") }
-                            .buttonStyle(.borderless).help(String(localized: "Rename", bundle: .module))
+                            .buttonStyle(.borderless).help(String(localized: "Rename", bundle: .appStrings))
                         Button(role: .destructive) { model.delete(saved, in: song) } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless).help(String(localized: "Delete loop", bundle: .module))
+                            .buttonStyle(.borderless).help(String(localized: "Delete loop", bundle: .appStrings))
                     }
                 }
             }

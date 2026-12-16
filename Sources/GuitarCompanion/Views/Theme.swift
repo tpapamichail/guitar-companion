@@ -39,47 +39,47 @@ enum Theme {
 }
 
 extension StemKind {
-    var localizedName: String {
+    @MainActor var localizedName: String {
         switch self {
-        case .vocals: String(localized: "Vocals", bundle: .module)
-        case .instrumental: String(localized: "Instrumental", bundle: .module)
-        case .drums: String(localized: "Drums", bundle: .module)
-        case .bass: String(localized: "Bass", bundle: .module)
-        case .guitar: String(localized: "Guitar", bundle: .module)
-        case .piano: String(localized: "Piano", bundle: .module)
-        case .other: String(localized: "Other", bundle: .module)
+        case .vocals: String(localized: "Vocals", bundle: .appStrings)
+        case .instrumental: String(localized: "Instrumental", bundle: .appStrings)
+        case .drums: String(localized: "Drums", bundle: .appStrings)
+        case .bass: String(localized: "Bass", bundle: .appStrings)
+        case .guitar: String(localized: "Guitar", bundle: .appStrings)
+        case .piano: String(localized: "Piano", bundle: .appStrings)
+        case .other: String(localized: "Other", bundle: .appStrings)
         }
     }
 }
 
 extension SeparationMode {
-    var localizedName: String {
+    @MainActor var localizedName: String {
         switch self {
-        case .vocals: String(localized: "Vocals / Instrumental", bundle: .module)
-        case .band4: String(localized: "Standard band (4 stems)", bundle: .module)
-        case .band6: String(localized: "Extended band (6 stems)", bundle: .module)
+        case .vocals: String(localized: "Vocals / Instrumental", bundle: .appStrings)
+        case .band4: String(localized: "Standard band (4 stems)", bundle: .appStrings)
+        case .band6: String(localized: "Extended band (6 stems)", bundle: .appStrings)
         }
     }
 }
 
 extension QualityTier {
-    var localizedName: String {
+    @MainActor var localizedName: String {
         switch self {
-        case .fast: String(localized: "Fast", bundle: .module)
-        case .balanced: String(localized: "Balanced", bundle: .module)
-        case .max: String(localized: "Maximum quality", bundle: .module)
-        case .studio: String(localized: "Studio Quality", bundle: .module)
+        case .fast: String(localized: "Fast", bundle: .appStrings)
+        case .balanced: String(localized: "Balanced", bundle: .appStrings)
+        case .max: String(localized: "Maximum quality", bundle: .appStrings)
+        case .studio: String(localized: "Studio Quality", bundle: .appStrings)
         }
     }
 }
 
 extension SeparationStage {
-    var localizedName: String {
+    @MainActor var localizedName: String {
         switch self {
-        case .downloadingModel: String(localized: "Downloading model…", bundle: .module)
-        case .loadingModel: String(localized: "Loading model…", bundle: .module)
-        case .separating: String(localized: "Separating stems on the GPU…", bundle: .module)
-        case .finalizing: String(localized: "Writing stems…", bundle: .module)
+        case .downloadingModel: String(localized: "Downloading model…", bundle: .appStrings)
+        case .loadingModel: String(localized: "Loading model…", bundle: .appStrings)
+        case .separating: String(localized: "Separating stems on the GPU…", bundle: .appStrings)
+        case .finalizing: String(localized: "Writing stems…", bundle: .appStrings)
         }
     }
 }
@@ -108,14 +108,14 @@ struct ArtworkView: View {
 }
 
 extension PracticePreset {
-    var localizedName: String {
+    @MainActor var localizedName: String {
         switch self {
-        case .originalMix: String(localized: "Original Mix", bundle: .module)
-        case .vocalsOnly: String(localized: "Vocals Only", bundle: .module)
-        case .guitarPractice: String(localized: "Guitar Practice (No Guitar)", bundle: .module)
-        case .rhythmSection: String(localized: "Rhythm Section", bundle: .module)
-        case .withoutVocals: String(localized: "No vocals", bundle: .module)
-        case .guitarSolo: String(localized: "Guitar Solo", bundle: .module)
+        case .originalMix: String(localized: "Original Mix", bundle: .appStrings)
+        case .vocalsOnly: String(localized: "Vocals Only", bundle: .appStrings)
+        case .guitarPractice: String(localized: "Guitar Practice (No Guitar)", bundle: .appStrings)
+        case .rhythmSection: String(localized: "Rhythm Section", bundle: .appStrings)
+        case .withoutVocals: String(localized: "No vocals", bundle: .appStrings)
+        case .guitarSolo: String(localized: "Guitar Solo", bundle: .appStrings)
         }
     }
 }

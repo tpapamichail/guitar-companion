@@ -32,21 +32,21 @@ struct LyricsEditor: View {
         let parsed = Lyrics(draft)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Lyrics", bundle: .module).font(.title2.bold())
+                Text("Lyrics", bundle: .appStrings).font(.title2.bold())
                 Spacer()
                 Text(TimeFormatting.clock(song.durationSeconds)).monospacedDigit().foregroundStyle(.secondary)
             }
             HStack {
-                TextField(String(localized: "Title", bundle: .module), text: titleState.projectedValue)
-                TextField(String(localized: "Artist", bundle: .module), text: artistState.projectedValue)
+                TextField(String(localized: "Title", bundle: .appStrings), text: titleState.projectedValue)
+                TextField(String(localized: "Artist", bundle: .appStrings), text: artistState.projectedValue)
                 if searchingState.wrappedValue { ProgressView().controlSize(.small) }
-                Button(String(localized: "Search LRCLIB", bundle: .module)) {
+                Button(String(localized: "Search LRCLIB", bundle: .appStrings)) {
                     searchingState.wrappedValue = true
                 }
                 .disabled(title.isEmpty)
             }
             .disabled(searchingState.wrappedValue || transcribing)
-            Text("Search sends the title and artist to LRCLIB. Audio stays on this Mac.", bundle: .module)
+            Text("Search sends the title and artist to LRCLIB. Audio stays on this Mac.", bundle: .appStrings)
                 .font(.callout).foregroundStyle(.secondary)
             if let message = messageState.wrappedValue { Text(message).foregroundStyle(.secondary) }
             if !resultsState.wrappedValue.isEmpty {
@@ -61,7 +61,7 @@ struct LyricsEditor: View {
                                     Text(match.title).bold().lineLimit(1)
                                     Text(match.artist).foregroundStyle(.secondary).lineLimit(1)
                                     Spacer()
-                                    if match.isSynced { Text("Synced", bundle: .module).foregroundStyle(Theme.ink) }
+                                    if match.isSynced { Text("Synced", bundle: .appStrings).foregroundStyle(Theme.ink) }
                                     Text(TimeFormatting.clock(match.duration)).monospacedDigit()
                                 }
                                 .padding(6)
@@ -81,27 +81,27 @@ struct LyricsEditor: View {
             }
             Divider()
             HStack {
-                Text("Paste plain text or start each line with a time like [01:23.45].", bundle: .module)
+                Text("Paste plain text or start each line with a time like [01:23.45].", bundle: .appStrings)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(String(localized: "Import LRC or TXT…", bundle: .module), action: importText)
+                Button(String(localized: "Import LRC or TXT…", bundle: .appStrings), action: importText)
             }
             .disabled(transcribing)
             TextEditor(text: draftState.projectedValue)
                 .disabled(transcribing)
                 .font(.body.monospaced()).padding(6)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                .accessibilityLabel(Text("Lyrics", bundle: .module))
+                .accessibilityLabel(Text("Lyrics", bundle: .appStrings))
             HStack {
                 if !draft.isEmpty {
-                    if parsed.isSynced { Text("Synced", bundle: .module).foregroundStyle(Theme.ink) }
-                    else { Text("Plain text", bundle: .module).foregroundStyle(.secondary) }
+                    if parsed.isSynced { Text("Synced", bundle: .appStrings).foregroundStyle(Theme.ink) }
+                    else { Text("Plain text", bundle: .appStrings).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                Button(String(localized: "Cancel", bundle: .module), role: .cancel) { dismiss() }
+                Button(String(localized: "Cancel", bundle: .appStrings), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(draft.isEmpty && song.lyrics != nil ? String(localized: "Remove Lyrics", bundle: .module)
-                                     : String(localized: "Save", bundle: .module)) {
+                Button(draft.isEmpty && song.lyrics != nil ? String(localized: "Remove Lyrics", bundle: .appStrings)
+                                     : String(localized: "Save", bundle: .appStrings)) {
                     guard var current = model.songs.first(where: { $0.id == song.id }) else { return }
                     current.lyrics = draft.isEmpty ? nil : draft
                     model.save(current)
@@ -128,13 +128,13 @@ struct LyricsEditor: View {
                 resultsState.wrappedValue = matches
                 if matches.isEmpty {
                     messageState.wrappedValue = canTranscribe
-                        ? String(localized: "No lyrics found. Try transcribing the vocals below.", bundle: .module)
-                        : String(localized: "No lyrics found. Try a different title or artist.", bundle: .module)
+                        ? String(localized: "No lyrics found. Try transcribing the vocals below.", bundle: .appStrings)
+                        : String(localized: "No lyrics found. Try a different title or artist.", bundle: .appStrings)
                 }
             } catch LyricsSearch.Failure.throttled {
-                messageState.wrappedValue = String(localized: "Please wait before searching again.", bundle: .module)
+                messageState.wrappedValue = String(localized: "Please wait before searching again.", bundle: .appStrings)
             } catch {
-                messageState.wrappedValue = String(localized: "Could not reach LRCLIB. Try again later.", bundle: .module)
+                messageState.wrappedValue = String(localized: "Could not reach LRCLIB. Try again later.", bundle: .appStrings)
             }
         }
     }
@@ -146,23 +146,23 @@ struct LyricsEditor: View {
                 Spacer()
                 if transcribing {
                     ProgressView().controlSize(.small)
-                    Text("Preparing model and transcribing…", bundle: .module)
-                    Button(String(localized: "Stop", bundle: .module)) { transcribingState.wrappedValue = false }
+                    Text("Preparing model and transcribing…", bundle: .appStrings)
+                    Button(String(localized: "Stop", bundle: .appStrings)) { transcribingState.wrappedValue = false }
                 } else {
-                    Picker(String(localized: "Language", bundle: .module), selection: languageState.projectedValue) {
+                    Picker(String(localized: "Language", bundle: .appStrings), selection: languageState.projectedValue) {
                         ForEach(Lyrics.transcriptionLanguages, id: \.self) { code in
-                            Text(code == "auto" ? String(localized: "Detect language", bundle: .module)
+                            Text(code == "auto" ? String(localized: "Detect language", bundle: .appStrings)
                                  : Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
                         }
                     }
                     .labelsHidden().frame(width: 148)
-                    Button(String(localized: "Transcribe Vocals", bundle: .module)) {
+                    Button(String(localized: "Transcribe Vocals", bundle: .appStrings)) {
                         transcribingState.wrappedValue = true
                     }
                     .disabled(searchingState.wrappedValue || model.job != nil)
                 }
             }
-            Text("Runs on this Mac. First use downloads about 570 MB. Check the lyrics before saving.", bundle: .module)
+            Text("Runs on this Mac. First use downloads about 570 MB. Check the lyrics before saving.", bundle: .appStrings)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -178,18 +178,18 @@ struct LyricsEditor: View {
             guard !Task.isCancelled, draft.isEmpty else { return }
             draftState.wrappedValue = text
             resultsState.wrappedValue = []
-            messageState.wrappedValue = String(localized: "Draft from vocals. Check the words and timing before saving.", bundle: .module)
+            messageState.wrappedValue = String(localized: "Draft from vocals. Check the words and timing before saving.", bundle: .appStrings)
         } catch {
             guard !Task.isCancelled else { return }
             switch error {
             case TranscriptionError.noWords:
-                messageState.wrappedValue = String(localized: "No timed words detected. Choose the song language and try again.", bundle: .module)
+                messageState.wrappedValue = String(localized: "No timed words detected. Choose the song language and try again.", bundle: .appStrings)
             case TranscriptionError.unavailable:
-                messageState.wrappedValue = String(localized: "Transcription is unavailable. Update the worker and try again.", bundle: .module)
+                messageState.wrappedValue = String(localized: "Transcription is unavailable. Update the worker and try again.", bundle: .appStrings)
             case WorkerClientError.worker(code: "busy", message: _):
-                messageState.wrappedValue = String(localized: "The worker is busy. Try again shortly.", bundle: .module)
+                messageState.wrappedValue = String(localized: "The worker is busy. Try again shortly.", bundle: .appStrings)
             default:
-                messageState.wrappedValue = String(localized: "Transcription failed. Check the vocals and the model download.", bundle: .module)
+                messageState.wrappedValue = String(localized: "Transcription failed. Check the vocals and the model download.", bundle: .appStrings)
             }
         }
     }
@@ -202,7 +202,7 @@ struct LyricsEditor: View {
             draftState.wrappedValue = try Lyrics.read(url)
             messageState.wrappedValue = nil
         } catch {
-            messageState.wrappedValue = String(localized: "Choose a nonempty UTF-8 lyrics file up to 1 MB.", bundle: .module)
+            messageState.wrappedValue = String(localized: "Choose a nonempty UTF-8 lyrics file up to 1 MB.", bundle: .appStrings)
         }
     }
 }

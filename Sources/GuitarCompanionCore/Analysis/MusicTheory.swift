@@ -104,3 +104,19 @@ public struct ChordSegment: Codable, Hashable, Sendable {
         self.confidence = confidence
     }
 }
+
+extension Chord {
+    /// An optional reading of the displayed chord. The chart symbol stays
+    /// unchanged, including in saved data and during transposition.
+    public func secondaryName(in locale: Locale) -> String? {
+        guard locale.language.languageCode == "el" else { return nil }
+        let notes = ["ντο", "ντο♯", "ρε", "μι♭", "μι", "φα", "φα♯", "σολ", "λα♭", "λα", "σι♭", "σι"]
+        let suffix = switch quality {
+        case .major: ""
+        case .minor: " μινόρε"
+        case .minorSeventh: " μινόρε 7"
+        default: " " + quality.rawValue
+        }
+        return notes[root] + suffix + (bass.map { "/" + notes[$0] } ?? "")
+    }
+}

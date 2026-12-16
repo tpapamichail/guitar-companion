@@ -68,8 +68,8 @@ final class StudioModel {
             let opened = try await input.open(for: purpose) {
                 guard await Self.microphoneAccess() else {
                     app?.alert = AlertContent(
-                        title: String(localized: "Microphone Access Needed", bundle: .module),
-                        message: String(localized: "Allow Guitar Companion to use the microphone in System Settings → Privacy & Security → Microphone, then try again.", bundle: .module))
+                        title: String(localized: "Microphone Access Needed", bundle: .appStrings),
+                        message: String(localized: "Allow Guitar Companion to use the microphone in System Settings → Privacy & Security → Microphone, then try again.", bundle: .appStrings))
                     return nil
                 }
                 let candidate = try GuitarRig()
@@ -162,9 +162,9 @@ final class StudioModel {
     /// Recording needs the input, a loaded song and no active A–B loop.
     var recordingBlockReason: String? {
         switch RecordingBlock.reason(loaded: app?.loadedSongID != nil, looping: app?.loop != nil, saving: isProcessingTake) {
-        case .noSong: String(localized: "Open a song with stems first.", bundle: .module)
-        case .loop: String(localized: "Clear the A–B loop to record a take.", bundle: .module)
-        case .saving: String(localized: "The previous take is still being saved.", bundle: .module)
+        case .noSong: String(localized: "Open a song with stems first.", bundle: .appStrings)
+        case .loop: String(localized: "Clear the A–B loop to record a take.", bundle: .appStrings)
+        case .saving: String(localized: "The previous take is still being saved.", bundle: .appStrings)
         case nil: nil
         }
     }
@@ -172,7 +172,7 @@ final class StudioModel {
     func toggleRecording() async {
         if isRecording { stopRecording(); return }
         if let reason = recordingBlockReason {
-            app?.alert = AlertContent(title: String(localized: "Cannot Record", bundle: .module), message: reason)
+            app?.alert = AlertContent(title: String(localized: "Cannot Record", bundle: .appStrings), message: reason)
             return
         }
         guard let app, let songID = app.loadedSongID,
@@ -233,7 +233,7 @@ final class StudioModel {
                                             songSampleRate: rate, to: destination)
                 }.value
                 guard var current = app.songs.first(where: { $0.id == song.id }) else { return }
-                current.takes.append(Take(id: id, name: current.nextTakeName(prefix: String(localized: "Take", bundle: .module)),
+                current.takes.append(Take(id: id, name: current.nextTakeName(prefix: String(localized: "Take", bundle: .appStrings)),
                                           fileName: manager.relativeTakePath(id), date: Date(),
                                           start: range.lowerBound, end: range.upperBound, rate: recording.rate))
                 app.save(current)

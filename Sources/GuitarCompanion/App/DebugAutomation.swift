@@ -17,6 +17,15 @@ enum DebugAutomation {
 
     static func runIfRequested(_ model: AppModel) {
         let defaults = UserDefaults.standard
+        if let root = libraryRoot, let fixture = defaults.string(forKey: "GCDebugShortcutTest") {
+            Task {
+                let failures = await checkShortcuts(model, fixture: URL(fileURLWithPath: fixture))
+                try? failures.joined(separator: "\n").write(to: root.appendingPathComponent("shortcuts.txt"),
+                                                           atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+            return
+        }
         guard let importPath = defaults.string(forKey: "GCDebugImport"),
               let shots = defaults.string(forKey: "GCDebugSnapshotDir") else { return }
         let dir = URL(fileURLWithPath: shots, isDirectory: true)
@@ -144,8 +153,8 @@ enum DebugAutomation {
             model.showGuitarPanel = true
             model.studio.refreshDevices()
             try? await Task.sleep(for: .seconds(1.0))
-            snapshot(dir, "5-studio", window: String(localized: "Guitar", bundle: .module))
-            NSApp.windows.first { $0.title == String(localized: "Guitar", bundle: .module) }?.close()
+            snapshot(dir, "5-studio", window: String(localized: "Guitar", bundle: .appStrings))
+            NSApp.windows.first { $0.title == String(localized: "Guitar", bundle: .appStrings) }?.close()
             NSApp.appearance = NSAppearance(named: .darkAqua)
             try? await Task.sleep(for: .seconds(1.0))
             snapshot(dir, "3-mixer-dark")
@@ -168,6 +177,139 @@ enum DebugAutomation {
             report("done")
             NSApp.terminate(nil)
         }
+    }
+
+    /// Exercise the actual menu and responder chain without opening Playback
+    /// first. The silent fixture doubles as a stem so this needs no GPU.
+    private static func checkShortcuts(_ model: AppModel, fixture: URL) async -> [String] {
+        try? await Task.sleep(for: .seconds(1))
+        guard let window = NSApp.windows.first(where: { $0.isVisible }) else { return ["No window"] }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        // Two separate library entries let us exercise both blank and populated rows.
+        await model.importFiles([fixture, fixture])
+        guard var song = model.selectedSong else { return ["Import failed"] }
+        song.stems = [.instrumental: song.sourceFileName]
+        model.save(song)
+        model.loadPlayer(for: song)
+        for _ in 0..<50 where model.analysis == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard model.loadedSongID == song.id, model.analysis != nil else { return ["Load or analysis failed"] }
+
+        @MainActor func press(_ key: String, _ code: UInt16,
+                              modifiers: NSEvent.ModifierFlags = [], repeating: Bool = false) async {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: repeating, keyCode: code)!
+                NSApp.sendEvent(event)
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+
+        // Let SwiftUI apply the song selection before sending the first key.
+        try? await Task.sleep(for: .milliseconds(100))
+        var failures: [String] = []
+        model.seek(to: 2)
+        await press(" ", 49)
+        if !model.isPlaying || model.player.currentTime <= 2 { failures.append("Space did not start playback") }
+        await press(" ", 49, repeating: true)
+        if !model.isPlaying { failures.append("Holding Space toggled playback again") }
+        await press(" ", 49)
+        let paused = model.player.currentTime
+        if model.isPlaying || paused <= 2 { failures.append("Space did not pause in place") }
+        await press(" ", 49)
+        if !model.isPlaying || model.player.currentTime <= paused { failures.append("Space did not resume") }
+        await press(".", 47, modifiers: .command)
+        if model.isPlaying || model.player.currentTime != 0 { failures.append("Command-period did not stop") }
+        await press("\u{f703}", 124, modifiers: [.numericPad, .function])
+        if model.player.currentTime != 5 { failures.append("Right arrow did not seek forward") }
+        await press("\u{f702}", 123, modifiers: [.numericPad, .function])
+        if model.player.currentTime != 0 { failures.append("Left arrow did not seek back") }
+        await press("-", 27)
+        if model.practice.rate >= 1 { failures.append("Speed shortcut inactive") }
+        await press("[", 33)
+        if model.loop == nil { failures.append("Loop start inactive") }
+        await press("\\", 42)
+        if model.loop != nil { failures.append("Clear loop inactive") }
+        await press("k", 40)
+        if !model.practice.metronome { failures.append("Metronome shortcut inactive") }
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
+        window.contentView?.addSubview(field)
+        guard window.makeFirstResponder(field) else { return failures + ["Cannot focus text field"] }
+        await press(" ", 49)
+        await press("k", 40)
+        if field.stringValue != " k" || model.isPlaying || !model.practice.metronome {
+            failures.append("Playback shortcuts interfered with typing")
+        }
+        window.makeFirstResponder(nil)
+        field.removeFromSuperview()
+
+        failures += await checkSongList(model, in: window)
+        model.unloadPlayer()
+        try? await Task.sleep(for: .milliseconds(100))
+        let rate = model.practice.rate
+        await press("-", 27)
+        if model.practice.rate != rate { failures.append("Speed shortcut still active after unload") }
+        return failures
+    }
+
+    private static func checkSongList(_ model: AppModel, in window: NSWindow) async -> [String] {
+        let songs = model.visibleSongs
+        guard songs.count == 2, let row = songs.firstIndex(where: { $0.id == model.selectedSongID }),
+              let content = window.contentView else { return ["Expected two songs and a selection"] }
+
+        func findList(in view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView, table.numberOfRows == songs.count, table.selectedRow == row {
+                return table
+            }
+            for child in view.subviews {
+                if let list = findList(in: child) { return list }
+            }
+            return nil
+        }
+        guard let table = findList(in: content) else { return ["No selected song row"] }
+        var failures: [String] = []
+        let column = table.convert(table.bounds, to: nil)
+        let sort = window.toolbar?.visibleItems?.first { $0.label == String(localized: "Sort", bundle: .appStrings) }
+        if let button = sort?.view {
+            let frame = button.convert(button.bounds, to: nil)
+            if frame.minX < column.minX || frame.maxX > column.maxX {
+                failures.append("Sort control overflows the song column")
+            }
+        } else {
+            failures.append("Missing sort control")
+        }
+
+        @MainActor func click(at point: NSPoint) async {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let click = NSEvent.mouseEvent(with: type, location: table.convert(point, to: nil), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+                NSApp.postEvent(click, atStart: false)
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+
+        let songID = songs[row].id
+        let blank = NSPoint(x: table.visibleRect.midX, y: table.rect(ofRow: 1).maxY + 24)
+        guard table.visibleRect.contains(blank), table.row(at: blank) == -1 else { return ["No blank area"] }
+        await click(at: blank)
+        if model.selectedSongID != songID || table.selectedRow != row || model.loadedSongID != songID {
+            failures.append("Clicking below the songs cleared the selection")
+        }
+        let other = 1 - row
+        let otherID = songs[other].id
+        await click(at: NSPoint(x: blank.x, y: table.rect(ofRow: other).midY))
+        if model.selectedSongID != otherID || table.selectedRow != other {
+            failures.append("Clicking another song did not change selection")
+        }
+        if model.selectedSongID == otherID {
+            model.delete(songs[other])
+            try? await Task.sleep(for: .milliseconds(300))
+            if model.selectedSongID != nil { failures.append("Deleting the selected song left a selection") }
+        }
+        return failures
     }
 
     /// First time (s) a take file rises above silence.

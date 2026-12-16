@@ -39,7 +39,7 @@ struct SongDetailView: View {
             ArtworkView(url: model.artworkURL(for: song), size: song.hasStems ? 54 : 76)
             VStack(alignment: .leading, spacing: 3) {
                 Text(song.title).font(.title2.weight(.semibold)).lineLimit(1).help(song.title)
-                let artist = song.artist.isEmpty ? String(localized: "Unknown Artist", bundle: .module) : song.artist
+                let artist = song.artist.isEmpty ? String(localized: "Unknown Artist", bundle: .appStrings) : song.artist
                 Text([artist, song.album, TimeFormatting.clock(song.durationSeconds)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary).lineLimit(1)
             }
@@ -49,27 +49,27 @@ struct SongDetailView: View {
                     .foregroundStyle(song.isFavorite ? .yellow : .secondary)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(Text(song.isFavorite ? "Remove from Favorites" : "Add to Favorites", bundle: .module))
+            .accessibilityLabel(Text(song.isFavorite ? "Remove from Favorites" : "Add to Favorites", bundle: .appStrings))
             if song.hasStems && model.job == nil { ExportMenu(song: song) }
             Menu {
-                Button(String(localized: "Edit Info…", bundle: .module)) { model.editingInfo = song }
+                Button(String(localized: "Edit Info…", bundle: .appStrings)) { model.editingInfo = song }
                 if song.hasStems && model.job == nil {
-                    Button(String(localized: "Separate Again…", bundle: .module)) { reseparateState.wrappedValue.toggle() }
+                    Button(String(localized: "Separate Again…", bundle: .appStrings)) { reseparateState.wrappedValue.toggle() }
                 }
                 Divider()
                 Text(String(format: "%.1f kHz", song.sampleRate / 1000))
                 if let record = song.separation { Text(record.modelName) }
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).fixedSize()
-            .accessibilityLabel(Text("Song options", bundle: .module))
+            .accessibilityLabel(Text("Song options", bundle: .appStrings))
             if model.loadedSongID == song.id || model.focusMode {
                 Button { model.focusMode.toggle() } label: {
-                    Label(model.focusMode ? String(localized: "Show Library", bundle: .module)
-                                          : String(localized: "Focus Mode", bundle: .module),
+                    Label(model.focusMode ? String(localized: "Show Library", bundle: .appStrings)
+                                          : String(localized: "Focus Mode", bundle: .appStrings),
                           systemImage: model.focusMode ? "sidebar.left" : "arrow.up.left.and.arrow.down.right")
                 }
                 .fixedSize()
-                .help(String(localized: "Toggle focus (⇧⌘F)", bundle: .module))
+                .help(String(localized: "Toggle focus (⇧⌘F)", bundle: .appStrings))
             }
         }
     }
@@ -82,35 +82,35 @@ struct ExportMenu: View {
     var body: some View {
         @Bindable var model = model
         Menu {
-            Toggle(String(format: String(localized: "At Practice Speed and Pitch (%d%%, %+d)", bundle: .module),
+            Toggle(String(format: String(localized: "At Practice Speed and Pitch (%d%%, %+d)", bundle: .appStrings),
                           Int((model.practice.rate * 100).rounded()), Int(model.practice.pitchSemitones)),
                    isOn: $model.exportWithPracticeSettings)
                 .disabled(model.loadedSongID != song.id || (model.practice.rate == 1 && model.practice.pitchSemitones == 0))
             Divider()
             ForEach(ExportFormat.allCases, id: \.self) { format in
                 Menu(format.rawValue.uppercased()) {
-                    Button(String(localized: "Vocals Only", bundle: .module)) { model.export(song, selection: .vocalsOnly, format: format) }
+                    Button(String(localized: "Vocals Only", bundle: .appStrings)) { model.export(song, selection: .vocalsOnly, format: format) }
                         .disabled(song.stems[.vocals] == nil)
-                    Button(String(localized: "Backing Track (No Vocals)", bundle: .module)) { model.export(song, selection: .withoutVocals, format: format) }
-                    Button(String(localized: "Current Mix", bundle: .module)) { model.export(song, selection: .currentMix, format: format) }
+                    Button(String(localized: "Backing Track (No Vocals)", bundle: .appStrings)) { model.export(song, selection: .withoutVocals, format: format) }
+                    Button(String(localized: "Current Mix", bundle: .appStrings)) { model.export(song, selection: .currentMix, format: format) }
                     Divider()
-                    Menu(String(localized: "Single Stem", bundle: .module)) {
+                    Menu(String(localized: "Single Stem", bundle: .appStrings)) {
                         ForEach(song.stems.keys.sorted(), id: \.self) { kind in
                             Button(kind.localizedName) { model.export(song, selection: .stem(kind), format: format) }
                         }
                     }
-                    Button(String(localized: "All Stems to a Folder…", bundle: .module)) { model.exportAllStems(song, format: format) }
+                    Button(String(localized: "All Stems to a Folder…", bundle: .appStrings)) { model.exportAllStems(song, format: format) }
                 }
                 .disabled(format.needsExternalEncoder && model.mp3Encoder == nil)
             }
             if model.mp3Encoder == nil {
-                Text("MP3 export needs FFmpeg (brew install ffmpeg)", bundle: .module)
+                Text("MP3 export needs FFmpeg (brew install ffmpeg)", bundle: .appStrings)
             }
         } label: {
             if model.exportInProgress {
                 ProgressView().controlSize(.small)
             } else {
-                Label(String(localized: "Export", bundle: .module), systemImage: "square.and.arrow.up")
+                Label(String(localized: "Export", bundle: .appStrings), systemImage: "square.and.arrow.up")
             }
         }
         .fixedSize()
@@ -119,12 +119,12 @@ struct ExportMenu: View {
 }
 
 private extension PracticeGoal {
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .playAlong: String(localized: "Play along with the band", bundle: .module)
-        case .studyGuitar: String(localized: "Study the guitar part", bundle: .module)
-        case .backing: String(localized: "Remove vocals", bundle: .module)
-        case .rhythm: String(localized: "Play with drums and bass", bundle: .module)
+        case .playAlong: String(localized: "Play along with the band", bundle: .appStrings)
+        case .studyGuitar: String(localized: "Study the guitar part", bundle: .appStrings)
+        case .backing: String(localized: "Remove vocals", bundle: .appStrings)
+        case .rhythm: String(localized: "Play with drums and bass", bundle: .appStrings)
         }
     }
 
@@ -147,44 +147,44 @@ struct SeparationSetupView: View {
         let selection = model.selection
         let chosen = selection.model(for: model.mode, tier: model.quality)
         VStack(alignment: .leading, spacing: 14) {
-            Text("What do you want to do?", bundle: .module).font(.title2.weight(.semibold))
+            Text("What do you want to do?", bundle: .appStrings).font(.title2.weight(.semibold))
             if case .ready = model.workerStatus, !selection.availableModes.isEmpty {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(PracticeGoal.allCases, id: \.self) { goal in
                         goalButton(goal, available: selection.availableGoals.contains(goal))
                     }
                 }
-                DisclosureGroup(String(localized: "Advanced settings", bundle: .module)) {
+                DisclosureGroup(String(localized: "Advanced settings", bundle: .appStrings)) {
                     advanced(selection, chosen: chosen)
                 }
                 if let chosen {
                     if model.quality == .studio {
-                        Label(String(localized: "Studio Quality combines several models and takes longer.", bundle: .module),
+                        Label(String(localized: "Studio Quality combines several models and takes longer.", bundle: .appStrings),
                               systemImage: "waveform").font(.callout)
                     }
                     Text(modelNote(chosen)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     Button { model.startSeparation(for: song) } label: {
-                        Label(String(localized: "Separate", bundle: .module), systemImage: "wand.and.stars")
+                        Label(String(localized: "Separate", bundle: .appStrings), systemImage: "wand.and.stars")
                             .padding(.horizontal, 8)
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(chosen == nil || model.job != nil || !model.canChangeSongFiles(song))
-                    if let onCancel { Button(String(localized: "Cancel", bundle: .module), action: onCancel) }
+                    if let onCancel { Button(String(localized: "Cancel", bundle: .appStrings), action: onCancel) }
                     Spacer()
                     Text((model.practiceGoal?.preset ?? .originalMix).localizedName)
                         .font(.callout.weight(.medium)).foregroundStyle(Theme.ink)
                 }
                 if model.job != nil {
-                    Text("Another song is being separated.", bundle: .module).font(.callout)
+                    Text("Another song is being separated.", bundle: .appStrings).font(.callout)
                 } else if !model.canChangeSongFiles(song) {
-                    Text("Finish recording or saving before separating.", bundle: .module).font(.callout)
+                    Text("Finish recording or saving before separating.", bundle: .appStrings).font(.callout)
                 }
             } else {
                 WorkerStatusView()
             }
-            Text("Extract the original recorded parts locally on your Mac. Nothing is uploaded.", bundle: .module)
+            Text("Extract the original recorded parts locally on your Mac. Nothing is uploaded.", bundle: .appStrings)
                 .font(.callout).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -198,7 +198,7 @@ struct SeparationSetupView: View {
                 Image(systemName: goal.symbol).font(.title2).frame(width: 26).foregroundStyle(Theme.ink)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(goal.title).font(.body.weight(.semibold))
-                    Text(available ? goal.mode.localizedName : String(localized: "Model unavailable", bundle: .module))
+                    Text(available ? goal.mode.localizedName : String(localized: "Model unavailable", bundle: .appStrings))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -219,12 +219,12 @@ struct SeparationSetupView: View {
     private func advanced(_ selection: ModelSelection, chosen: SeparationModel?) -> some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 10) {
-            Picker(String(localized: "Stems", bundle: .module), selection: $model.mode) {
+            Picker(String(localized: "Stems", bundle: .appStrings), selection: $model.mode) {
                 ForEach(selection.availableModes, id: \.self) { Text($0.localizedName).tag($0) }
             }.fixedSize()
             let tiers = selection.availableTiers(for: model.mode)
             if tiers.count > 1 {
-                Picker(String(localized: "Quality", bundle: .module), selection: $model.quality) {
+                Picker(String(localized: "Quality", bundle: .appStrings), selection: $model.quality) {
                     ForEach(tiers, id: \.self) { Text($0.localizedName).tag($0) }
                 }.pickerStyle(.segmented).fixedSize()
             }
@@ -233,19 +233,19 @@ struct SeparationSetupView: View {
                 Text(chosen.stems.map(\.localizedName).joined(separator: " · ")).foregroundStyle(.secondary)
             }
             ForEach(selection.unavailableModels(for: model.mode)) { unavailable in
-                Label(String(format: String(localized: "%@ needs the model converter. Run scripts/setup-worker.sh to install it.", bundle: .module), unavailable.displayName),
+                Label(String(format: String(localized: "%@ needs the model converter. Run scripts/setup-worker.sh to install it.", bundle: .appStrings), unavailable.displayName),
                       systemImage: "info.circle").font(.caption)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
     }
 }
 
-private func modelNote(_ model: SeparationModel) -> String {
-    if model.isInstalled { return String(localized: "Installed", bundle: .module) }
+@MainActor private func modelNote(_ model: SeparationModel) -> String {
+    if model.isInstalled { return String(localized: "Installed", bundle: .appStrings) }
     if model.requiresConversion {
-        return String(format: String(localized: "First use downloads about %d MB and converts it for the GPU once, then works offline", bundle: .module), model.approxDownloadMB)
+        return String(format: String(localized: "First use downloads about %d MB and converts it for the GPU once, then works offline", bundle: .appStrings), model.approxDownloadMB)
     }
-    return String(format: String(localized: "Downloads about %d MB on first use, then works offline", bundle: .module), model.approxDownloadMB)
+    return String(format: String(localized: "Downloads about %d MB on first use, then works offline", bundle: .appStrings), model.approxDownloadMB)
 }
 
 /// Dedicated processing view: stage, measurable progress, elapsed, ETA when reliable.
@@ -255,7 +255,7 @@ struct SeparationProgressView: View {
     var body: some View {
         if let job = model.job {
             VStack(alignment: .leading, spacing: 14) {
-                Label(String(localized: "Separating", bundle: .module), systemImage: "cpu")
+                Label(String(localized: "Separating", bundle: .appStrings), systemImage: "cpu")
                     .font(.title2.weight(.semibold))
                 Text(job.modelName).foregroundStyle(.secondary)
                 if let fraction = job.fraction {
@@ -268,15 +268,15 @@ struct SeparationProgressView: View {
                     HStack {
                         Text((job.stage ?? .loadingModel).localizedName)
                         if let fraction = job.fraction, job.stage == .downloadingModel {
-                            Text(fraction >= 0.999 ? String(localized: "· preparing for the GPU (first use only)…", bundle: .module)
+                            Text(fraction >= 0.999 ? String(localized: "· preparing for the GPU (first use only)…", bundle: .appStrings)
                                                    : String(format: "%d%%", Int(fraction * 100)))
                                 .monospacedDigit()
                         }
                         Spacer()
-                        Text("Elapsed \(TimeFormatting.clock(elapsed))", bundle: .module).monospacedDigit()
+                        Text("Elapsed \(TimeFormatting.clock(elapsed))", bundle: .appStrings).monospacedDigit()
                         if let fraction = job.fraction, fraction >= 0.15, fraction < 1, job.stage == .separating {
                             let remaining = elapsed * (1 - fraction) / fraction
-                            Text("· about \(TimeFormatting.clock(remaining)) left", bundle: .module).monospacedDigit()
+                            Text("· about \(TimeFormatting.clock(remaining)) left", bundle: .appStrings).monospacedDigit()
                         }
                     }
                     .font(.callout).foregroundStyle(.secondary)
@@ -284,7 +284,7 @@ struct SeparationProgressView: View {
                 Button(role: .cancel) {
                     model.cancelSeparation()
                 } label: {
-                    Text("Cancel", bundle: .module)
+                    Text("Cancel", bundle: .appStrings)
                 }
             }
             .padding(20)
@@ -312,11 +312,11 @@ struct SongInfoSheet: View {
     var body: some View {
         let title = titleState.wrappedValue.trimmingCharacters(in: .whitespaces)
         VStack(alignment: .leading, spacing: 16) {
-            Text("Song Info", bundle: .module).font(.title2.weight(.semibold))
+            Text("Song Info", bundle: .appStrings).font(.title2.weight(.semibold))
             Form {
-                TextField(String(localized: "Title", bundle: .module), text: titleState.projectedValue)
-                TextField(String(localized: "Artist", bundle: .module), text: artistState.projectedValue)
-                TextField(String(localized: "Album", bundle: .module), text: albumState.projectedValue)
+                TextField(String(localized: "Title", bundle: .appStrings), text: titleState.projectedValue)
+                TextField(String(localized: "Artist", bundle: .appStrings), text: artistState.projectedValue)
+                TextField(String(localized: "Album", bundle: .appStrings), text: albumState.projectedValue)
             }
             if !song.originalPath.isEmpty {
                 Text(song.originalPath).font(.caption).foregroundStyle(.secondary)
@@ -324,9 +324,9 @@ struct SongInfoSheet: View {
             }
             HStack {
                 Spacer()
-                Button(String(localized: "Cancel", bundle: .module), role: .cancel) { dismiss() }
+                Button(String(localized: "Cancel", bundle: .appStrings), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(String(localized: "Save", bundle: .module)) {
+                Button(String(localized: "Save", bundle: .appStrings)) {
                     model.updateInfo(of: song, title: titleState.wrappedValue, artist: artistState.wrappedValue,
                                      album: albumState.wrappedValue)
                     dismiss()
