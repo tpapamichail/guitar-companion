@@ -4,7 +4,7 @@ import Foundation
 /// user's corrections, which always win.
 public struct SongAnalysis: Codable, Hashable, Sendable {
     /// Bump when the algorithms change so stored results are recomputed.
-    public static let currentVersion = 3
+    public static let currentVersion = 5
 
     public var version: Int
     /// Stems folder the analysis was computed from (re-separating invalidates it).

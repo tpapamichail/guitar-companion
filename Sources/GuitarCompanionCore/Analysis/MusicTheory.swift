@@ -24,23 +24,69 @@ public struct MusicalKey: Codable, Hashable, Sendable {
     public static let all: [MusicalKey] = (0..<12).flatMap { [MusicalKey(tonic: $0, isMinor: false), MusicalKey(tonic: $0, isMinor: true)] }
 }
 
-/// A major or minor triad.
+/// A chord symbol, with an optional bass note independent of the harmony.
 public struct Chord: Codable, Hashable, Sendable {
-    public var root: Int
-    public var isMinor: Bool
+    public enum Quality: String, Codable, CaseIterable, Sendable {
+        case major = "", minor = "m", dominantSeventh = "7", majorSeventh = "maj7", minorSeventh = "m7"
+        case sus2, sus4
 
-    public init(root: Int, isMinor: Bool) {
-        self.root = ((root % 12) + 12) % 12
-        self.isMinor = isMinor
+        var intervals: [Int] {
+            switch self {
+            case .major: [0, 4, 7]
+            case .minor: [0, 3, 7]
+            case .dominantSeventh: [0, 4, 7, 10]
+            case .majorSeventh: [0, 4, 7, 11]
+            case .minorSeventh: [0, 3, 7, 10]
+            case .sus2: [0, 2, 7]
+            case .sus4: [0, 5, 7]
+            }
+        }
     }
 
-    public var name: String { PitchNames.name(root) + (isMinor ? "m" : "") }
-    public func transposed(by semitones: Int) -> Chord { Chord(root: root + semitones, isMinor: isMinor) }
+    public let root: Int
+    public let quality: Quality
+    public let bass: Int?
+    public var isMinor: Bool { quality == .minor || quality == .minorSeventh }
 
-    /// Pitch classes of the triad.
-    public var pitchClasses: [Int] { [root, root + (isMinor ? 3 : 4), root + 7].map { $0 % 12 } }
+    public init(root: Int, isMinor: Bool) {
+        self.init(root: root, quality: isMinor ? .minor : .major)
+    }
 
-    public static let all: [Chord] = (0..<12).flatMap { [Chord(root: $0, isMinor: false), Chord(root: $0, isMinor: true)] }
+    public init(root: Int, quality: Quality, bass: Int? = nil) {
+        self.root = (root % 12 + 12) % 12
+        self.quality = quality
+        let note = bass.map { ($0 % 12 + 12) % 12 }
+        self.bass = note == self.root ? nil : note
+    }
+
+    private enum CodingKeys: CodingKey { case root, quality, bass }
+    private enum LegacyKeys: CodingKey { case isMinor }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let root = try values.decode(Int.self, forKey: .root)
+        if let quality = try values.decodeIfPresent(Quality.self, forKey: .quality) {
+            self.init(root: root, quality: quality, bass: try values.decodeIfPresent(Int.self, forKey: .bass))
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            self.init(root: root, isMinor: try legacy.decode(Bool.self, forKey: .isMinor))
+        }
+    }
+
+    public var name: String {
+        PitchNames.name(root) + quality.rawValue + (bass.map { "/" + PitchNames.name($0) } ?? "")
+    }
+
+    public func transposed(by semitones: Int) -> Chord {
+        Chord(root: root + semitones, quality: quality, bass: bass.map { $0 + semitones })
+    }
+
+    /// The upper harmony, excluding any independent bass note.
+    public var pitchClasses: [Int] { quality.intervals.map { (root + $0) % 12 } }
+
+    public static let all = (0..<12).flatMap { root in
+        Quality.allCases.map { Chord(root: root, quality: $0) }
+    }
 }
 
 public struct ChordSegment: Codable, Hashable, Sendable {

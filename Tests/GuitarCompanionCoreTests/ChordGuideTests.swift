@@ -15,7 +15,7 @@ import Testing
         ChordSegment(start: start, end: end, chord: chord, confidence: chord == am ? 0.3 : 1)
     }
 
-    @Test(arguments: Chord.all) func shapesPlayTheWholeTriadInStandardTuning(chord: Chord) throws {
+    @Test(arguments: Chord.all) func shapesPlayEveryChordToneInStandardTuning(chord: Chord) throws {
         let shape = chord.guitarShape
         let tuning = [4, 9, 2, 7, 11, 4]
         try #require(shape.frets.count == 6 && shape.fingers.count == 6)

@@ -34,8 +34,8 @@ correction (verified: Apple Loops test mix detected at 125.0 BPM, true 125);
 adaptive beat tracking, metronome and local-tempo count-in, artist filter
 and shortcuts K, T, B. Automatic meter and downbeat detection supports
 eight time signatures with manual grouping and downbeat correction.
-The app uses one meter per song and recognises major/minor triads only
-(no 7ths, sus or slash chords).
+The app uses one meter per song. Chord recognition and guitar diagrams
+cover major, minor, 7, maj7, m7, sus2, sus4 and slash bass notes.
 
 ## Phase 4 — Guitar studio ✅
 Done: input device and channel selection, buffer size, monitoring with
