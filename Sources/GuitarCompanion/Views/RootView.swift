@@ -17,12 +17,14 @@ struct RootView: View {
                         .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
                 } content: {
                     SongListView()
+                        .overlay(alignment: .top) { columnToolbarBackground }
                         .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
                 } detail: {
                     detail
                 }
             }
         }
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .fileImporter(isPresented: $model.isImporting, allowedContentTypes: Self.importTypes,
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await model.importFiles(urls) } }
@@ -38,8 +40,8 @@ struct RootView: View {
         .alert(item: $model.alert) { content in
             if content.offerLog {
                 Alert(title: Text(content.title), message: Text(content.message),
-                      primaryButton: .default(Text("Show Log", bundle: .module)) { model.revealWorkerLog() },
-                      secondaryButton: .cancel(Text("OK", bundle: .module)))
+                      primaryButton: .default(Text("Show Log", bundle: .appStrings)) { model.revealWorkerLog() },
+                      secondaryButton: .cancel(Text("OK", bundle: .appStrings)))
             } else {
                 Alert(title: Text(content.title), message: Text(content.message))
             }
@@ -58,6 +60,12 @@ struct RootView: View {
         }
     }
 
+    // Extend each column's background into the title bar so its edge
+    // tracks the split divider, even while resizing or scrolling.
+    private var columnToolbarBackground: some View {
+        Divider().background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: .top)
+    }
+
     private var detail: some View {
         Group {
             if model.showStatistics {
@@ -68,15 +76,17 @@ struct RootView: View {
                 EmptyLibraryView()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) { columnToolbarBackground }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.loadedSongID != nil { TransportBar() }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { model.showGuitarPanel.toggle() } label: {
-                    Label(String(localized: "Guitar", bundle: .module), systemImage: "guitars")
+                    Label(String(localized: "Guitar", bundle: .appStrings), systemImage: "guitars")
                 }
-                .help(String(localized: "Guitar input, tuner and effects", bundle: .module))
+                .help(String(localized: "Guitar input, tuner and effects", bundle: .appStrings))
             }
         }
     }
@@ -90,21 +100,21 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var model = model
         List(selection: $model.sidebarSelection) {
-            Section(String(localized: "Library", bundle: .module)) {
-                Label(String(localized: "All Songs", bundle: .module), systemImage: "music.note.house")
+            Section(String(localized: "Library", bundle: .appStrings)) {
+                Label(String(localized: "All Songs", bundle: .appStrings), systemImage: "music.note.house")
                     .tag(SidebarItem.section(.all))
-                Label(String(localized: "Favorites", bundle: .module), systemImage: "star")
+                Label(String(localized: "Favorites", bundle: .appStrings), systemImage: "star")
                     .tag(SidebarItem.section(.favorites))
-                Label(String(localized: "Recently Practiced", bundle: .module), systemImage: "clock")
+                Label(String(localized: "Recently Practiced", bundle: .appStrings), systemImage: "clock")
                     .tag(SidebarItem.section(.recent))
             }
-            Section(String(localized: "Studio", bundle: .module)) {
-                Label(String(localized: "Practice Statistics", bundle: .module), systemImage: "chart.bar")
+            Section(String(localized: "Studio", bundle: .appStrings)) {
+                Label(String(localized: "Practice Statistics", bundle: .appStrings), systemImage: "chart.bar")
                     .tag(SidebarItem.statistics)
             }
             let artists = LibraryQuery.artists(in: model.songs)
             if !artists.isEmpty {
-                Section(String(localized: "Artists", bundle: .module)) {
+                Section(String(localized: "Artists", bundle: .appStrings)) {
                     ForEach(artists, id: \.self) { name in
                         Label(name, systemImage: "person").lineLimit(1).tag(SidebarItem.artist(name))
                     }
@@ -117,7 +127,7 @@ struct SidebarView: View {
                 Button {
                     model.isImporting = true
                 } label: {
-                    Label(String(localized: "Import Audio…", bundle: .module), systemImage: "square.and.arrow.down")
+                    Label(String(localized: "Import Audio…", bundle: .appStrings), systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
@@ -125,11 +135,11 @@ struct SidebarView: View {
                 Button {
                     model.isURLImportPresented = true
                 } label: {
-                    Label(String(localized: "From the Web…", bundle: .module), systemImage: "link")
+                    Label(String(localized: "From the Web…", bundle: .appStrings), systemImage: "link")
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
-                .help(String(localized: "Download media you may use (needs yt-dlp and FFmpeg)", bundle: .module))
+                .help(String(localized: "Download media you may use (needs yt-dlp and FFmpeg)", bundle: .appStrings))
                 WorkerStatusView()
             }
             .padding(12)
@@ -145,16 +155,16 @@ struct WorkerStatusView: View {
             switch model.workerStatus {
             case .connecting:
                 ProgressView().controlSize(.mini)
-                Text("AI engine starting…", bundle: .module)
+                Text("AI engine starting…", bundle: .appStrings)
             case .ready(let info):
                 Circle().fill(Theme.accent).frame(width: 7, height: 7)
-                Text("AI engine ready · \(info.device.uppercased())", bundle: .module)
+                Text("AI engine ready · \(info.device.uppercased())", bundle: .appStrings)
             case .unavailable(let reason):
                 Circle().fill(.orange).frame(width: 7, height: 7)
-                Text("AI engine unavailable", bundle: .module).help(reason)
+                Text("AI engine unavailable", bundle: .appStrings).help(reason)
                 Button { Task { await model.connectWorker() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
-                    .help(String(localized: "Retry", bundle: .module))
+                    .help(String(localized: "Retry", bundle: .appStrings))
             }
         }
         .font(.caption)
@@ -172,70 +182,76 @@ struct SongListView: View {
 
     var body: some View {
         @Bindable var model = model
-        List(model.visibleSongs, selection: $model.selectedSongID) { song in
+        // Use the macOS required-selection overload. The model can still
+        // clear its selection when the selected song is deleted.
+        List<UUID?, _>(model.visibleSongs, selection: $model.selectedSongID) { song in
             SongRow(song: song)
-                .tag(song.id)
+                .tag(Optional(song.id))
                 .contextMenu {
-                    Button(String(localized: "Edit Info…", bundle: .module)) { model.editingInfo = song }
-                    Button(song.isFavorite ? String(localized: "Remove from Favorites", bundle: .module)
-                                           : String(localized: "Add to Favorites", bundle: .module)) {
+                    Button(String(localized: "Edit Info…", bundle: .appStrings)) { model.editingInfo = song }
+                    Button(song.isFavorite ? String(localized: "Remove from Favorites", bundle: .appStrings)
+                                           : String(localized: "Add to Favorites", bundle: .appStrings)) {
                         model.toggleFavorite(song)
                     }
                     if song.hasStems {
-                        Button(String(localized: "Delete Generated Stems", bundle: .module)) { model.deleteStems(of: song) }
+                        Button(String(localized: "Delete Generated Stems", bundle: .appStrings)) { model.deleteStems(of: song) }
                             .disabled(!model.canChangeSongFiles(song))
                     }
                     Divider()
-                    Button(String(localized: "Remove from Library…", bundle: .module), role: .destructive) {
+                    Button(String(localized: "Remove from Library…", bundle: .appStrings), role: .destructive) {
                         pendingDeletion = song
                     }
                     .disabled(!model.canChangeSongFiles(song))
                 }
         }
         .searchable(text: $model.query.search, placement: .sidebar,
-                    prompt: Text("Title, artist or album", bundle: .module))
+                    prompt: Text("Title, artist or album", bundle: .appStrings))
         .toolbar {
             ToolbarItem {
-                Picker(selection: $model.query.sort) {
-                    Text("Date Imported", bundle: .module).tag(LibrarySort.dateImported)
-                    Text("Title", bundle: .module).tag(LibrarySort.title)
-                    Text("Artist", bundle: .module).tag(LibrarySort.artist)
+                Menu {
+                    Picker(String(localized: "Sort", bundle: .appStrings), selection: $model.query.sort) {
+                        Text("Date Imported", bundle: .appStrings).tag(LibrarySort.dateImported)
+                        Text("Title", bundle: .appStrings).tag(LibrarySort.title)
+                        Text("Artist", bundle: .appStrings).tag(LibrarySort.artist)
+                    }
+                    .pickerStyle(.inline)
                 } label: {
-                    Label(String(localized: "Sort", bundle: .module), systemImage: "arrow.up.arrow.down")
+                    Label(String(localized: "Sort", bundle: .appStrings), systemImage: "arrow.up.arrow.down")
                 }
-                .pickerStyle(.menu)
+                .labelStyle(.iconOnly)
+                .help(String(localized: "Sort", bundle: .appStrings))
             }
         }
         .overlay {
             if model.visibleSongs.isEmpty && model.query.isFiltered {
                 ContentUnavailableView {
-                    Label(String(localized: "No matches", bundle: .module), systemImage: "magnifyingglass")
+                    Label(String(localized: "No matches", bundle: .appStrings), systemImage: "magnifyingglass")
                 } actions: {
-                    Button(String(localized: "Clear filters", bundle: .module)) { model.query.clearFilters() }
+                    Button(String(localized: "Clear filters", bundle: .appStrings)) { model.query.clearFilters() }
                 }
             } else if model.visibleSongs.isEmpty {
                 ContentUnavailableView {
-                    Label(String(localized: "No Songs", bundle: .module), systemImage: "music.note")
+                    Label(String(localized: "No Songs", bundle: .appStrings), systemImage: "music.note")
                 } description: {
-                    Text("Drop audio files here or use Import.", bundle: .module)
+                    Text("Drop audio files here or use Import.", bundle: .appStrings)
                 }
             }
         }
-        .confirmationDialog(Text("Remove this song from the library?", bundle: .module),
+        .confirmationDialog(Text("Remove this song from the library?", bundle: .appStrings),
                             isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
                             presenting: pendingDeletion) { song in
             if !song.takes.isEmpty {
-                Button(String(localized: "Save Takes and Remove…", bundle: .module)) { model.backupAndDelete(song) }
-                Button(String(localized: "Delete Song and Takes", bundle: .module), role: .destructive) { model.delete(song) }
+                Button(String(localized: "Save Takes and Remove…", bundle: .appStrings)) { model.backupAndDelete(song) }
+                Button(String(localized: "Delete Song and Takes", bundle: .appStrings), role: .destructive) { model.delete(song) }
             } else {
-                Button(String(localized: "Remove", bundle: .module), role: .destructive) { model.delete(song) }
+                Button(String(localized: "Remove", bundle: .appStrings), role: .destructive) { model.delete(song) }
             }
-            Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
+            Button(String(localized: "Cancel", bundle: .appStrings), role: .cancel) {}
         } message: { song in
             if !song.takes.isEmpty {
-                Text(String(format: String(localized: "Removing “%@” permanently deletes the library copy, stems and recordings (%d). Save the recordings as WAV files first to keep them. Your original audio is untouched.", bundle: .module), song.title, song.takes.count))
+                Text(String(format: String(localized: "Removing “%@” permanently deletes the library copy, stems and recordings (%d). Save the recordings as WAV files first to keep them. Your original audio is untouched.", bundle: .appStrings), song.title, song.takes.count))
             } else {
-                Text("The library copy and generated stems are deleted. Your original audio file is not touched.", bundle: .module)
+                Text("The library copy and generated stems are deleted. Your original audio file is not touched.", bundle: .appStrings)
             }
         }
     }
@@ -250,16 +266,16 @@ struct SongRow: View {
             ArtworkView(url: model.artworkURL(for: song), size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).font(.body.weight(.medium)).lineLimit(1)
-                Text(song.artist.isEmpty ? String(localized: "Unknown Artist", bundle: .module) : song.artist)
+                Text(song.artist.isEmpty ? String(localized: "Unknown Artist", bundle: .appStrings) : song.artist)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if model.backingUpSongID == song.id {
-                ProgressView().controlSize(.small).accessibilityLabel(Text("Saving takes…", bundle: .module))
+                ProgressView().controlSize(.small).accessibilityLabel(Text("Saving takes…", bundle: .appStrings))
             }
             if song.isFavorite {
                 Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                    .accessibilityLabel(Text("Favorite", bundle: .module))
+                    .accessibilityLabel(Text("Favorite", bundle: .appStrings))
             }
             VStack(alignment: .trailing, spacing: 3) {
                 Text(TimeFormatting.clock(song.durationSeconds)).font(.caption.monospacedDigit())
@@ -286,14 +302,14 @@ struct EmptyLibraryView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(String(localized: "Guitar Companion", bundle: .module), systemImage: "guitars")
+            Label(String(localized: "Guitar Companion", bundle: .appStrings), systemImage: "guitars")
         } description: {
-            Text("Import a song, remove the instruments you want to play, and practice along with the original recording.", bundle: .module)
+            Text("Import a song, remove the instruments you want to play, and practice along with the original recording.", bundle: .appStrings)
         } actions: {
             HStack {
-                Button(String(localized: "Import Audio…", bundle: .module)) { model.isImporting = true }
+                Button(String(localized: "Import Audio…", bundle: .appStrings)) { model.isImporting = true }
                     .buttonStyle(.borderedProminent)
-                Button(String(localized: "Import from Web Address…", bundle: .module)) { model.isURLImportPresented = true }
+                Button(String(localized: "Import from Web Address…", bundle: .appStrings)) { model.isURLImportPresented = true }
             }
         }
     }

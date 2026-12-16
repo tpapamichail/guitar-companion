@@ -4,6 +4,7 @@ import SwiftUI
 /// The chord diagrams stay in fixed positions while the timing marker moves.
 struct ChordGuideView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -17,7 +18,7 @@ struct ChordGuideView: View {
                 }
             }
         } else {
-            Label(String(localized: "Practice", bundle: .module), systemImage: "metronome")
+            Label(String(localized: "Practice", bundle: .appStrings), systemImage: "metronome")
                 .font(.title2.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -44,8 +45,8 @@ struct ChordGuideView: View {
 
     private func chordPanel(_ entry: ChordGuide.Entry?, current: Bool, countIn: Bool, hit: Bool,
                             large: Bool, stacked: Bool) -> some View {
-        let title = countIn ? String(localized: "Count-in", bundle: .module)
-            : current ? String(localized: "Now", bundle: .module) : String(localized: "Next", bundle: .module)
+        let title = countIn ? String(localized: "Count-in", bundle: .appStrings)
+            : current ? String(localized: "Now", bundle: .appStrings) : String(localized: "Next", bundle: .appStrings)
         let name = entry.map { ($0.isUncertain ? "≈" : "") + $0.chord.name } ?? "–"
         let label = VStack(spacing: 0) {
             Text(title)
@@ -56,6 +57,12 @@ struct ChordGuideView: View {
                 .foregroundStyle(current ? Theme.ink : Color.primary)
                 .lineLimit(1).minimumScaleFactor(0.42)
                 .frame(height: large ? 68 : 46)
+            if let reading = entry?.chord.secondaryName(in: locale) {
+                Text(verbatim: reading)
+                    .font(large ? .body : .callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
         }
         .frame(width: large ? 158 : 102)
 
@@ -66,7 +73,7 @@ struct ChordGuideView: View {
                 FretDiagram(shape: entry.chord.guitarShape)
                     .equatable()
                     .frame(width: large ? 152 : 106, height: large ? 142 : 98)
-                    .help(String(localized: "Low E to high E. × = mute, ○ = open. Fingers 1–4 run from index to little finger. A bar means one finger covers several strings.", bundle: .module))
+                    .help(String(localized: "Low E to high E. × = mute, ○ = open. Fingers 1–4 run from index to little finger. A bar means one finger covers several strings.", bundle: .appStrings))
             } else {
                 Image(systemName: countIn ? "metronome" : "music.quarternote.3")
                     .font(.title).foregroundStyle(.secondary)
@@ -95,7 +102,7 @@ private struct ChangeTarget: View {
     let reduceMotion: Bool
 
     var body: some View {
-        let remaining = String(format: String(localized: "In %.1f s", bundle: .module), locale: .current,
+        let remaining = String(format: String(localized: "In %.1f s", bundle: .appStrings), locale: .current,
                                (seconds * 10).rounded(.up) / 10)
         VStack(spacing: 5) {
             Text(remaining)
@@ -131,7 +138,7 @@ private struct ChangeTarget: View {
             .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity)
-        .help(String(localized: "The dot travels over the last four beats. Play the next chord when it reaches the ring.", bundle: .module))
+        .help(String(localized: "The dot travels over the last four beats. Play the next chord when it reaches the ring.", bundle: .appStrings))
     }
 }
 
@@ -193,8 +200,8 @@ private struct FretDiagram: View, Equatable {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(Text("Frets from low E to high E", bundle: .module))
-        .accessibilityValue(shape.frets.map { $0.map(String.init) ?? String(localized: "muted", bundle: .module) }
+        .accessibilityLabel(Text("Frets from low E to high E", bundle: .appStrings))
+        .accessibilityValue(shape.frets.map { $0.map(String.init) ?? String(localized: "muted", bundle: .appStrings) }
             .joined(separator: ", "))
     }
 }

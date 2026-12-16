@@ -8,6 +8,26 @@ never generates or imitates voices.
 Requirements: a Mac with Apple Silicon (M1 or newer), macOS 15 or later,
 16 GB of memory recommended for 6-stem separation.
 
+### App language
+
+Open **Guitar Companion → Settings** (⌘,) and choose **App language**.
+Select **English**, **Ελληνικά** or **Automatic (system language)** to follow
+the macOS language for Guitar Companion. The setting is saved on this Mac.
+It does not change the language used to transcribe vocals.
+
+In Greek, the chord guide shows a smaller Greek reading below the current
+and next symbols. **Lyrics + Chords** shows it beside the current chord.
+For example, Am has the reading λα μινόρε and C/E has ντο/μι. Both forms
+follow transposition. The waveform and chords above words keep the compact
+letter symbols.
+
+### Appearance
+
+In **Guitar Companion → Settings** (⌘,), choose **Light** or **Dark** under
+**Appearance**. All app windows update immediately and the app remembers
+your choice on this Mac. Choose **System** (the default) to follow macOS,
+including automatic changes between light and dark.
+
 ## 1. Add songs
 
 * **File → Import Audio…** (⌘O) or drag files onto the window. MP3, WAV,

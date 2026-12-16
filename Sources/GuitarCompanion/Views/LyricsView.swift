@@ -8,18 +8,18 @@ struct PracticeDisplayView: View {
     var body: some View {
         @Bindable var model = model
         HStack {
-            Picker(String(localized: "Practice", bundle: .module), selection: $model.practiceDisplay) {
-                Text("Chord diagrams", bundle: .module).tag(AppModel.PracticeDisplay.diagrams)
-                Text("Lyrics", bundle: .module).tag(AppModel.PracticeDisplay.lyrics)
-                Text("Lyrics + Chords", bundle: .module).tag(AppModel.PracticeDisplay.songbook)
+            Picker(String(localized: "Practice", bundle: .appStrings), selection: $model.practiceDisplay) {
+                Text("Chord diagrams", bundle: .appStrings).tag(AppModel.PracticeDisplay.diagrams)
+                Text("Lyrics", bundle: .appStrings).tag(AppModel.PracticeDisplay.lyrics)
+                Text("Lyrics + Chords", bundle: .appStrings).tag(AppModel.PracticeDisplay.songbook)
             }
             .labelsHidden().pickerStyle(.segmented)
             if song.lyrics != nil && model.practiceDisplay != .diagrams {
                 Button { model.editingLyrics = true } label: {
                     Image(systemName: "square.and.pencil")
                 }
-                .help(String(localized: "Edit Lyrics…", bundle: .module))
-                .accessibilityLabel(Text("Edit Lyrics…", bundle: .module))
+                .help(String(localized: "Edit Lyrics…", bundle: .appStrings))
+                .accessibilityLabel(Text("Edit Lyrics…", bundle: .appStrings))
             }
         }
         .sheet(isPresented: $model.editingLyrics) { LyricsEditor(song: song) }
@@ -37,9 +37,9 @@ struct PracticeDisplayView: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "text.quote").font(.largeTitle).foregroundStyle(Theme.ink)
-                Text("Search LRCLIB, transcribe vocals, import a file or paste lyrics.", bundle: .module)
+                Text("Search LRCLIB, transcribe vocals, import a file or paste lyrics.", bundle: .appStrings)
                     .foregroundStyle(.secondary)
-                Button(String(localized: "Add Lyrics…", bundle: .module)) { model.editingLyrics = true }
+                Button(String(localized: "Add Lyrics…", bundle: .appStrings)) { model.editingLyrics = true }
                     .buttonStyle(.borderedProminent)
             }
             .frame(maxWidth: .infinity, minHeight: 150)
@@ -48,6 +48,7 @@ struct PracticeDisplayView: View {
 }
 
 private struct LyricsReader: View {
+    @Environment(\.locale) private var locale
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let followState = State(initialValue: true)
@@ -65,18 +66,21 @@ private struct LyricsReader: View {
                             let cue = model.player.chordGuide(for: analysis, transpose: model.transposition)
                             Text(cue.current.map { ($0.isUncertain ? "≈" : "") + $0.chord.name } ?? "–")
                                 .font(.title2.bold()).foregroundStyle(Theme.ink).frame(minWidth: 44)
+                            if let reading = cue.current?.chord.secondaryName(in: locale) {
+                                Text(verbatim: reading).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                     }
                     if !synced {
-                        Text("Plain text · Add LRC timestamps to sync lines.", bundle: .module)
+                        Text("Plain text · Add LRC timestamps to sync lines.", bundle: .appStrings)
                     } else if combined {
-                        Text("Approximate chord positions", bundle: .module)
+                        Text("Approximate chord positions", bundle: .appStrings)
                     } else {
-                        Text("Click a line to jump to it.", bundle: .module)
+                        Text("Click a line to jump to it.", bundle: .appStrings)
                     }
                     Spacer()
                     if synced {
-                        Toggle(String(localized: "Auto-scroll", bundle: .module), isOn: followState.projectedValue)
+                        Toggle(String(localized: "Auto-scroll", bundle: .appStrings), isOn: followState.projectedValue)
                             .toggleStyle(.switch).controlSize(.small)
                     }
                 }
