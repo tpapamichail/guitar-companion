@@ -6,27 +6,79 @@ struct Chromagram {
     /// One 12-element vector per frame (not normalised).
     var frames: [[Float]]
     var times: [Double]
+    let bassNotes: [Int?]
+    /// Pitch classes with evidence below middle C, before octave folding.
+    let lowNotes: [Set<Int>]
     var hopSeconds: Double
 
     init(_ signal: [Float], sampleRate: Double) {
         // ~0.19 s window for semitone resolution down to the low E string.
         let frameSize = 1 << Int((log2(sampleRate * 0.186)).rounded())
         let spectral = SpectralFrames(frameSize: frameSize, hop: frameSize / 2, sampleRate: sampleRate)
-        var map = [Int](repeating: -1, count: spectral.binCount)
-        for b in 1..<spectral.binCount {
-            let f = spectral.frequency(ofBin: b)
-            guard f >= 60, f <= 2_100 else { continue }
-            let midi = 69 + 12 * log2(f / 440)
-            map[b] = ((Int(midi.rounded()) % 12) + 12) % 12
-        }
-        var frames: [[Float]] = [], times: [Double] = []
+        let binHz = spectral.frequency(ofBin: 1)
+        let first = max(1, Int(35 / binHz))
+        let upperBound = min(spectral.binCount - 1, Int(2_100 / binHz) + 1)
+        let bins = first..<max(first, upperBound)
+        var times: [Double] = []
+        var peaks: [[(midi: Double, level: Float)]] = []
+        var x = 0.0, y = 0.0, weight = 0.0
         spectral.forEachFrame(of: signal) { index, magnitudes in
-            var chroma = [Float](repeating: 0, count: 12)
-            for b in 0..<map.count where map[b] >= 0 { chroma[map[b]] += magnitudes[b] }
-            frames.append(chroma)
+            var frame: [(Double, Float)] = []
+            let floor = (magnitudes[bins].max() ?? 0) * 0.03
+            for b in bins {
+                let left = magnitudes[b - 1], centre = magnitudes[b], right = magnitudes[b + 1]
+                guard centre > floor, centre > left, centre >= right else { continue }
+                // Interpolate a Hann peak before rounding to semitones. At low E
+                // a single FFT bin spans roughly a whole semitone.
+                let offset = 2 * (right - left) / (left + 2 * centre + right)
+                let frequency = (Double(b) + Double(offset)) * binHz
+                let midi = 69 + 12 * log2(frequency / 440)
+                // Reduce fifths and major thirds contributed by a lower note's
+                // third and fifth partials. Keep any excess from a played note.
+                var level = centre
+                for partial in [3, 5] where frequency / Double(partial) >= 55 {
+                    let lower = Int((frequency / Double(partial) / binHz).rounded())
+                    level -= magnitudes[lower] * 1.3 / Float(partial)
+                }
+                guard level > floor else { continue }
+                frame.append((midi, level))
+                // Fractional MIDI pitches wrap at half a semitone. Their
+                // circular mean estimates a common tuning offset for the track.
+                let angle = 2 * Double.pi * midi
+                x += Double(level) * cos(angle)
+                y += Double(level) * sin(angle)
+                weight += Double(level)
+            }
+            peaks.append(frame)
             times.append(spectral.time(ofFrame: index))
         }
-        self.frames = frames
+        // Fall back to A440 if pitch offsets are too dispersed to agree.
+        let tuning = hypot(x, y) > 0.3 * weight ? atan2(y, x) / (2 * .pi) : 0
+        // Preserve register before octave folding. Peaks arrive in ascending
+        // frequency order. Ignore weak leakage below the lowest played note.
+        var bass: [Int?] = [], low: [Set<Int>] = []
+        self.frames = peaks.map { frame in
+            var chroma = [Float](repeating: 0, count: 12)
+            var notes: Set<Int> = []
+            let threshold = (frame.map(\.level).max() ?? 0) * 0.12
+            var lowest: Int?
+            for (index, peak) in frame.enumerated() {
+                let midi = peak.midi - tuning
+                let pitch = Int(midi.rounded()) % 12
+                if midi < 60.5 && peak.level >= threshold {
+                    notes.insert(pitch)
+                    if index == 0 { lowest = pitch }
+                }
+                // Roll off high partials that can masquerade as extensions.
+                let weight = Float(exp2(min(0, (65 - midi) / 8)))
+                chroma[pitch] += peak.level * weight
+            }
+            bass.append(lowest)
+            low.append(notes)
+            return chroma
+        }
+        bassNotes = bass
+        lowNotes = low
         self.times = times
         hopSeconds = Double(spectral.hop) / sampleRate
     }

@@ -68,8 +68,19 @@ enum MeterEstimator {
             }
         }
         matches.sort { $0.score > $1.score }
-        guard let best = matches.first, best.score >= 0.4 else { return nil }
-        let margin = best.score - (matches.dropFirst().first?.score ?? 0)
+        guard let top = matches.first, top.score >= 0.4 else { return nil }
+        // A pulse alone can fit 2/4 as well as a dotted pulse fits 6/8.
+        // For the same bar length, prefer a near-tied compound pattern that
+        // also explains the measured attacks between pulses.
+        var best = top
+        var margin = top.score - (matches.dropFirst().first?.score ?? 0)
+        if top.division == 1, let compound = matches.first(where: {
+            $0.division == 3 && $0.score >= max(0.4, top.score - 0.001)
+                && $0.meter.groups.count == top.meter.units && $0.meter.groups.allSatisfy { $0 == 3 }
+        }) {
+            best = compound
+            margin = 0
+        }
         let confidence = min(1, best.score * (0.4 + min(0.6, 4 * margin)))
         return MeterEstimate(meter: best.meter, offset: best.offset, division: best.division, confidence: confidence)
     }

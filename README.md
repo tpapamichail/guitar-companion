@@ -204,6 +204,13 @@ To bundle the worker, run `EMBED_WORKER=1 scripts/build-app.sh`. For a notarized
 
 Run `scripts/test.sh` for the Swift and Python unit tests and the Greek localization check.
 
+To measure chord recognition with and without a known beat grid, run
+`GC_CHORD_BENCHMARK=1 scripts/test.sh --filter ChordBenchmarkTests`.
+This optional benchmark uses the macOS General MIDI sound bank to render
+eight chords in all twelve keys on piano and four guitars. It measures the
+fraction of 480 seconds labelled correctly, including chord boundaries.
+It does not measure accuracy on mixed recordings.
+
 <details>
 <summary><strong>Opt in to real GPU separation tests</strong></summary>
 

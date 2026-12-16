@@ -101,6 +101,13 @@ restores the previous mix, position and loop if the song is still selected.
   marked × and play open strings marked ○. Numbers 1–4 mean index through
   little finger. A horizontal bar means a barre, and a number to the left
   gives the starting fret. Transposing changes both diagrams.
+* **Chord symbols** include major and minor, dominant 7th (G7), major 7th
+  (Cmaj7), minor 7th (Am7), sus2 and sus4. The note after a slash is the
+  bass note. For example, C/E means a C chord with E as the lowest note.
+  Transposing up two semitones changes it to D/F#. If a separate bass note
+  brings a seventh chord to five distinct notes, the diagram omits the fifth.
+  Check the bass by ear when two names share the same notes, as Dsus2 and
+  Asus4 do.
 * **When to change** — prepare the shape on the right. The dot moves toward
   the ring over the final four beats. Play as it reaches the ring and the
   new chord lights up on the left. The time above the line accounts for

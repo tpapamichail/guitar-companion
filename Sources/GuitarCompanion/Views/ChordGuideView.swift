@@ -54,10 +54,10 @@ struct ChordGuideView: View {
             Text(name)
                 .font(.system(size: large ? 56 : 36, weight: .bold, design: .rounded))
                 .foregroundStyle(current ? Theme.ink : Color.primary)
-                .lineLimit(1).minimumScaleFactor(0.65)
+                .lineLimit(1).minimumScaleFactor(0.42)
                 .frame(height: large ? 68 : 46)
         }
-        .frame(width: large ? 134 : 84)
+        .frame(width: large ? 158 : 102)
 
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: large ? 16 : 6))
         return layout {

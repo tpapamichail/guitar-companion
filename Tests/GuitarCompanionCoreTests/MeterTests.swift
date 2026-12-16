@@ -74,6 +74,7 @@ import Testing
     @Test func fastCompoundMeterRecoversTheEighthNotes() throws {
         let song = try analyse(units: 6, accents: [3], period: 0.18, pickup: 0)
         #expect(song.meter == .sixEight)
+        #expect(song.chords.allSatisfy { $0.chord == nil })
         let grid = song.clickGrid(duration: 4.3)
         #expect(grid.beats.count == 24)
         #expect(grid.downbeats == [0, 6, 12, 18])
