@@ -1,4 +1,4 @@
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../support/ExactFloatCompare.cmake)
 
-target_sources(gc_tests PRIVATE HostStudioAudioTests.cpp)
+target_sources(gc_tests PRIVATE HostStudioAudioTests.cpp StudioFormatTests.cpp)
 gc_tests_exact_float_compare(HostStudioAudioTests.cpp)
