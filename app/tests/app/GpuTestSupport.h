@@ -28,7 +28,11 @@ struct PackagedRuntime
         const auto file = dir.file().getChildFile (relative);
         REQUIRE (file.getParentDirectory().createDirectory());
         REQUIRE (file.replaceWithText ("#!/bin/sh\n"));
+#if ! JUCE_WINDOWS
+        // Windows has no execute bit (JUCE returns false there); an existing
+        // .exe is what ToolLocator::isExecutableFile accepts on that platform.
         REQUIRE (file.setExecutePermission (true));
+#endif
     }
 
     worker::WorkerLocator::Context context() const
