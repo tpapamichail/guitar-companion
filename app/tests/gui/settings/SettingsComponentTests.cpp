@@ -29,7 +29,7 @@ struct SettingsFixture : gc::test::AppFixture
     gc::persist::LanguageSettings language { store, strings, "en" };
     gc::persist::AppearanceSettings appearance { store, [] (auto) {} };
     gc::hosting::AudioHost host { engine, gc::test::manualDeviceTypes() };
-    std::vector<juce::File> revealed;
+    std::vector<juce::File> revealed, opened;
 
     SettingsFixture() { gc::gui::loadBundledTranslations (strings); }
     ~SettingsFixture() { host.close(); }
@@ -40,6 +40,7 @@ struct SettingsFixture : gc::test::AppFixture
         context.app = withApp ? &app() : nullptr;
         context.audioHost = withHost ? &host : nullptr;
         context.reveal = [this] (const juce::File& f) { revealed.push_back (f); };
+        context.open = [this] (const juce::File& f) { opened.push_back (f); };
         auto component = std::make_unique<gc::gui::SettingsComponent> (context, strings);
         component->setSize (520, component->preferredHeight());
         return component;
@@ -94,10 +95,12 @@ TEST_CASE ("Settings: the AI engine shows its status, the models and the engine 
     CHECK (library.getButtonText() == f.paths.root().getFullPathName());
     click (library);
     click (child<juce::Button> (*settings, "workerLog"));
-    REQUIRE (f.revealed.size() == 3);
-    CHECK (f.revealed[0] == f.paths.models());
-    CHECK (f.revealed[1] == f.paths.root());
-    CHECK (f.revealed[2] == f.app().workerLog());
+    // Swift: NSWorkspace.open on the folders, revealWorkerLog() for the log.
+    REQUIRE (f.opened.size() == 2);
+    CHECK (f.opened[0] == f.paths.models());
+    CHECK (f.opened[1] == f.paths.root());
+    REQUIRE (f.revealed.size() == 1);
+    CHECK (f.revealed[0] == f.app().workerLog());
 }
 
 TEST_CASE ("Settings: an unavailable engine offers a retry", "[gui][settings]")

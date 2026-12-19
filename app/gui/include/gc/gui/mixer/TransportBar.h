@@ -20,11 +20,17 @@ class CommandRegistry;
     shortcuts, and the tooltips name the keys. Its 20 Hz timer moves the
     playhead and calls `AppController::dispatchNotifications()` (end of song). */
 class TransportBar final : public juce::Component,
+                           public juce::TooltipClient,
                            private app::AppController::Listener,
                            private gc::Localization::Listener,
                            private juce::Timer
 {
 public:
+    /** The tooltip of the painted parts (the speed badge). */
+    juce::String tooltipAt (juce::Point<int> position) const;
+    juce::String getTooltip() override { return tooltipAt (getMouseXYRelative()); }
+
+
     /** The bar's height; a recording block reason adds a banner above it
         (the bar resizes itself, the host re-lays out). */
     static constexpr int preferredHeight = 52;
@@ -56,7 +62,8 @@ private:
     app::AppController& app;
     CommandRegistry* registry;
     practice::IconButton playPause, stop, record;
-    juce::TextButton inputOn, clearLoop;
+    practice::IconButton inputOn { "inputOn", practice::glyphs::microphone };
+    juce::TextButton clearLoop;
     juce::Slider position, master;
     juce::String current, total, rate, blockReason;
     std::optional<double> scrubbing;

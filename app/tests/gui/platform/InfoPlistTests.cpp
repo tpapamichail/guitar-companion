@@ -55,6 +55,22 @@ TEST_CASE ("The app's Info.plist describes the microphone use and its languages"
     CHECK (valueFor (*dict, "CFBundleIdentifier")->getAllSubText() == "app.guitarcompanion.GuitarCompanion");
 }
 
+TEST_CASE ("The app bundle carries the app icon", "[platform][info-plist]")
+{
+    // Swift scripts/build-app.sh copies Resources/AppIcon.icns; the JUCE build
+    // makes it from the same 1024 px artwork (the Windows .exe gets it too).
+    const auto plist = juce::XmlDocument::parse (bundle().getChildFile ("Contents/Info.plist"));
+    REQUIRE (plist != nullptr);
+    auto* dict = plist->getChildByName ("dict");
+    REQUIRE (dict != nullptr);
+    auto* icon = valueFor (*dict, "CFBundleIconFile");
+    REQUIRE (icon != nullptr);
+    auto name = icon->getAllSubText();
+    if (! name.endsWith (".icns"))
+        name << ".icns";
+    CHECK (bundle().getChildFile ("Contents/Resources/" + name).getSize() > 10000);
+}
+
 TEST_CASE ("The microphone usage text is localised in English and Greek", "[platform][info-plist]")
 {
     CHECK (stringsEntry ("en", "NSMicrophoneUsageDescription")

@@ -123,6 +123,10 @@ private:
     void updateTransport();
     void updateSheet();
     void updateAlert();
+    /** The window shows the song's title and artist (Swift navigationTitle /
+        navigationSubtitle), otherwise its original name. */
+    void updateWindowTitle();
+    void parentHierarchyChanged() override { updateWindowTitle(); }
     void showSheet (SheetKind kind, std::unique_ptr<juce::Component> content);
 
     app::AppController& app;
@@ -136,6 +140,7 @@ private:
     juce::String detailKey;
     SheetKind sheetKind = SheetKind::none;
     std::optional<Uuid> shownSong, lastSelection;
+    juce::String appTitle;
     bool focus = false, alertShown = false, guitarPanel = false;
 };
 } // namespace gc::gui

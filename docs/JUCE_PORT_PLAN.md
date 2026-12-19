@@ -1,8 +1,9 @@
 # JUCE port plan
 
-Status: plan only. Branch `feature/juce-port`. The Swift app (`Sources/`, `Tests/`,
-`Package.swift`, `scripts/build-app.sh`, `scripts/test.sh`) stays untouched until
-the JUCE app reaches parity.
+Status: all work packages done (WP0–WP21); parity audit in §7, hardware checks
+still open (§6). Branch `feature/juce-port`. The Swift app (`Sources/`, `Tests/`,
+`Package.swift`, `scripts/build-app.sh`, `scripts/test.sh`) stays untouched while
+both apps exist.
 
 Goal: a cross-platform (macOS arm64, Windows x64, Linux x64) JUCE 8 C++ app with
 feature parity for ROADMAP Phases 1–5 (plus the optional web import and the
@@ -2031,14 +2032,29 @@ G9  WP21
   * Owns: `app/packaging/**`, the scripts above, `.github/workflows/juce-release.yml`.
   * Size: ~1.5k lines.
 
-- [ ] **WP21 — Parity audit and documentation**
-  * Deliverables: a parity checklist against ROADMAP Phases 1–5 and the optional web import
-    (each item → test or snapshot evidence), swift-compat round trip on a copy of a real
-    library (owner-run, never the live one), `ARCHITECTURE.md` JUCE section, README/USER_GUIDE
-    (en + el) install sections per OS, `docs/WORKER_PROTOCOL.md` additive fields,
-    ROADMAP "Phase 6 — cross-platform" entry.
-  * Owns: docs only.
-  * Size: docs.
+- [x] **WP21 — Parity audit and documentation** (branch `feature/juce-port-wp21`)
+  * Done. The parity audit is §7 below (every ROADMAP Phase 1–5 item, the optional web import,
+    lyrics and transcription, and every Swift view, menu and shortcut, each with its JUCE location,
+    test or snapshot, and status). Gaps closed here, each red first then green:
+    `StudioController::recordSyntheticTake` (the Swift `debugRecordSynthetic`; the walkthrough now
+    reports `take … burst at 3.009 s (expected 3.009 s)`), practice time verified through the app
+    transport without a device and with WP9's manual test device (the walkthrough's `week=0s` came from
+    the lyrics step stopping playback after ~5 s, under the 10 s session minimum; it now resumes, `week=17s`;
+    a mutation without `playbackStarted` fails both tests), the transport's "Input on" with the microphone
+    glyph, the "Guitar" button of the Swift toolbar (song header), Show Guitar Panel opening or raising the
+    window instead of toggling it, plain-key shortcuts paused while an in-window sheet is open (Swift:
+    `attachedSheet == nil`), the window title (song — artist), the speed badge tooltip, the app icon in the build
+    (`ICON_BIG`, so the Windows `.exe` has one), settings folder links
+    that open the folder (Swift `NSWorkspace.open`), and a test for the web-import sheet closing after a
+    successful import (mutation-checked). Docs: `app/ARCHITECTURE.md` (new; the root ARCHITECTURE.md keeps
+    the Swift app and points to it), README (JUCE build/test/package per OS), ROADMAP Phase 6, AGENTS.md.
+  * Not done here: the swift-compat round trip on a copy of a real library (owner-run, never the live
+    one; §6 hardware list), USER_GUIDE install sections per OS (the guides describe the Swift app; the
+    README carries the JUCE install/build steps until the JUCE app ships a release).
+  * Owns: docs; the gap fixes above touched `core/app/StudioController.*`, `gui/{DebugWalkthrough,
+    AppControllerCommands,CommandRegistry,GuitarCompanionApplication}.*`, `gui/{mixer/TransportBar,
+    detail/SongDetail,library/RootComponent,settings/SettingsComponent}.*`, `gui/CMakeLists.txt` (`ICON_BIG`),
+    `resources/icon/AppIcon-1024.png` and their tests.
 
 ---
 
@@ -2119,3 +2135,101 @@ G9  WP21
   (`GC_INTEGRATION=1` end-to-end test port).
 * Swift ↔ JUCE round trip on a copy of a real, long-used library (older documents, legacy
   `isMinor` chords, analyses from version < 5).
+
+---
+
+## 7. Parity audit (WP21)
+
+Every ROADMAP Phase 1–5 item, the optional web import, the lyrics and transcription features and
+every Swift view, menu item and shortcut (`Sources/GuitarCompanion/**`), checked against the JUCE app.
+"Test" names the Catch2 file (`app/tests/<area>/`), pytest file (`worker/tests/`) or walkthrough
+snapshot (`app/tools/walkthrough/run.sh`, `<name>-{light,dark}.png`; run on macOS for this audit:
+vocals and band6, 38 PNGs each). Status: ✅ same behaviour; ⚠️ differs (why); ❌ missing.
+
+### 7.1 ROADMAP features
+
+| Feature | JUCE location | Test / evidence | Status |
+|---|---|---|---|
+| **Phase 1** import (copy, sniff, decode, metadata, artwork) | `core/import/AudioImporter`, `AudioSniffer`, `AudioDecoders`, `MetadataReader`, `Artwork` | `import/AudioImporterTests`, `AudioSnifferTests`, `ArtworkTests`; `1-imported` | ⚠️ M4A/AAC need FFmpeg on Windows/Linux (WP4); MP3 durations may differ by ms (§6 #13) |
+| Vocals/instrumental separation on the GPU, progress, cancel | `worker/SeparationService`, `AppController` separation; worker MLX + torch | `worker/SeparationServiceTests`, `app/AppControllerTests`, `test_engine.py`, `test_torch_backend.py`; `2-separating` | ⚠️ GPU = MLX on Apple Silicon; Windows/Linux CPU by default, CUDA via Install GPU support (untested on hardware) |
+| Synchronized multitrack playback, volume/mute/solo/pan | `audio/PlaybackEngine` | `audio/MultitrackPlayerTests`, `RealtimeClockTests`, `domain/MixerStateTests`; `3b-mixer` | ✅ |
+| SQLite library, shared with the Swift app | `library/LibraryStore`, `persist/SongCodec` | `library/LibraryStoreTests`, `LibraryCompatTests`, `persist/SongCodecTests`, swift-compat | ✅ (real-library round trip is owner-run, §6) |
+| Export WAV/FLAC | `export/MixdownExporter` | `export/MixdownExporterTests` | ✅ |
+| en/el | `support/Localization`, `resources/i18n/el.txt` | `support/LocalizationTests`, `check-localization-juce.py`; walkthrough in el and en | ✅ |
+| **Phase 2** 6 stems (BS-RoFormer SW), download progress, partial cleanup | worker catalogs | `test_catalog.py`, `test_engine.py`; band6 walkthrough | ⚠️ torch backend lacks `studio-band6` and ZFTurbo vocals v1 (WP11b) |
+| 4 stems HT-Demucs fast/max | worker catalogs | `test_catalog.py`, `test_integration_torch.py` | ✅ |
+| Practice presets with disabled state and explanation, Custom Mix | `domain/PracticePreset`, `gui/mixer/Mixer`, `practice/QuickMixBar` | `domain/PracticePresetTests`, `gui/mixer/MixerTests`, `PracticeControlsTests` | ⚠️ the disabled preset's "Needs a … stem" hover text is not shown (JUCE popup menu items have no tooltips) |
+| Waveform overview (cached), A–B by drag or `[` `]`, saved named loops | `audio/Waveform`, `practice/WaveformView`, `LoopControls`, `SavedLoops` | `audio/WaveformTests`, `gui/practice/WaveformViewTests`, `PracticeControlsTests`; `3d-loop` | ✅ |
+| Speed 50–150 % without pitch change, pitch ±12 st, per song | `audio/PlaybackEngine` (Signalsmith) | `audio/PracticeTransportRateTests` | ⚠️ Signalsmith instead of AVAudioUnitTimePitch: timbre differs (§6 #9) |
+| Loop crossfade, named mixes | `audio/LoopCrossfade`, `domain/PracticeData` | `audio/PracticeTransportTests`, `domain/SavedMixTests`, `app/AppControllerTests` | ✅ |
+| Export variants: MP3, single stem, vocals, backing, all stems, at practice speed/pitch | `export/{MixdownExporter,ExportSelection,TimePitchRenderer}`, `gui/detail/ExportMenu` | `export/ExportOptionsTests`, `ExportSelectionTests`, `app/AppControllerMixTests`, `gui/detail/DetailViewsTests` | ✅ |
+| Vocals at maximum quality (SW summed) | worker `stem_mix.py` | `test_stem_mix.py` | ✅ |
+| **Phase 3** tempo/beat grid, adaptive beat tracking | `analysis/TempoEstimator`, `BeatTracker` | `analysis/AnalysisTests`, `AdaptiveBeatTests` (golden vs Swift) | ✅ |
+| Key and chords with confidence (maj, min, 7, maj7, m7, sus2, sus4, slash) | `analysis/{Chromagram,KeyEstimator,ChordEstimator}` | `analysis/ChordAccuracyTests`, `ExtendedChordTests` | ⚠️ ChordBenchmarkTests not ported (needs the macOS GM bank; Swift stays the reference) |
+| Chord/key/meter/tempo correction (half/double, ±1, beat 1, follow changes, key override, reset, analyse again) | `app/AppControllerAnalysis`, `practice/TempoKeyBar` | `app/AppControllerAnalysisTests`, `gui/practice/TempoKeyBarTests` | ✅ |
+| Automatic meter and downbeat (eight signatures), manual grouping | `analysis/MeterEstimator`, `SongAnalysisLogic` | `analysis/MeterEstimatorTests`, `MeterModelTests` | ✅ |
+| Metronome (click file shared with Swift), count-in with local tempo | `audio/ClickTrack`, `analysis/CountIn`, `PlaybackEngine` | `audio/MetronomeTests`, `analysis/MetronomeModelTests`, `SongAnalysisTests` (click names golden) | ✅ |
+| Tap tempo | `analysis/TapTempo`, `practice/TempoKeyBar` | `analysis/SongAnalysisTests` (TapTempo), `CommandRegistryTests` | ✅ |
+| Artist filter, shortcuts K, T, B | `library/LibraryQuery`, `gui/CommandRegistry` | `library/LibraryQueryTests`, `gui/CommandRegistryTests`, shortcut self-test | ✅ |
+| Chord guide with guitar diagrams, Greek chord names | `practice/ChordGuide`, `FretDiagram`, `analysis/GuitarShape` | `gui/chordguide/*Tests`, `analysis/ChordGuideTests`, `MusicTheoryTests`; `3-loaded` | ✅ |
+| **Phase 4** input device, channel, buffer size | `hosting/{AudioHost,DeviceList}`, `gui/studio/GuitarPanel` | `hosting/AudioHostTests`, `AudioDevicesTests`, `gui/studio/GuitarPanelTests`; `5-studio` | ✅ (real interfaces: §6 hardware list) |
+| Monitoring with latency figure | `AudioHost::latency` | `hosting/AudioHostTests` | ⚠️ reported device latencies only (as Swift); unmeasured on real interfaces |
+| Tuner (YIN, ±1 cent, A4 430–450) | `studio/PitchDetector`, `gui/studio/TunerView` | `studio/TunerTests`, `gui/studio/HostStudioAudioTests` | ✅ |
+| Input meter with clipping | `gui/studio/StudioWidgets` (LevelMeter) | `gui/studio/GuitarPanelTests` | ✅ |
+| Amp chain gain/EQ, drive, delay, reverb; Clean/Crunch/Lead | `studio/RigChain` | `studio/GuitarRigTests`, `GuitarPanelTests` | ⚠️ own DSP: presets sound different from Apple's units (§6 #10) |
+| Effect plug-ins with their editor | `hosting/{PluginCatalog,PluginSlot,PluginScanProcess}`, `gui/studio/PluginEditorWindow` | `hosting/PluginCatalogTests`, `PluginSlotTests`, `GuitarRigPluginTests` (AULowpass, gc_test_plugin) | ⚠️ VST3/AU/LV2 instead of AU only; plug-ins run in process (§6 #8); third-party plug-ins unverified |
+| Takes in time with the song at any speed/transposition; mute, volume, rename, delete | `studio/{TakeRecorder,TakeRenderer,TakeAlignment}`, `app/StudioController`, `gui/studio/TakesView` | `studio/TakeTests`, `TakeAlignmentTests`, `app/StudioControllerTests`, `gui/studio/HostStudioAudioTests`, `TakesViewTests`; walkthrough `take … burst at 3.009 s (expected 3.009 s)` | ✅ (synthetic capture; real interface §6) |
+| Synthetic take 75 % / −2 st lands within 3 ms | `studio/TakeRenderer` | `studio/TakeTests` (75 %/−2 st), `app/StudioControllerTests` (synthetic take) | ✅ |
+| No recording while looping | `domain/PracticeSessionState`, `StudioController` | `domain/PracticeSessionStateTests`, `StudioControllerTests`; `3d-loop` | ✅ |
+| Practice statistics (week, 7 days, streak, top songs) | `domain/PracticeStats`, `StudioController`, `gui/library/Statistics` | `domain/PracticeStatsTests`, `gui/statistics/StatisticsTests`, `StudioControllerTests` + `HostStudioAudioTests` (practice time with and without a device); `6-statistics`, `stats week=17s` | ✅ |
+| Save Takes and Remove… | `library/LibraryManager` backup, `gui/library/SongList` | `library/LibraryManagerTests`, `gui/library/LibraryViewsTests` | ✅ |
+| **Phase 5** self-contained worker (relocatable CPython, locked hashes, empty env) | `scripts/bundle-worker.py`, `WorkerLocator` | `app/packaging/tests`, `scripts/test-release-juce.py`, `juce-release.yml` | ✅ |
+| Packages | `scripts/build-juce-app.sh` (dmg, Inno Setup, AppImage) | `juce-release.yml` | ⚠️ unsigned (ad-hoc on macOS); no Developer ID/notarization path for the JUCE app; Windows installer wizard English only (Inno Setup 6 ships no official Greek translation; the app itself is Greek); Linux needs glibc ≥ 2.39 |
+| App icon | `juce_add_gui_app` `ICON_BIG` (`app/resources/icon/AppIcon-1024.png`), AppImage icon | `gui/platform/InfoPlistTests` (bundle icon) | ✅ closed in WP21: the build had no icon (the Windows `.exe` showed none; macOS got one only from the packaging script) |
+| User guide en/el | `docs/USER_GUIDE*.md` | – | ⚠️ describes the Swift app; JUCE install steps are in the README |
+| **Optional** web import (yt-dlp, permission, argv only) | `import/URLDownloader`, `app/AppControllerImport`, `gui/library/WebImportDialog` | `import/URLDownloaderTests`, `app/AppControllerImportTests` (incl. the sheet closing after success), `gui/library/RootComponentTests` | ✅ |
+| Lyrics: LRC/TXT import, LRCLIB search, reader, songbook | `analysis/Lyrics`, `import/LyricsSearch`, `gui/lyrics/*` | `analysis/LyricsTests`, `import/LyricsSearchTests`, `gui/lyrics/*Tests`; `lyrics`, `lyrics-editor`, `songbook`, `songbook-focus` | ✅ |
+| Transcription (timed lyrics from vocals) | `worker` MLX Cohere / torch Whisper, `LyricsEditor` | `test_transcription.py`, `test_whisper_transcription.py`, `analysis/TranscriptionTests`, `gui/lyrics/LyricsEditorTests` | ⚠️ offered only when the worker reports the capability; Whisper small on torch (lower Greek quality) |
+| Studio Quality | worker `studio.py` | `test_studio.py`, `test_integration_torch.py` | ⚠️ torch: `studio-vocals`, `studio-band4` only (Becruily guitar does not load in audio-separator 0.49.1) |
+| Vocal leveling, steady backing | `audio/{VocalLeveler,BackingStabilizer}`, `AppControllerMix` | `audio/VocalLevelerTests`, `BackingStabilizerTests`, `app/AppControllerMixTests`; `3b-vocal-leveling` | ✅ |
+| Settings (language, appearance, AI engine, models, library, privacy) | `gui/settings/SettingsComponent`, `persist/*Settings` | `gui/settings/SettingsComponentTests`, `persist/AppLanguageTests`, `AppearanceSettingsTests`; `7-settings` | ✅ (plus audio device, engine/processor, GPU support rows) |
+| Shortcuts (Space, ⌘., ←/→, `[ ] \ - = K T B R`, ⇧⌘F, ⇧⌘G, ⌘O, ⇧⌘O, ⌘,) | `gui/CommandRegistry`, `AppControllerCommands` | `gui/CommandRegistryTests`, `app/AppControllerCommandsTests`, shortcut self-test (`all shortcuts passed`) | ✅ |
+| Swift preferences import, microphone permission, window state | `gui/platform/*` | `gui/platform/*Tests` | ✅ |
+
+### 7.2 Swift views, menus and app behaviour
+
+Checked file by file (`RootView`, `SongDetailView`, `PracticeView`, `MixerView` incl. TransportBar and
+SettingsView, `StudioViews`, `LyricsView`, `LyricsEditor`, `ChordGuideView`, `Theme`, `GuitarCompanionApp`,
+`AppModel*`, `StudioModel`). Everything not listed here is ✅ with a component test (the test files
+named in §7.1 and `gui/{library,detail,practice,mixer,lyrics,chordguide,statistics,studio,settings}/*Tests`).
+
+| Swift | JUCE | Status |
+|---|---|---|
+| Toolbar "Guitar" button (RootView) | `SongDetail` header `detail.guitar`, icon only like a macOS toolbar item (`DetailViewsTests`) | ✅ closed in WP21 (song header only; the statistics and empty views reach the window through ⇧⌘G / the Playback menu) |
+| Show Guitar Panel opens or raises the window | `AppControllerCommands` + `onShowGuitarPanel` (`AppControllerCommandsTests`) | ✅ closed in WP21 (it toggled) |
+| No playback shortcuts while a sheet is attached | `CommandState::sheetPresented` (`CommandRegistryTests`, `AppControllerCommandsTests`) | ✅ closed in WP21 (command-key shortcuts still act, like menu key equivalents) |
+| Window title = song title, subtitle = artist | `RootComponent::updateWindowTitle` "Title — Artist" (`RootComponentTests`) | ✅ closed in WP21 |
+| "Input on" with `mic.fill` in orange | `TransportBar` `inputOn` IconButton (`TransportBarTests`, `transport-input-on` snapshot) | ✅ closed in WP21 |
+| Speed badge `.help("Playback speed")` | `TransportBar::tooltipAt` (`TransportBarTests`) | ✅ closed in WP21 |
+| Models/Library folder links open the folder | `SettingsContext::open` (`SettingsComponentTests`) | ✅ closed in WP21 (they revealed it) |
+| `debugRecordSynthetic` + `take …` line | `StudioController::recordSyntheticTake`, `DebugWalkthrough` | ✅ closed in WP21 |
+| Sheets (song info, web import, lyrics editor) | in-window overlays | ⚠️ accepted (no window-modal sheets in JUCE) |
+| Take dates | `YYYY-MM-DD HH:MM` | ⚠️ accepted (no localized date styles) |
+| "Audio Unit" section | "Effect Plug-in" (+ Scan, generic editor when a plug-in has none) | ⚠️ accepted (VST3/AU/LV2) |
+| SF Symbols, spinners | drawn glyphs; "Saving take…"/"Downloading…" texts instead of spinners | ⚠️ cosmetic |
+| Chord guide ViewThatFits in focus mode | large → regular → stacked (Swift large → stacked) | ⚠️ deliberate, tested |
+| Decimals, weekday names, transcription language names | follow the app language / endonyms | ⚠️ accepted (WP16) |
+| Reduce motion | none | ⚠️ JUCE exposes no such setting |
+| Standard macOS menus (New Window ⌘N, Close ⌘W, View/Window/Help), 1180×680 minimum | File + Playback menus, Settings in the app menu; one window, 800×520 minimum | ⚠️ single-window app; not needed for the features |
+| Return in the web-import sheet triggers Import from any control | only from the address field | ⚠️ minor |
+| Return in the remove-song confirmation | `Dialogs::ask` binds Return to the first button (Remove) | ⚠️ SwiftUI's default for a destructive alert button is unverified |
+| Accessibility: knob titles, tone `isSelected`, LevelMeter/CentsGauge values, take mute/volume labels, lyric rows as buttons, chord guide Now/Next, statistics texts | tooltips only; painted components expose no accessible text (FretDiagram does) | ❌ not closed: needs `setTitle`/`setDescription` on the knobs and take controls and `AccessibilityHandler`s for the painted views (LyricsReader rows, ChordGuideView panels, LevelMeter, CentsGauge, Statistics) |
+
+### 7.3 Summary
+
+* §7.1: 45 features — 32 ✅, 13 ⚠️, 0 ❌. §7.2: 19 rows — 8 ✅ (all closed in WP21), 10 ⚠️, 1 ❌.
+* Remaining ❌: accessibility of the custom-painted views (see the last row of §7.2).
+* Remaining verification on real hardware/systems (ROADMAP Phase 6): audio interface latency and channel
+  routing, separate input/output device drift, CUDA install and separation, third-party plug-ins and editors,
+  Linux distributions with glibc ≥ 2.39 only, MLX separation through the JUCE app's embedded worker, the
+  Swift ↔ JUCE round trip on a copy of a real library.

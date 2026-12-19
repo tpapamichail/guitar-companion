@@ -1,5 +1,10 @@
 # Architecture
 
+This document describes the Swift app. The cross-platform JUCE port
+(macOS, Windows, Linux) in `app/` is described in
+[`app/ARCHITECTURE.md`](app/ARCHITECTURE.md); both share the worker and the
+library format.
+
 ```
 ┌───────────────────────── Guitar Companion.app (Swift 6) ─────────────────────────┐
 │ GuitarCompanion (SwiftUI shell)                                                   │

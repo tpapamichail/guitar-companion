@@ -66,6 +66,19 @@ TEST_CASE ("AppControllerCommands: the command state follows the controller", "[
 
     f.app().setSidebarSelection (app::SidebarItem::statistics());
     CHECK_FALSE (commands.commandState().canEnterFocusMode);
+
+    // The in-window sheets pause the plain-key shortcuts.
+    CHECK_FALSE (commands.commandState().sheetPresented);
+    f.app().setEditingInfoID (song.id);
+    CHECK (commands.commandState().sheetPresented);
+    f.app().setEditingInfoID (std::nullopt);
+    f.app().setURLImportPresented (true);
+    CHECK (commands.commandState().sheetPresented);
+    f.app().setURLImportPresented (false);
+    f.app().setEditingLyrics (true);
+    CHECK (commands.commandState().sheetPresented);
+    f.app().setEditingLyrics (false);
+    CHECK_FALSE (commands.commandState().sheetPresented);
     f.app().setStudio (nullptr);
 }
 
@@ -121,6 +134,9 @@ TEST_CASE ("AppControllerCommands: playback commands drive the controller", "[ap
     CHECK (f.app().focusMode());
     commands.performCommand (gui::toggleFocusMode);
     CHECK_FALSE (f.app().focusMode());
+    commands.performCommand (gui::showGuitarPanel);
+    CHECK (f.app().showGuitarPanel());
+    // Swift opens (or brings forward) the window; the command never closes it.
     commands.performCommand (gui::showGuitarPanel);
     CHECK (f.app().showGuitarPanel());
     f.app().setStudio (nullptr);

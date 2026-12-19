@@ -279,3 +279,19 @@ TEST_CASE ("The menu bar lists the playback commands and refreshes with the lang
             ++items;
     CHECK (items == 15);
 }
+
+TEST_CASE ("Plain-key shortcuts pause while a sheet is open; command keys still work", "[gui][commands]")
+{
+    // Swift PlaybackShortcuts: no shortcut while `window.attachedSheet != nil`
+    // (here the in-window sheets: song info, web import, lyrics editor).
+    Fixture f;
+    f.handler.state.sheetPresented = true;
+    CHECK_FALSE (f.press (key (juce::KeyPress::spaceKey)));
+    CHECK_FALSE (f.press (key (juce::KeyPress::rightKey)));
+    CHECK_FALSE (f.press (key ('k')));
+    CHECK (f.press (key ('.', juce::ModifierKeys::commandModifier)));
+    CHECK (f.handler.performed == std::vector<juce::CommandID> { stop });
+
+    f.handler.state.sheetPresented = false;
+    CHECK (f.press (key (juce::KeyPress::spaceKey)));
+}

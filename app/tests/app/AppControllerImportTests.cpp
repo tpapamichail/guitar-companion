@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "AppControllerTestSupport.h"
+#include "gc/gui/library/RootComponent.h"
 
 #include <juce_graphics/juce_graphics.h>
 
@@ -177,4 +178,18 @@ TEST_CASE ("AppController web import: invalid addresses, a missing tool and no c
     REQUIRE (f.app().alert().has_value());
     CHECK (f.app().alert()->message == URLDownloadError::notConfirmed().what());
     CHECK (f.app().songs().empty());
+}
+
+TEST_CASE ("AppController web import: the open sheet closes itself after a successful import", "[app][webimport][gui]")
+{
+    // Swift WebImportSheet: onChange(urlImportInProgress) true → false without an alert → dismiss().
+    WebFixture f;
+    f.app().setURLImportPresented (true);
+    gc::gui::WebImportDialog dialog (f.app());
+    f.app().importFromWeb ("https://example.com/watch?v=1", DownloadPermission::confirmedByUser);
+    CHECK (f.app().isURLImportPresented()); // stays open while downloading
+    f.fixture->executor.drain();
+    CHECK (f.app().songs().size() == 1);
+    CHECK_FALSE (f.app().alert().has_value());
+    CHECK_FALSE (f.app().isURLImportPresented());
 }

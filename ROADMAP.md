@@ -71,3 +71,35 @@ Import from a web address with a separately installed yt-dlp, behind an
 explicit permission confirmation; argument array only, user config ignored,
 no cookies or credentials (so nothing behind a login, paywall or DRM).
 Tested with a stand-in executable; not run against real sites.
+
+## Phase 6 — Cross-platform JUCE port ✅ (hardware checks open)
+Done (`app/`, AGPL-3.0; plan and parity audit in docs/JUCE_PORT_PLAN.md):
+a JUCE 8 C++20 app for macOS arm64, Windows x64 and Linux x64 with the
+features of Phases 1–5, the web import, lyrics and transcription. It reads
+and writes the Swift app's library (same SQLite schema, song documents and
+files, checked both ways with the real Swift types). The worker has a PyTorch
+backend (python-audio-separator) next to MLX, with CPU on every OS and CUDA as
+an in-app "Install GPU support" download. Plug-ins: VST3 on all OSes, AU on
+macOS, LV2 on Linux, scanned out of process. Unsigned packages with the
+embedded worker: dmg, Inno Setup installer, AppImage. CI builds and tests on
+all three OSes and runs the UI walkthrough on macOS and Linux.
+
+Differences: Studio Quality six tracks and the ZFTurbo vocals model are
+MLX-only; transcription uses Whisper small on PyTorch (weaker in Greek);
+built-in amp effects and time-stretching sound different from Apple's units;
+plug-ins run in process; the Windows installer wizard is English only; the
+custom-drawn views (lyrics rows, chord guide, meters, statistics) are not yet
+exposed to screen readers.
+
+Needs real hardware or systems (not verifiable in CI):
+* monitoring and recording latency with real audio interfaces (CoreAudio,
+  WASAPI/ASIO, ALSA/JACK/PipeWire), channel routing on multi-input interfaces
+  and the latency-correction default;
+* separate input and output devices: clock drift over long takes (no drift
+  compensation; one interface recommended);
+* Install GPU support and CUDA separation on NVIDIA GPUs (Windows, Linux);
+  CPU separation times on typical laptops;
+* third-party VST3/AU/LV2 plug-ins and their editors; HiDPI on Windows/Linux;
+* Linux distributions: the AppImage needs glibc ≥ 2.39 (Ubuntu 24.04 or later);
+* MLX separation through the JUCE app's embedded worker on Apple Silicon;
+* a Swift ↔ JUCE round trip on a copy of a real, long-used library.

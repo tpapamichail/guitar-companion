@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gc/app/AppController.h"
+#include "gc/app/StudioController.h"
 #include "gc/gui/DebugFlags.h"
 #include "gc/domain/PracticeStats.h"
 #include "gc/gui/Theme.h"
@@ -29,9 +30,12 @@ namespace gc::gui
     like the Swift names; `FAIL` when separation fails. Without an import it
     writes `0-empty` and quits.
 
-    Not ported: the Swift synthetic take (`StudioModel.debugRecordSynthetic`);
-    takes are covered by the studio tests. Unlike the Swift app, the lyrics
-    shots do not end the run. */
+    Before the guitar window it records the Swift synthetic take
+    (`StudioController::recordSyntheticTake`: 3 s with a burst at 1 s, from
+    song time 2 s) and reports `take <name> <start>–<end> s burst at <t> s
+    (expected <t>)`, or `FAIL no take`. Unlike the Swift app, the lyrics shots
+    do not end the run: playback resumes after them, so the session is long
+    enough to count as practice (≥ 10 s) for the `stats` line. */
 class DebugWalkthrough final : private juce::Timer
 {
 public:
@@ -42,6 +46,8 @@ public:
         std::function<void()> closeGuitar, closeSettings;
         /** The studio's practice statistics (for the `stats` line), or nullptr. */
         std::function<const PracticeStats*()> stats;
+        /** The studio (synthetic take), or nullptr. */
+        std::function<app::StudioController*()> studio;
     };
 
     DebugWalkthrough (app::AppController& controller, ThemeController& theme, juce::Component& window,
@@ -72,6 +78,9 @@ private:
     void buildPracticeSteps();
     void buildLyricsSteps();
     void buildTourSteps();
+    void buildTakeSteps();
+    /** First time (s) the take file rises above 0.05 (Swift `firstOnset`), or -1. */
+    static double firstOnset (const juce::File& take);
 
     app::AppController& app;
     ThemeController& theme;
@@ -88,6 +97,8 @@ private:
     bool hasGuitar = false;
     bool levelingSeen = false;
     double timeBefore = 0;
+    std::optional<double> takeStart;
+    std::optional<LoopRegion> takeLoop;
     std::optional<LoopRegion> savedLoop, lyricsLoop;
     juce::Component::SafePointer<juce::Component> guitarWindow, settingsWindow;
 };

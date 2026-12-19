@@ -43,6 +43,7 @@ juce_add_gui_app(GuitarCompanion
     VERSION ${PROJECT_VERSION}
     COMPANY_NAME "Guitar Companion"
     BUNDLE_ID "app.guitarcompanion.GuitarCompanion"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../resources/icon/AppIcon-1024.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.")
 gc_target_defaults(GuitarCompanion)

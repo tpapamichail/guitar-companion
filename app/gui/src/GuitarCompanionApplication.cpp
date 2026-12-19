@@ -238,6 +238,10 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     studioOptions.studio.requestMicrophone = makeMicrophoneRequest (s.flags);
     s.studio = std::make_unique<StudioRuntime> (*s.controller, *s.settings, *s.executor, s.commands.get(),
                                                 std::move (studioOptions));
+    s.handler->onShowGuitarPanel = [this] {
+        if (state->studio != nullptr)
+            state->studio->showGuitarWindow();
+    };
     if (swiftImport.legacyPlugin)
         platform::adoptLegacyPlugin (*swiftImport.legacyPlugin, *s.studio); // the Swift app's Audio Unit
     if (s.studio->deviceError().isNotEmpty())
@@ -289,6 +293,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
         };
         windows.closeSettings = [this] { state->settingsWindow.reset(); };
         windows.stats = [this]() -> const PracticeStats* { return &state->studio->studio().stats(); };
+        windows.studio = [this]() -> app::StudioController* { return &state->studio->studio(); };
         s.walkthrough = std::make_unique<DebugWalkthrough> (*s.controller, *s.theme, *s.mainWindow, s.flags,
                                                             [] { quit(); }, std::move (windows));
     }

@@ -309,3 +309,23 @@ TEST_CASE ("The web import notes get all the lines they need", "[gui][library]")
         CHECK (static_cast<int> (static_cast<float> (area.getHeight()) / font.getHeight()) >= lines);
     }
 }
+
+TEST_CASE ("The window title follows the shown song (Swift navigationTitle/Subtitle)", "[gui][library]")
+{
+    AppFixture fixture;
+    const auto song = fixture.addSong ("Plain");
+    FakeDialogs dialogs;
+    gui::ViewSlots slots;
+    juce::DocumentWindow window ("Guitar Companion", juce::Colours::black, 0, false);
+    auto* root = new gui::RootComponent (fixture.app(), dialogs, slots);
+    window.setContentOwned (root, false);
+    CHECK (window.getName() == "Guitar Companion");
+
+    fixture.app().selectSong (song.id);
+    fixture.executor.drain();
+    const auto artist = juce::String::fromUTF8 (song.artist.c_str());
+    CHECK (window.getName() == "Plain" + juce::String::fromUTF8 (" — ") + artist);
+
+    fixture.app().setSidebarSelection (app::SidebarItem::statistics());
+    CHECK (window.getName() == "Guitar Companion");
+}

@@ -7,7 +7,7 @@ namespace
     bool sameState (const CommandState& a, const CommandState& b)
     {
         return a.songLoaded == b.songLoaded && a.hasLoop == b.hasLoop && a.hasAnalysis == b.hasAnalysis
-               && a.isRecording == b.isRecording && a.recordingBlocked == b.recordingBlocked && a.focusMode == b.focusMode
+               && a.isRecording == b.isRecording && a.recordingBlocked == b.recordingBlocked && a.focusMode == b.focusMode && a.sheetPresented == b.sheetPresented
                && a.canEnterFocusMode == b.canEnterFocusMode;
     }
 } // namespace
@@ -36,6 +36,7 @@ CommandState AppControllerCommands::commandState() const
     state.recordingBlocked = app.studioHooks().isRecordingBlocked();
     state.focusMode = app.focusMode();
     state.canEnterFocusMode = loaded.has_value() && loaded == app.selectedSongID() && ! app.showStatistics();
+    state.sheetPresented = app.editingInfoID().has_value() || app.isURLImportPresented() || app.editingLyrics();
     return state;
 }
 
@@ -70,7 +71,11 @@ void AppControllerCommands::performCommand (juce::CommandID command)
         case setBeatOne: app.setBeatOneAtPlayhead(); break;
         case toggleRecording: app.studioHooks().toggleRecording(); break;
         case toggleFocusMode: app.setFocusMode (! app.focusMode()); break;
-        case showGuitarPanel: app.setShowGuitarPanel (! app.showGuitarPanel()); break;
+        case showGuitarPanel: // opens the window or brings it forward (Swift openWindow); never closes it
+            app.setShowGuitarPanel (true);
+            if (onShowGuitarPanel)
+                onShowGuitarPanel();
+            break;
         default: break;
     }
 }

@@ -22,6 +22,8 @@ public:
 
     /** Open the file chooser / the web address sheet / the settings window. */
     std::function<void()> onImportAudio, onImportFromWeb, onShowSettings;
+    /** After Show Guitar Panel set the flag: bring the guitar window forward. */
+    std::function<void()> onShowGuitarPanel;
     /** Called when `commandState()` changed (`attach` sets it). */
     std::function<void()> onCommandStateChanged;
 

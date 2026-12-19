@@ -175,3 +175,43 @@ TEST_CASE ("HostStudioAudio: plug-ins come from the catalog and load into the ri
     CHECK_FALSE (f.studio->hasPlugin());
     CHECK (f.audio.pluginInstance() == nullptr);
 }
+
+TEST_CASE ("HostStudioAudio: practice time is recorded while the device plays the song", "[gui][studio][hosting][stats]")
+{
+    // Same as the device-less case in StudioControllerTests, with the WP9 test
+    // device rendering the song; the second session ends with the song itself.
+    HostFixture f;
+    auto clock = gc::Date::fromUnix (1'750'000'000);
+    gc::app::StudioController::Options options;
+    options.temporaryDirectory = f.root.child ("tmp");
+    options.now = [&clock] { return clock; };
+    f.studio = std::make_unique<gc::app::StudioController> (f.app(), f.audio, &f.settings, f.executor, options);
+    const auto song = f.loadedSong();
+    const double rate = f.host.status().sampleRate;
+
+    f.app().togglePlayback();
+    const auto silence = [] (int, juce::int64, double) { return 0.0f; };
+    const auto blocks = [&] (double seconds) { return static_cast<int> (seconds * rate / f.device().getCurrentBufferSizeSamples()); };
+    f.device().pump (blocks (2), silence);
+    CHECK (f.app().currentTime() > 1.5);
+    clock = clock.adding (12);
+    f.app().togglePlayback(); // pause
+    f.studio->finishSession();
+    REQUIRE (f.app().manager().store().sessions().size() == 1);
+    CHECK (f.app().manager().store().sessions()[0].seconds == Approx (12));
+
+    // Play to the end of the 6 s song: the finished transport stops the clock.
+    f.app().togglePlayback();
+    f.device().pump (blocks (5), silence);
+    clock = clock.adding (11);
+    f.app().dispatchNotifications();
+    CHECK_FALSE (f.app().isPlaying());
+    clock = clock.adding (100); // idle time after the song ended does not count
+    f.studio->finishSession();
+
+    const auto sessions = f.app().manager().store().sessions();
+    REQUIRE (sessions.size() == 2);
+    CHECK (sessions[1].songID == std::optional<gc::Uuid> (song.id));
+    CHECK (sessions[1].seconds == Approx (11));
+    CHECK (f.studio->stats().totalSeconds == Approx (23));
+}

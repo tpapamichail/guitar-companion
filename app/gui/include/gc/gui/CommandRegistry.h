@@ -46,6 +46,8 @@ struct CommandState
     bool focusMode = false;
     /** A loaded song that is also selected, statistics not shown. */
     bool canEnterFocusMode = false;
+    /** An in-window sheet (song info, web import, lyrics editor) is open. */
+    bool sheetPresented = false;
 };
 
 /** The app side of the commands (AppController glue from WP13 on). */

@@ -137,6 +137,30 @@ Run `brew upgrade --cask guitar-companion` to update or `brew uninstall --cask g
 
 </details>
 
+### Windows, Linux and macOS: the cross-platform app (preview)
+
+A JUCE port of Guitar Companion runs on **macOS (Apple Silicon), Windows x64 and Linux x64** with the same features and the same library. It lives in [`app/`](app/) and is licensed AGPL-3.0. It has no release yet. Build it from the `feature/juce-port` branch, or download a package from the `juce-release` workflow artifacts. Separation runs on MLX on Apple Silicon and on the CPU elsewhere. **Settings → AI Engine → Install GPU support** adds CUDA on NVIDIA systems. The packages are unsigned:
+
+- **macOS** (`.dmg`, ad-hoc signed): see [If macOS blocks the first launch](#install-with-homebrew).
+- **Windows** (`…-windows-x64-setup.exe`): SmartScreen warns about an unknown publisher. Choose **More info → Run anyway**. It installs for the current user without administrator rights.
+- **Linux** (`…-linux-x86_64.AppImage`): needs glibc 2.39 or newer (Ubuntu 24.04 or later). Run `chmod +x` on the file, then start it.
+
+Build requirements on every OS: CMake 3.25+, Ninja, [uv](https://docs.astral.sh/uv/), and network access for the first configure. FFmpeg is optional (MP3 export; M4A/AAC import on Windows and Linux).
+
+| OS | Compiler and extra packages |
+| --- | --- |
+| macOS | Command Line Tools (`xcode-select --install`). Xcode is not needed. |
+| Windows | Visual Studio 2022 Build Tools (MSVC). Run the scripts in Git Bash inside an MSVC developer environment (**x64 Native Tools**), with `CC=cl CXX=cl`. Packaging needs Inno Setup 6. |
+| Linux | gcc with C++20 support (CI uses Ubuntu 24.04) and the JUCE packages listed in [`.github/workflows/juce.yml`](.github/workflows/juce.yml): ALSA, JACK, curl, freetype, fontconfig and X11 headers. Install `xvfb` and `openbox` for headless tests. |
+
+```sh
+scripts/setup-worker.sh                  # worker/.venv (Windows: scripts\setup-worker.ps1)
+scripts/test-juce.sh                     # configure, build (debug preset) and run all tests
+scripts/build-juce-app.sh                # release package in build/juce/package/
+```
+
+The debug app is written to `build/juce/debug/gui/GuitarCompanion_artefacts/Debug/`. Point it at the development worker with `GC_WORKER_PYTHON=$PWD/worker/.venv/bin/python` (Windows: `worker\.venv\Scripts\python.exe`), or configure once with `-DGC_DEV_WORKER_PYTHON=<python>` to write `worker-python.txt` next to the executable. More in [`app/README.md`](app/README.md) and [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md).
+
 ## Models and storage
 
 Your Mac downloads each model once, then runs it offline. **16 GB of memory** works for vocals. We recommend **24 GB for six tracks**.
@@ -215,6 +239,8 @@ This optional benchmark uses the macOS General MIDI sound bank to render
 eight chords in all twelve keys on piano and four guitars. It measures the
 fraction of 480 seconds labelled correctly, including chord boundaries.
 It does not measure accuracy on mixed recordings.
+
+For the cross-platform app, run `scripts/test-juce.sh`. It configures and builds the debug preset and runs the build checks, the Catch2 suite, the Swift compatibility check (macOS) and the Greek localization check. It finishes with the worker's pytest suite. Arguments are Catch2 test specs, for example `scripts/test-juce.sh "[library]"`. Set `SKIP_PYTHON=1` to skip pytest. To run the UI walkthrough and the shortcut self-test on a synthetic song with a stub worker, build the debug preset and run `app/tools/walkthrough/run.sh <out-dir>`. Set `GC_WALKTHROUGH_MODE=band6` for six tracks. Check the PNGs in `<out-dir>/snapshots`.
 
 <details>
 <summary><strong>Opt in to real GPU separation tests</strong></summary>

@@ -7,6 +7,8 @@
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/CommandRegistry.h"
 #include "gc/gui/mixer/TransportBar.h"
+#include "gc/gui/practice/PracticeWidgets.h"
+#include "gc/gui/Snapshot.h"
 #include "gc/gui/GuitarCompanionApplication.h"
 
 using namespace gc;
@@ -160,6 +162,11 @@ TEST_CASE ("TransportBar: the Input on button shows while the guitar input is on
     CHECK (input.isVisible());
     CHECK (input.getButtonText() == "Input on");
     CHECK (input.getTooltip() == "Turn off guitar input and monitoring");
+    // Swift: Label("Input on", systemImage: "mic.fill") in orange.
+    auto* icon = dynamic_cast<gc::gui::practice::IconButton*> (&input);
+    REQUIRE (icon != nullptr);
+    CHECK (icon->idealWidth() > icon->getHeight() + 20); // glyph and text
+    CHECK (input.getWidth() >= icon->idealWidth());
     CHECK (input.getRight() < require<juce::Slider> (bar, "position").getX());
 
     press (input);
@@ -233,4 +240,33 @@ TEST_CASE ("TransportBar snapshots: Input on and the block banner (en/el, light/
         f.app().setStudio (nullptr);
     }
     gc::Localization::shared().setLanguage (previous);
+}
+
+TEST_CASE ("TransportBar: Input on renders with the microphone", "[gui][transport][snapshot]")
+{
+    English english;
+    LoadedSongFixture f;
+    InputStudio studio;
+    studio.inputOn = true;
+    f.app().setStudio (&studio);
+    {
+        gc::gui::TransportBar bar (f.app());
+        bar.setSize (900, gc::gui::TransportBar::preferredHeight);
+        bar.tick();
+        gc::gui::ThemeController theme ([] { return false; });
+        const auto files = gc::gui::writeThemedSnapshots (bar, theme, snapshotDirectory(), "transport-input-on");
+        CHECK (files.size() == 2);
+    }
+    f.app().setStudio (nullptr);
+}
+
+TEST_CASE ("TransportBar: the speed badge explains itself", "[gui][transport]")
+{
+    English english;
+    LoadedSongFixture f;
+    gc::gui::TransportBar bar (f.app());
+    bar.setSize (900, gc::gui::TransportBar::preferredHeight);
+    // Swift: .help("Playback speed") on the badge at the right end.
+    CHECK (bar.tooltipAt ({ bar.getWidth() - 25, bar.getHeight() / 2 }) == "Playback speed");
+    CHECK (bar.tooltipAt ({ 5, 5 }).isEmpty());
 }

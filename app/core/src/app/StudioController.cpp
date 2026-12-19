@@ -5,6 +5,7 @@
 #include "gc/support/Localization.h"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <stdexcept>
 
@@ -437,6 +438,55 @@ void StudioController::startRecording (const Uuid& songID)
         app.showError (error);
     }
     changed();
+}
+
+std::optional<double> StudioController::recordSyntheticTake (double seconds, double burstAt)
+{
+    const auto songID = app.loadedSongID();
+    if (! songID || isRecording() || recordingBlockReason())
+        return std::nullopt;
+    constexpr double sampleRate = 48000;
+    const auto folder = config.temporaryDirectory != juce::File()
+                            ? config.temporaryDirectory
+                            : juce::File::getSpecialLocation (juce::File::tempDirectory);
+    folder.createDirectory();
+    const auto raw = folder.getChildFile ("take-" + juce::String (Uuid::random().upperString()) + ".wav");
+    const auto total = static_cast<int> (seconds * sampleRate);
+    auto recorder = std::make_shared<studio::TakeRecorder> (raw, sampleRate, total + 1024);
+    if (! app.isPlaying())
+        app.togglePlayback();
+    auto& player = app.engine();
+    auto take = std::make_shared<Recording>();
+    take->songID = *songID;
+    take->recorder = recorder;
+    take->raw = raw;
+    take->alignment.sampleRate = sampleRate;
+    take->alignment.songTimeAtStart = player.currentTime();
+    take->alignment.rate = player.rate();
+    take->pitch = player.pitchSemitones();
+    take->stemFrames = player.length();
+    take->stemSampleRate = player.sampleRate();
+
+    constexpr int chunk = 1024;
+    std::vector<float> samples (chunk);
+    for (int start = 0; start < total; start += chunk)
+    {
+        const auto frames = std::min (chunk, total - start);
+        for (int i = 0; i < frames; ++i)
+        {
+            const auto t = (start + i) / sampleRate;
+            samples[static_cast<std::size_t> (i)] =
+                t >= burstAt && t < burstAt + 0.05
+                    ? 0.5f * static_cast<float> (std::sin (2 * juce::MathConstants<double>::pi * 440 * t))
+                    : 0.0f;
+        }
+        const float* channels[] = { samples.data() };
+        recorder->append (channels, 1, frames, start);
+    }
+    const auto songTimeAtStart = take->alignment.songTimeAtStart;
+    recording = std::move (take);
+    stopRecording();
+    return songTimeAtStart;
 }
 
 void StudioController::endTakeInput()

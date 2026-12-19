@@ -1,6 +1,7 @@
 #include "gc/gui/Theme.h"
 #include "gc/gui/detail/DetailViews.h"
 #include "gc/gui/focus/FocusMode.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/library/TimeFormatting.h"
 
 #include <map>
@@ -49,9 +50,12 @@ public:
         options.setComponentID ("detail.options");
         focus.setComponentID ("detail.focus");
         options.setButtonText (juce::String::fromUTF8 ("•••"));
+        guitar.setBordered (true);
+        guitar.setTint (accentColourId);
+        guitar.setGlyphSize (18.0f);
         title.setFont (juce::FontOptions (21.0f, juce::Font::bold));
         subtitle.setFont (juce::FontOptions (13.5f));
-        for (auto* c : std::initializer_list<juce::Component*> { &artwork, &title, &subtitle, &favorite, &options })
+        for (auto* c : std::initializer_list<juce::Component*> { &artwork, &title, &subtitle, &favorite, &options, &guitar })
             addAndMakeVisible (c);
         addChildComponent (focus);
     }
@@ -98,6 +102,8 @@ public:
     StarButton favorite;
     std::unique_ptr<ExportMenu> exportMenu;
     juce::TextButton options;
+    /** Swift toolbar item "Guitar" (guitars): opens the guitar window. */
+    practice::IconButton guitar { "detail.guitar", Theme::guitarGlyph };
     FocusModeButton focus; // WP16's toggle: hides itself unless the song is loaded or focus mode is on
     std::unique_ptr<SeparationSetup> setup;
     std::unique_ptr<SeparationProgress> progress;
@@ -112,6 +118,12 @@ SongDetail::SongDetail (app::AppController& controller, Dialogs& dialogsToUse, c
     content->favorite.onClick = [this] {
         if (const auto s = app.song (song))
             app.toggleFavorite (*s);
+    };
+    content->guitar.onClick = [this] {
+        if (slots.showGuitarWindow)
+            slots.showGuitarWindow();
+        else
+            app.setShowGuitarPanel (true);
     };
     content->options.onClick = [this] {
         optionsMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&content->options),
@@ -190,6 +202,9 @@ void SongDetail::languageChanged()
 void SongDetail::relabel()
 {
     content->options.setTooltip (gc::tr ("Song options"));
+    // Icon only, like a macOS toolbar item; the name is the accessible title.
+    content->guitar.setTitle (gc::tr ("Guitar"));
+    content->guitar.setTooltip (gc::tr ("Guitar input, tuner and effects"));
 }
 
 void SongDetail::update()
@@ -319,6 +334,7 @@ void SongDetail::layoutContent()
     };
     if (c.focus.isVisible())
         place (c.focus, c.focus.preferredWidth());
+    place (c.guitar, 40);
     place (c.options, 40);
     if (c.exportMenu != nullptr)
         place (*c.exportMenu, juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), gc::tr ("Export")) + 32);
