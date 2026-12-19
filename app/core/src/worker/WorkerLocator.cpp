@@ -64,12 +64,28 @@ std::string WorkerLocator::embeddedPythonPath (Platform platform)
     return platform == Platform::windows ? "worker/python/python.exe" : "worker/python/bin/python3";
 }
 
+juce::File WorkerLocator::userRuntimeBase (const AppPaths& paths) { return paths.root().getChildFile ("WorkerRuntime"); }
+
+juce::String WorkerLocator::runtimeID (const juce::File& base)
+{
+    // Written by scripts/bundle-worker.py.
+    return base.getChildFile ("worker/runtime-id.txt").loadFileAsString().trim();
+}
+
 std::optional<WorkerLaunch> WorkerLocator::launch (const AppPaths& paths, const Context& context, const WorkerOptions& options)
 {
     std::optional<juce::File> embedded;
     if (context.runtimeBase)
         if (const auto candidate = context.runtimeBase->getChildFile (embeddedPythonPath (context.platform)); process::ToolLocator::isExecutableFile (candidate))
             embedded = candidate;
+
+    // A writable copy made by "Install GPU support" replaces a read-only
+    // package's runtime, but only while it was copied from this very runtime.
+    if (embedded)
+        if (const auto copy = userRuntimeBase (paths); runtimeID (*context.runtimeBase).isNotEmpty()
+                                                       && runtimeID (copy) == runtimeID (*context.runtimeBase))
+            if (const auto candidate = copy.getChildFile (embeddedPythonPath (context.platform)); process::ToolLocator::isExecutableFile (candidate))
+                embedded = candidate;
 
     const auto override = context.environment ? context.environment ("GC_WORKER_PYTHON") : std::nullopt;
     std::optional<juce::File> python;

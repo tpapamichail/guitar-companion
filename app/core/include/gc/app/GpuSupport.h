@@ -58,6 +58,9 @@ public:
         std::function<bool()> nvidiaDriver;
         /** Default: process::run. */
         Runner runner;
+        /** Whether the packaged `worker/` folder can be changed in place.
+            Default: juce::File::hasWriteAccess. */
+        std::function<bool (const juce::File&)> isWritable;
     };
 
     /** The uv command (an argv array, no shell), or nullopt when the runtime

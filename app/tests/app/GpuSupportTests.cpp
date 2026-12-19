@@ -6,6 +6,7 @@
 #include "AppControllerTestSupport.h"
 #include "GpuTestSupport.h"
 #include "gc/app/GpuSupport.h"
+#include "gc/process/ToolLocator.h"
 
 using gc::AppPaths;
 using gc::app::GpuSupport;
@@ -71,6 +72,7 @@ struct GpuFixture : gc::test::AppFixture
 {
     Runtime runtime { Platform::linuxOS };
     bool driver = true;
+    bool writable = true;
     std::vector<gc::process::ProcessSpec> runs;
     std::function<gc::process::ProcessResult (const gc::process::CancelToken&)> result = [] (const gc::process::CancelToken&) {
         return gc::process::ProcessResult {};
@@ -81,6 +83,7 @@ struct GpuFixture : gc::test::AppFixture
         GpuSupport::Options options;
         options.context = runtime.context();
         options.nvidiaDriver = [this] { return driver; };
+        options.isWritable = [this] (const juce::File&) { return writable; };
         options.runner = [this] (const gc::process::ProcessSpec& spec, const gc::process::CancelToken& cancel) {
             runs.push_back (spec);
             return result (cancel);
@@ -158,4 +161,63 @@ TEST_CASE ("GPU support: a failed install keeps uv's error; cancelling stops it"
     gpu->cancel();
     f.executor.drain();
     CHECK (gpu->state() == GpuSupport::State::cancelled);
+}
+
+TEST_CASE ("GPU support: a read-only package installs into a writable copy of its runtime", "[app][gpu]")
+{
+    // The Linux AppImage is a read-only mount: the runtime is copied into
+    // <root>/WorkerRuntime (WorkerLocator uses the copy while its id matches).
+    GpuFixture f;
+    f.writable = false;
+    REQUIRE (f.runtime.dir.file().getChildFile ("worker/runtime-id.txt").replaceWithText ("abc\n"));
+    REQUIRE (f.runtime.dir.file().getChildFile ("worker/python/lib/module.py").create());
+    auto gpu = f.make();
+    CHECK (gpu->availability() == GpuSupport::Availability::offered);
+    const auto launches = f.factoryCalls.size();
+
+    gpu->install();
+    f.executor.drain();
+    const auto copy = gc::worker::WorkerLocator::userRuntimeBase (f.app().paths());
+    const auto copied = [&] (const char* relative) { return copy.getChildFile (relative).getFullPathName().toStdString(); };
+    REQUIRE (f.runs.size() == 1);
+    CHECK (f.runs.front().executable.getFullPathName().toStdString() == copied ("worker/uv"));
+    CHECK (f.runs.front().arguments[3] == copied ("worker/python/bin/python3"));
+    CHECK (f.runs.front().arguments.back() == copied ("worker/torch-cuda.txt"));
+    CHECK (copy.getChildFile ("worker/runtime-id.txt").loadFileAsString().trim() == "abc");
+    CHECK (copy.getChildFile ("worker/python/lib/module.py").existsAsFile());
+#if ! JUCE_WINDOWS
+    CHECK (gc::process::ToolLocator::isExecutableFile (copy.getChildFile ("worker/python/bin/python3")));
+#endif
+    CHECK (gpu->state() == GpuSupport::State::succeeded);
+    CHECK (f.factoryCalls.size() == launches + 1);
+
+    // A second run (e.g. the CPU undo) reuses a copy of the same runtime...
+    REQUIRE (copy.getChildFile ("worker/python/lib/installed.py").create());
+    gpu->install();
+    f.executor.drain();
+    CHECK (f.runs.size() == 2);
+    CHECK (copy.getChildFile ("worker/python/lib/installed.py").exists());
+
+    // ...and replaces a copy of an older runtime (the app was updated).
+    REQUIRE (f.runtime.dir.file().getChildFile ("worker/runtime-id.txt").replaceWithText ("def\n"));
+    gpu->install();
+    f.executor.drain();
+    CHECK (f.runs.size() == 3);
+    CHECK_FALSE (copy.getChildFile ("worker/python/lib/installed.py").exists());
+    CHECK (copy.getChildFile ("worker/runtime-id.txt").loadFileAsString().trim() == "def");
+}
+
+TEST_CASE ("GPU support: a failed runtime copy fails the install without running uv", "[app][gpu]")
+{
+    GpuFixture f;
+    f.writable = false;
+    // A file where the copy's folder must go.
+    const auto copy = gc::worker::WorkerLocator::userRuntimeBase (f.app().paths());
+    REQUIRE (copy.replaceWithText ("in the way"));
+    auto gpu = f.make();
+    gpu->install();
+    f.executor.drain();
+    CHECK (f.runs.empty());
+    CHECK (gpu->state() == GpuSupport::State::failed);
+    CHECK_FALSE (gpu->message().empty());
 }

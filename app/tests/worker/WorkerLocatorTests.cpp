@@ -222,6 +222,44 @@ TEST_CASE ("WorkerLocator: the environment override still wins over the embedded
     CHECK (launch->arguments[1] != "-B");
 }
 
+TEST_CASE ("WorkerLocator: a writable copy of the embedded runtime with the same id wins", "[worker][locator]")
+{
+    // "Install GPU support" on a read-only package (Linux AppImage) installs
+    // into <root>/WorkerRuntime/worker; the copy is only used while it was made
+    // from this very runtime (runtime-id.txt from scripts/bundle-worker.py).
+    const BundledRuntime runtime;
+    const auto root = juce::File::createTempFile ("gc-root");
+    const AppPaths paths (root);
+    const auto copyBase = WorkerLocator::userRuntimeBase (paths);
+    CHECK (copyBase == root.getChildFile ("WorkerRuntime"));
+    const auto copyPython = copyBase.getChildFile (WorkerLocator::embeddedPythonPath (AppPaths::currentPlatform()));
+    REQUIRE (copyPython.getParentDirectory().createDirectory());
+    REQUIRE (copyPython.replaceWithText ("#!/bin/sh\n"));
+    copyPython.setExecutePermission (true); // no execute bit on Windows
+    const auto launchWith = [&] (std::optional<juce::File> base) {
+        const auto launch = WorkerLocator::launch (paths, context ({}, std::nullopt, std::move (base)));
+        REQUIRE (launch.has_value());
+        return *launch;
+    };
+
+    // No ids, or different ids: the packaged runtime.
+    CHECK (launchWith (runtime.dir).executable == runtime.python);
+    REQUIRE (runtime.dir.getChildFile ("worker/runtime-id.txt").replaceWithText ("abc\n"));
+    CHECK (launchWith (runtime.dir).executable == runtime.python);
+    REQUIRE (copyBase.getChildFile ("worker/runtime-id.txt").replaceWithText ("old\n"));
+    CHECK (launchWith (runtime.dir).executable == runtime.python);
+
+    // The same id: the copy, also without writing bytecode.
+    REQUIRE (copyBase.getChildFile ("worker/runtime-id.txt").replaceWithText ("abc\n"));
+    const auto copied = launchWith (runtime.dir);
+    CHECK (copied.executable == copyPython);
+    CHECK (std::vector<std::string> (copied.arguments.begin(), copied.arguments.begin() + 2) == std::vector<std::string> { "-I", "-B" });
+
+    // Without a packaged runtime (development) the copy is ignored.
+    CHECK (WorkerLocator::launch (paths, context ({}, std::nullopt, std::nullopt)) == std::nullopt);
+    root.deleteRecursively();
+}
+
 TEST_CASE ("WorkerLocator: ignores a missing embedded runtime", "[worker][locator]")
 {
     const auto empty = juce::File::createTempFile ("gc-runtime");

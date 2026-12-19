@@ -1970,7 +1970,56 @@ G9  WP21
   * Owns: `app/gui/DebugAutomation.*`, CI job additions (append-only section of `juce.yml`).
   * Size: ~900 lines.
 
-- [ ] **WP20 — Packaging with embedded worker**
+- [x] **WP20 — Packaging with embedded worker** (branch `feature/juce-port-wp20`)
+  * Done. `scripts/build-juce-app.sh` (bash on all three OSes; Git Bash + MSVC on Windows) builds a
+    fresh Release configuration in `build/juce/package-build` (`GC_BUILD_TESTS=OFF`,
+    `-ffile-prefix-map`/`/d1trimfile` so `__FILE__` holds no checkout path, static MSVC runtime) and
+    writes packages to `build/juce/package/`: macOS `Guitar Companion.app` (icon + LICENSE added,
+    ad-hoc signed, `codesign --verify --deep --strict`) + ULMO `.dmg`; Windows Inno Setup 6 installer
+    (`app/packaging/windows/GuitarCompanion.iss`, per-user install into
+    `%LOCALAPPDATA%\Programs\Guitar Companion` by default so GPU support can update the runtime in
+    place; Inno Setup is preinstalled on windows-latest, choco fallback in the workflow); Linux AppImage
+    (pinned linuxdeploy 1-alpha-20251107-1 + appimagetool 1.9.1, SHA-256 checked, run with
+    `APPIMAGE_EXTRACT_AND_RUN=1`; executable `usr/bin/guitar-companion`). `DEBUG_AUTOMATION=1` builds
+    the same package with the `-GCDebug*` walkthrough (separate build dir); `GC_PACKAGE_DIR` overrides
+    the output folder. No `Packaging.cmake`; `app/packaging/macos/Info.plist.in` is untouched (WP18) —
+    the icon key is set with `plutil` on the built bundle.
+  * `scripts/bundle-worker.py <worker-dir>`: uv's python-build-standalone 3.12 copied without tests,
+    tkinter/Tcl, headers, pkgconfig, `EXTERNALLY-MANAGED` (so the in-app `uv pip install` needs no
+    override); `uv export --locked --no-dev --no-header --no-emit-project` + `uv pip install
+    --require-hashes --link-mode copy` (Windows/Linux add the PyTorch CPU index, unsafe-best-match).
+    Extras: macOS `convert` + `torch-cpu` (MLX default + torch backend), Windows/Linux `torch-cpu`.
+    Relocation: macOS libpython id `@rpath` + re-sign, sysconfigdata prefix → `sys.base_prefix`,
+    console scripts/`Scripts\` removed, gc_worker `direct_url.json` dropped, bytecode removed.
+    Extensions uv built from sdists (diffq on macOS/Linux) keep the uv cache path in their debug info:
+    they are stripped (`strip -S` + ad-hoc re-sign on macOS, `strip --strip-debug` on Linux) and only
+    their RECORD rows are refreshed (decision 26). Windows/Linux also get `uv[.exe]`,
+    `torch-cuda.txt`, `torch-cpu.txt`; every runtime gets `runtime-id.txt` (sha256 of the requirements
+    and the gc_worker sources).
+  * Read-only packages (AppImage): `GpuSupport::install` copies `<runtime>/worker` to
+    `<root>/WorkerRuntime/worker` (staging folder + rename; reused while the runtime id matches,
+    replaced otherwise) when the packaged folder is not writable (`Options::isWritable`), then runs uv
+    on the copy. `WorkerLocator` prefers `WorkerLocator::userRuntimeBase(paths)` when both
+    `runtime-id.txt` match (and only when a packaged runtime exists), with `-B`. Tests: locator +
+    GPU support (copy, reuse, replace, copy failure).
+  * `--gc-worker-check [<report>]` (`gc::app::WorkerCheck`, compiled into release builds): the app
+    starts without windows, waits for the worker (300 s), prints/writes `ready protocol=1 backend=…
+    device=… devices=…` and exits 0, or `FAIL …` and exits 1. Use with `--gc-debug-root <tmp>`.
+  * `scripts/test-release-juce.py <app|install dir|AppDir>`: build paths (checkout, uv python and cache
+    dirs, home off CI) in every file, symlinks, bytecode, `otool -L` of the main binary, GPU install
+    files, worker `hello` + `list_models` from a relocated copy with an empty environment (macOS: MLX
+    default and `--backend torch`), codesign. Pure helpers of both scripts have pytest tests in
+    `app/packaging/tests` (run by the release workflow).
+  * `.github/workflows/juce-release.yml` (push to `feature/juce-*`, workflow_dispatch): packaging
+    tests → build → checks (macOS: the app copied out of the dmg; Windows: silent `/CURRENTUSER`
+    install; Linux: extracted AppImage + the AppImage itself under xvfb) → `--gc-worker-check` →
+    size summary (warning above 2 GiB) → workflow artifacts (no releases).
+  * Sizes (first green run): dmg 242 MiB (app 1.3 GiB unpacked), Windows installer 204 MiB (runtime
+    1.1 GiB installed), AppImage 416 MiB (runtime 1.5 GiB). All far below the 2 GiB asset limit.
+  * Local smoke test: the `DEBUG_AUTOMATION=1` package copied out of its dmg, run with an empty
+    environment and `workerBackend=torch`, imported a 2 s fixture and separated it with the embedded
+    torch-cpu runtime (`band4`, HT-Demucs FT; 4 stems), walkthrough without `FAIL`.
+  * Linux packages build on ubuntu-24.04 (glibc 2.39 minimum). CUDA install itself still untested.
   * Deliverables: `scripts/build-juce-app.sh`, `scripts/bundle-worker.py` (macOS arm64 MLX +
     optional torch-cpu; Windows/Linux torch-cpu by default, see §6 CUDA decision), macOS `.app`
     (ad-hoc signed; decision 26 RECORD refresh reused) + `.dmg` via `hdiutil`, Windows

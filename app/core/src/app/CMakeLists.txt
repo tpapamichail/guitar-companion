@@ -10,3 +10,6 @@ target_sources(gc_core PRIVATE StudioController.cpp)
 
 # Install GPU support (plan §0.1).
 target_sources(gc_core PRIVATE GpuSupport.cpp)
+
+# WP20: the packaged app's headless worker check.
+target_sources(gc_core PRIVATE WorkerCheck.cpp)
