@@ -5,4 +5,9 @@ target_sources(gc_ui PRIVATE
     WaveformView.cpp
     ChordLane.cpp
     MetronomeLights.cpp
-    TempoKeyBar.cpp)
+    TempoKeyBar.cpp
+    SpeedControl.cpp
+    PitchControl.cpp
+    SavedLoops.cpp
+    LoopControls.cpp
+    QuickMixBar.cpp)
