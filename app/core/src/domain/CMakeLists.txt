@@ -6,4 +6,5 @@ target_sources(gc_core PRIVATE
     Song.cpp
     SongInfo.cpp
     PracticePreset.cpp
-    PracticeSessionState.cpp)
+    PracticeSessionState.cpp
+    PracticeStats.cpp)
