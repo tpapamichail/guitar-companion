@@ -70,6 +70,9 @@ namespace Theme
     inline constexpr const char* styleProperty = "gcStyle";
     inline constexpr const char* sidebarStyle = "sidebar";       ///< flat, left-aligned, highlighted when on
     inline constexpr const char* prominentStyle = "prominent";   ///< accent fill (borderedProminent)
+    inline constexpr const char* toolbarStyle = "toolbar";       ///< borderless icon button, highlighted on hover
+    inline constexpr const char* linkStyle = "link";             ///< borderless link-coloured text (.buttonStyle(.link))
+    inline constexpr const char* switchStyle = "switch";         ///< ToggleButton drawn as a switch (.toggleStyle(.switch))
     void setStyle (juce::Component& component, const char* style);
 } // namespace Theme
 
