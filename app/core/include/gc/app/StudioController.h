@@ -136,8 +136,8 @@ public:
     void setInputChannel (int channel);
     void setBufferFrames (int frames);
 
-    bool isInputOn() const { return input.input() != nullptr; }
-    void setInput (bool on);
+    bool isInputOn() const override { return input.input() != nullptr; }
+    void setInput (bool on) override;
     /** Device changes end a take. Only a manually enabled input restarts. */
     void restartInput();
 
@@ -171,7 +171,7 @@ public:
     bool isRecording() const override { return recording != nullptr || input.isOpeningForTake(); }
     bool isProcessingTake() const override { return processingTake; }
     /** Why a take cannot start now (translated), or nullopt. */
-    std::optional<std::string> recordingBlockReason() const;
+    std::optional<std::string> recordingBlockReason() const override;
     bool isRecordingBlocked() const override { return recordingBlockReason().has_value(); }
     void toggleRecording() override;
     /** Ends the take; called on any transport change that would break its alignment. */

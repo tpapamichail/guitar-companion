@@ -25,6 +25,8 @@ class TransportBar final : public juce::Component,
                            private juce::Timer
 {
 public:
+    /** The bar's height; a recording block reason adds a banner above it
+        (the bar resizes itself, the host re-lays out). */
     static constexpr int preferredHeight = 52;
 
     explicit TransportBar (app::AppController& controller, CommandRegistry* commands = nullptr);
@@ -37,6 +39,8 @@ public:
     juce::String currentTimeText() const { return current; }
     juce::String durationText() const { return total; }
     juce::String rateText() const { return rate; }
+    /** The studio's recording block reason shown above the bar (empty when none). */
+    juce::String blockReasonText() const { return blockReason; }
     bool isScrubbing() const { return scrubbing.has_value(); }
 
     void paint (juce::Graphics&) override;
@@ -52,10 +56,17 @@ private:
     app::AppController& app;
     CommandRegistry* registry;
     practice::IconButton playPause, stop, record;
+    juce::TextButton inputOn, clearLoop;
     juce::Slider position, master;
-    juce::String current, total, rate;
+    juce::String current, total, rate, blockReason;
     std::optional<double> scrubbing;
-    juce::Rectangle<int> currentArea, totalArea, speakerArea, rateArea;
+    juce::Rectangle<int> currentArea, totalArea, speakerArea, rateArea, bannerArea;
+    struct StudioState
+    {
+        bool inputOn = false, recording = false;
+        juce::String reason;
+        bool operator== (const StudioState&) const = default;
+    } lastStudio;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransportBar)
 };

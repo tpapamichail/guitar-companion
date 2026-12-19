@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 /* The seams of gc::app::AppController: where its work runs, and the parts of
@@ -64,7 +65,13 @@ public:
     virtual bool isProcessingTake() const { return false; }
     /** `StudioModel.recordingBlockReason != nil`. */
     virtual bool isRecordingBlocked() const { return true; }
+    /** Why recording is blocked, for the transport's banner and tooltip
+        (`StudioModel.recordingBlockReason`); none when unknown. */
+    virtual std::optional<std::string> recordingBlockReason() const { return std::nullopt; }
     virtual void toggleRecording() {}
+    /** The guitar input (and its monitoring) is open (`StudioModel.isInputOn`). */
+    virtual bool isInputOn() const { return false; }
+    virtual void setInput (bool on) { juce::ignoreUnused (on); }
 };
 
 /** The audio device that renders the playback engine (the audio host, WP9).
