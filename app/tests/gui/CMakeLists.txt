@@ -1,1 +1,2 @@
 target_sources(gc_tests PRIVATE MainComponentTests.cpp)
+target_sources(gc_tests PRIVATE ThemeTests.cpp)

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Converts the Swift app's Localizable.strings into a JUCE LocalisedStrings file.
 
-    scripts/convert-strings.py                      # el.lproj -> app/resources/i18n/el.txt
-    scripts/convert-strings.py SRC.strings OUT.txt
+    scripts/convert-strings.py [--force]                    # el.lproj -> app/resources/i18n/el.txt
+    scripts/convert-strings.py [--force] SRC.strings OUT.txt
+
+The conversion ran once; el.txt is maintained by hand since (JUCE-only keys
+are added there), so an existing output is only replaced with --force.
 
 English is the development language: keys are the English strings and the
 JUCE app needs no English file. Printf placeholders become positional
@@ -113,8 +116,12 @@ def render(entries):
 
 
 def main(argv):
-    source = pathlib.Path(argv[1]) if len(argv) > 1 else DEFAULT_SOURCE
-    output = pathlib.Path(argv[2]) if len(argv) > 2 else DEFAULT_OUTPUT
+    force = "--force" in argv
+    paths = [a for a in argv[1:] if a != "--force"]
+    source = pathlib.Path(paths[0]) if paths else DEFAULT_SOURCE
+    output = pathlib.Path(paths[1]) if len(paths) > 1 else DEFAULT_OUTPUT
+    if output.exists() and not force:
+        raise SystemExit(f"{output} exists and is maintained by hand; use --force to regenerate it")
     entries = convert(source.read_text(encoding="utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(render(entries), encoding="utf-8", newline="\n")
