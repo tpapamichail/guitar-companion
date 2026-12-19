@@ -1,3 +1,5 @@
 target_sources(gc_core PRIVATE
     LineBuffer.cpp
-    WorkerProtocol.cpp)
+    WorkerProtocol.cpp
+    WorkerLaunch.cpp
+    WorkerLocator.cpp)
