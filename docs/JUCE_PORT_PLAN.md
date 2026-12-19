@@ -1020,7 +1020,65 @@ G9  WP21
   * Owns: `app/core/*/audio/{PlaybackEngine,Lane,LoopCrossfade,StemMeter,Limiter}*`, `app/tests/audio/{MultitrackPlayer,PracticeTransport,RealtimeClock}Tests.cpp`.
   * Size: ~2.5k lines.
 
-- [ ] **WP5b — Playback engine: speed/pitch, click lane, count-in, takes lanes, audible clock**
+- [x] **WP5b — Playback engine: speed/pitch, click lane, count-in, takes lanes, audible clock**
+  * Done (branch `feature/juce-port-wp5b`). API added to `gc::audio::PlaybackEngine`: `setRate`/`rate`,
+    `setPitchSemitones`/`pitchSemitones` (clamped with WP7's `gc::MultitrackPlayerLimits`), `setClickTrack(optional<File>)`,
+    `setMetronomeEnabled`, `setClickVolume`, `setCountIn(optional<CountIn>)`, `setTakes(map<Uuid, File>)`,
+    `setTakeVolumes`, `metronomeBeat(analysis)`, `chordGuide(analysis, transpose)`, `lyricIndex(rows)`,
+    `songTime(renderSample)`, `renderClock()`, `setDeviceLatencyFrames`. New `gc::audio::ClickTrack::{buffer, write}`
+    (Swift formula in Float math, 32-bit float stereo WAV written in 2^20-frame chunks) and
+    `detail::StretchStage` (`PlaybackEngineStretch.*`: the Stretcher plus its buffers for one song rate,
+    device rate and block size, built on the message thread and carried by the graph).
+  * Design (decision 13, formula fixed by test): the stretcher sits after the submix and is **bypassed
+    bit-exact** only at speed 1, pitch 0 on a device at the song's rate (tested against the file's samples).
+    Every adopted request (play, seek, loop/lane change) starts a new *run*; the stretcher starts with the
+    run's first block via `outputSeek` (reset + pre-roll from the playhead), so its output is the playhead's
+    frame and it adds **no latency**. Playhead = anchor + output frames × step (step = speed · S/D song frames
+    per device frame), re-anchored when the speed changes; the input is fed so the stretcher stays
+    `inputLatency + step · outputLatency` ahead, and after a speed change that lead moves there by at most a
+    quarter block per block (a fixed lead left the sound ~45 ms off the playhead after 1.25 → 0.5; tested).
+    Audible frame = playhead − round((`latencyFrames()` (limiter) + device latency) × step), never before the
+    run's first frame. Once a run stretches it keeps stretching back at unity until the next request (no
+    click from leaving the stretcher mid-run). The count-in is a clip (`ClickTrack::buffer`) rendered in
+    [start − lead, start) of the run, through the stretcher like the Swift count-in node; any later request
+    (seek, loop, a different click file) drops it, the same click file is ignored (Swift behaviour).
+    Clicks and takes are lanes (`LaneId::click()` gain = metronome ? clickVolume : 0; takes default 1).
+  * **Song rate vs device rate (decided here):** the engine plays any song on any device rate: the stretcher
+    runs at step = speed · S/D with transpose + 12·log2(S/D). `prepareToPlay` swaps the stage of the current
+    graph in place (the device is stopped) and restarts the run at its playhead, keeping a running count-in.
+  * Red/green: against stubs 32 of 38 new cases failed; the 6 that passed were diagnosed (silence/identity
+    checks a stub satisfies: muted take, cancelling stems while slowed, unity output, a count-in without tempo,
+    `isLooping` from WP5a, and pitch kept at 0.5× — that one got a currentTime check). Mutations caught: fixed
+    stretcher lead, no bypass, no rate compensation, take volume ignored, latency not in (or not scaled by
+    step in) the audible clock, plain reset instead of the output seek (60 ms gap), an allocation in the output
+    seek, republishing the graph in `prepareToPlay` (count-in lost). Full suite
+    `test cases: 637 | 636 passed | 1 skipped` (the skip is the worker test under `SKIP_PYTHON=1`),
+    `swift-compat: all checks passed`; `[audio]` green in random order.
+  * Deviations: `songTime` takes a render-clock sample (frames rendered by this engine since construction,
+    `renderClock()`) instead of host time / `atClock:` seconds. The audible clock includes the limiter's 2 ms
+    look-ahead (Swift offline: 0), so `metronomeBeat` right after `play()` clamps to the run's first frame.
+    `setClickTrack`/`setTakes` validate before changing anything, so a rejected file keeps the previous
+    lanes and playback (Swift dropped the click first). The master volume is applied after the stretcher
+    (linear, same result). The stretched output is not bit-identical across device block sizes (Signalsmith
+    schedules its analysis per call); the playhead is (tested).
+  * Tests: `MetronomeTests.cpp` (ClickTrackTests + all MetronomePlaybackTests, plus exact click samples, a
+    click across a write-chunk boundary, tempo-0 count-in, pause during a count-in, click lane in a loop),
+    `PracticeTransportRateTests.cpp` (the five rate/pitch tests, `followsSampleRoundedSeeksPlaybackSpeedAndLoopWrap`,
+    plus unity bypass, audible clock vs sound at 0.5–1.25×, device latency, speed change while playing, 44.1↔48 kHz
+    devices, end of song while stretching, seek while stretching, no gap after start/seek),
+    `TakePlaybackTests.cpp` (all five TakePlaybackTests plus loop + speed, rejected takes keep the old ones,
+    volumes while playing, load() drops takes), `RealtimeClockTests.cpp` additions (no allocation while
+    stretching / counting in / with click and take lanes, device restart at another rate during a count-in,
+    block-size independent playhead while stretching, concurrent stress with speed/pitch/count-in).
+  * Files outside the "Owns" list: `core/include/gc/audio/Lane.h` (comment), `tests/audio/TakePlaybackTests.cpp`,
+    `RealtimeClockTests.cpp` additions, `core/src/audio/CMakeLists.txt`, `tests/audio/CMakeLists.txt`.
+  * **For WP9:** feed `render()` from the device callback and call `setDeviceLatencyFrames(device output
+    latency)`; any device rate works, but opening the device at the song's rate keeps unity playback
+    bit-exact (and spares the stretcher). For take alignment use the engine's render clock as the capture
+    clock (`TakeAlignment.startSample = renderClock()` at record start, `songTimeAtStart = songTime(startSample)`),
+    `outputLatencySamples = device output latency + latencyFrames()` (the stretcher adds none), `rate = rate()`.
+    WP13: create the click file with `SongAnalysis::clickGrid` + `ClickTrack::write` into `<name>.partial`
+    then rename (as the Swift app), off the message thread; call `dispatchNotifications()` from the UI timer.
   * Goal: decision 13 and 20 on top of WP5a.
   * Inputs: WP4 Stretcher, WP6b CountIn/MetronomeBeat/ChordGuide.
   * Deliverables: stretcher stage after the submix (rate 0.5–1.5, ±12 st, `reset`/pre-roll on
