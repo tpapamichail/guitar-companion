@@ -57,3 +57,6 @@ target_sources(gc_ui PRIVATE
 # Practice view, mixer and transport bar (WP15).
 add_subdirectory(src/practice)
 add_subdirectory(src/mixer)
+# WP17: the guitar studio and the settings sections.
+add_subdirectory(src/studio)
+add_subdirectory(src/settings)

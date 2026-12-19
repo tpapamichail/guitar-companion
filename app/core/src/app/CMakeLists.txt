@@ -4,3 +4,6 @@ target_sources(gc_core PRIVATE
     AppControllerMix.cpp
     AppControllerImport.cpp
     AppControllerExecutor.cpp)
+
+# WP17: the guitar studio.
+target_sources(gc_core PRIVATE StudioController.cpp)

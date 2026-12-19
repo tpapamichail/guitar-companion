@@ -11,3 +11,7 @@ add_subdirectory(statistics)
 # Practice view, mixer and transport bar (WP15).
 add_subdirectory(practice)
 add_subdirectory(mixer)
+
+# WP17: the guitar studio and settings.
+add_subdirectory(studio)
+add_subdirectory(settings)

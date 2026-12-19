@@ -1757,7 +1757,45 @@ G9  WP21
   * Owns: those files, `app/tests/gui/{lyrics,chordguide,statistics}/**`.
   * Size: ~2k lines.
 
-- [ ] **WP17 — StudioController + UI: guitar window, settings window**
+- [x] **WP17 — StudioController + UI: guitar window, settings window**
+  * Done (branch `feature/juce-port-wp17`). `gc::app::StudioController (AppController&, StudioAudio&,
+    SettingsStore*, Executor&, Options{requestMicrophone, now, temporaryDirectory})` in `app/StudioController.h`
+    ports StudioModel and implements `StudioHooks` (it calls `app.setStudio(this)` itself and listens to the
+    app). Hosting stays out of gc_core through the abstract `StudioAudio` seam (devices, `apply(RigSettings)`,
+    `makeInput`, tuner, `takeAlignment(userCorrection)`, recorder attach/detach, plug-in list/scan/load);
+    `gui/studio/HostStudioAudio` implements it (and `AudioOutput`) on `AudioHost` + `PluginCatalog`. Rig settings
+    persist under `rigSettings`, the tuner reference under `tunerReference`, the device under `audioDevice`.
+    Plug-in scans run on `Executor::background`; instances are created on the message thread when the input
+    opens. UI: `GuitarPanel` (input switch, latency, meter with clip, `TunerView`/`CentsGauge`, device/channel/
+    buffer/monitor, Clean/Crunch/Lead, amp/effect knobs, plug-in picker + scan, latency correction), `GuitarWindow`,
+    `PluginEditorWindow`, `TakesView` (mute, volume, rename, delete) and `RecordButton`, and
+    `gui/settings/SettingsComponent` (general, audio output device, AI engine status/backend/processor incl.
+    CPU/models, library folder + worker log, privacy). Tests: `tests/app/StudioControllerTests.cpp` (fake
+    `StudioAudio`), `tests/gui/studio/*` (HostStudioAudio on the manual test device and `gc_test_plugin`,
+    panel/takes/runtime component tests, snapshots `5-studio-*`, `takes-*`, `settings-*`),
+    `tests/gui/settings/*`.
+  * App wiring (for WP14): create `gui::StudioRuntime (app, settings, executor, &commandRegistry)` after the
+    AppController and destroy it before the AppController and the engine. It owns the AudioHost (opened from
+    the saved `audioDevice`, saved on change), the PluginCatalog (`<root>/plugins.xml`), HostStudioAudio, the
+    StudioController and the windows; it calls `app.setAudioOutput`, follows `app.showGuitarPanel()` with the
+    guitar window (closing it calls `setShowGuitarPanel(false)`) and polls the tuner at 30 Hz. Accessors:
+    `studio()`, `audioHost()`, `pluginCatalog()`, `showPluginEditor()`, `deviceError()`. Settings window:
+    `SettingsWindow (SettingsContext{language, appearance, &app, &runtime->audioHost(), reveal}, onClose)`.
+    Song detail: embed `TakesView (app, runtime->studio(), songID)` and `RecordButton (runtime->studio())`. The
+    default plug-in scanner runs this executable with `--gc-scan-plugin`, so `initialise` must call
+    `PluginScanProcess::runChild` first (WP9 note) and allow more than one instance.
+  * Deviations: no "Install GPU support" entry (not in this WP's deliverables). The takes "backup" is the song
+    level "Save Takes and Remove…" (Swift RootView, WP14 via `AppController`), not a TakesView action. Take dates
+    show as `YYYY-MM-DD HH:MM` (Swift used a localized date style). The "Audio Unit" section is "Effect Plug-in";
+    tone preset names are translated. Settings texts wrap to their measured height.
+  * Files outside the "Owns" list, kept minimal: `gui/CMakeLists.txt` and `tests/gui/CMakeLists.txt` (two
+    `add_subdirectory` lines each), `gui/{include/gc/gui,src}/SettingsWindow.*` (SettingsComponent moved to
+    `gui/settings`, a `SettingsContext` constructor added, content in a scrolling viewport), `core/src/app/
+    CMakeLists.txt` and `tests/app/CMakeLists.txt` (one source each), `tests/app/StudioTestSupport.h`,
+    `resources/i18n/el.txt` (new strings).
+  * For WP18: `StudioController::Options::requestMicrophone` is the hook for the macOS permission request
+    (default grants); migrating the Swift `plugin` setting (AU component triple) to a `PluginReference` is left to
+    the settings migration.
   * Deliverables: `core/app/StudioController.*` (port of StudioModel: input session, tuner
     feed, recording toggle with alignment, plug-in load/editor, stats refresh, device list),
     `gui/studio/*` (GuitarPanel, LevelMeter with clip, TunerView, CentsGauge, effects
