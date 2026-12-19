@@ -190,5 +190,16 @@ inside the worker runtime:
 3. The app restarts the worker; `hello.devices` then contains `cuda:0` and
    `--device auto` selects it. Undo with `torch-cpu.txt` and the `cpu` index.
 
+In the app (`gc::app::GpuSupport`, Settings → AI Engine → GPU support): the
+packaged runtime keeps `worker/uv` (`worker/uv.exe`), `worker/torch-cuda.txt`
+and `worker/torch-cpu.txt` next to `worker/python/`. The entry is shown on
+Windows and Linux packages only; without an NVIDIA driver
+(`/proc/driver/nvidia/version`, `%SystemDrive%\Windows\System32\nvcuda.dll`)
+it explains the requirement instead of offering the install, and once the
+worker reports a `cuda` device it says GPU support is installed. The user
+confirms the download; uv runs in the background with the inherited
+environment (proxy settings), it can be cancelled, its last error line is
+shown on failure, and on success the worker restarts.
+
 CUDA separation itself is untested here (no NVIDIA GPU); only the device
 selection is unit-tested.

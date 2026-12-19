@@ -7,6 +7,7 @@
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/CommandRegistry.h"
 #include "gc/gui/mixer/TransportBar.h"
+#include "gc/gui/GuitarCompanionApplication.h"
 
 using namespace gc;
 using namespace gc::test;
@@ -204,4 +205,32 @@ TEST_CASE ("TransportBar: a recording block reason shows above the bar with Clea
     CHECK (bar.getHeight() == gc::gui::TransportBar::preferredHeight);
     CHECK (record.getTooltip() == "Record a take (R)");
     f.app().setStudio (nullptr);
+}
+
+TEST_CASE ("TransportBar snapshots: Input on and the block banner (en/el, light/dark)", "[.][snapshot-transport]")
+{
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("GC_SNAPSHOT_DIR", {});
+    if (dir.isEmpty())
+        return;
+    if (! gc::Localization::shared().hasTranslations ("el"))
+        gc::gui::loadBundledTranslations (gc::Localization::shared());
+    const auto previous = gc::Localization::shared().language();
+    for (auto* language : { "en", "el" })
+    {
+        gc::Localization::shared().setLanguage (language);
+        LoadedSongFixture f;
+        InputStudio studio;
+        f.app().setStudio (&studio);
+        gc::gui::ThemeController theme;
+        gc::gui::TransportBar bar (f.app());
+        bar.setSize (900, bar.getHeight());
+        studio.inputOn = true;
+        studio.reason = gc::Localization::shared().translate (juce::String::fromUTF8 ("Clear the A–B loop to record a take.")).toStdString();
+        f.app().setLoop (LoopRegion::make (1.0, 2.0));
+        bar.tick();
+        bar.setSize (900, bar.getHeight());
+        gc::gui::writeThemedSnapshots (bar, theme, juce::File (dir), juce::String ("transport-input-") + language);
+        f.app().setStudio (nullptr);
+    }
+    gc::Localization::shared().setLanguage (previous);
 }
