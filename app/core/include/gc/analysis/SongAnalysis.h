@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gc/support/Warnings.h"
+
 #include "gc/analysis/Meter.h"
 #include "gc/analysis/MusicTheory.h"
 
@@ -7,6 +9,7 @@
 #include <string>
 #include <vector>
 
+GC_BEGIN_EXACT_FLOAT_COMPARE
 namespace gc
 {
 /** Tempo, beat grid, key and chords of a song: detected values plus the user's
@@ -43,3 +46,4 @@ struct SongAnalysis
     friend bool operator== (const SongAnalysis&, const SongAnalysis&) = default;
 };
 } // namespace gc
+GC_END_EXACT_FLOAT_COMPARE

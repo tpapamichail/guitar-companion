@@ -1,11 +1,14 @@
 #pragma once
 
+#include "gc/support/Warnings.h"
+
 #include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+GC_BEGIN_EXACT_FLOAT_COMPARE
 namespace gc
 {
 /** Pitch-class spelling used throughout the app (common guitar-chart spellings). */
@@ -100,3 +103,4 @@ struct ChordSegment
     friend bool operator== (const ChordSegment&, const ChordSegment&) = default;
 };
 } // namespace gc
+GC_END_EXACT_FLOAT_COMPARE

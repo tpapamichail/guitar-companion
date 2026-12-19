@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gc/support/Warnings.h"
+
 #include <array>
 #include <optional>
 #include <set>
@@ -7,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+GC_BEGIN_EXACT_FLOAT_COMPARE
 namespace gc
 {
 /** Each position is a quarter note in simple meters or an eighth note in
@@ -56,3 +59,4 @@ struct MeterEstimate
     friend bool operator== (const MeterEstimate&, const MeterEstimate&) = default;
 };
 } // namespace gc
+GC_END_EXACT_FLOAT_COMPARE

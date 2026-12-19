@@ -1,7 +1,10 @@
 #pragma once
 
+#include "gc/support/Warnings.h"
+
 #include <compare>
 
+GC_BEGIN_EXACT_FLOAT_COMPARE
 namespace gc
 {
 /** A point in time, stored like Foundation's Date: seconds since
@@ -26,3 +29,4 @@ struct Date
     friend auto operator<=> (const Date&, const Date&) = default;
 };
 } // namespace gc
+GC_END_EXACT_FLOAT_COMPARE
