@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSWindow Frame main-AppWindow-1</key>
+	<string>120 80 1280 820 0 0 1728 1079 </string>
+	<key>appAppearance</key>
+	<string>dark</string>
+	<key>appLanguage</key>
+	<string>el</string>
+	<key>rigSettings</key>
+	<data>
+	eyJpbnB1dEdhaW5EQiI6MywiYmFzcyI6MSwibWlkIjozLCJ0cmVibGUiOjAsImRyaXZlIjowLjQ1
+	LCJkZWxheU1peCI6MCwiZGVsYXlUaW1lIjowLjM1LCJkZWxheUZlZWRiYWNrIjowLjMsInJldmVy
+	Yk1peCI6MC4xMiwib3V0cHV0Vm9sdW1lIjowLjcsIm1vbml0b3JpbmciOmZhbHNlLCJsYXRlbmN5
+	TnVkZ2VNUyI6NC41LCJpbnB1dENoYW5uZWwiOjEsImlucHV0RGV2aWNlVUlEIjoiQXBwbGVVU0JB
+	dWRpb0VuZ2luZTpGb2N1c3JpdGU6U2NhcmxldHQgU29sbzoxOjEiLCJidWZmZXJGcmFtZXMiOjY0
+	LCJwbHVnaW4iOnsidHlwZSI6MTYzNTA4Mzg5Niwic3VidHlwZSI6MTY4NDM2ODUwNSwibWFudWZh
+	Y3R1cmVyIjoxNjM0NzU4NzY0fX0=
+	</data>
+	<key>tunerReference</key>
+	<real>442</real>
+</dict>
+</plist>

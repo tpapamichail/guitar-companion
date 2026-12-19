@@ -64,3 +64,6 @@ add_subdirectory(src/mixer)
 # WP17: the guitar studio and the settings sections.
 add_subdirectory(src/studio)
 add_subdirectory(src/settings)
+
+# WP18: platform integration (settings import, microphone, window state).
+add_subdirectory(src/platform)

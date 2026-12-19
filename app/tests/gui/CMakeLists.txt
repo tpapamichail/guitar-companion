@@ -18,3 +18,6 @@ add_subdirectory(settings)
 target_sources(gc_tests PRIVATE AppWiringTests.cpp)
 add_subdirectory(library)
 add_subdirectory(detail)
+
+# WP18: platform integration.
+add_subdirectory(platform)
