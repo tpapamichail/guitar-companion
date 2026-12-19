@@ -51,7 +51,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config xvfb \
+            ninja-build pkg-config xvfb openbox \
             libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev \
             libfreetype-dev libfontconfig1-dev \
             libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
@@ -100,6 +100,15 @@ jobs:
 
       - name: Build and test
         run: scripts/test-juce.sh
+
+      - name: Diagnose test plug-in (Linux)
+        if: failure() && runner.os == 'Linux'
+        run: |
+          so="build/juce/debug/tests/plugin/gc_test_plugin_artefacts/Debug/VST3/GC Test Gain.vst3/Contents/x86_64-linux/GC Test Gain.so"
+          ls -la "$(dirname "$so")" || true
+          ldd "$so" | grep -i "not found" || echo "ldd: all libraries found"
+          python3 -c 'import ctypes,sys; ctypes.CDLL(sys.argv[1]); print("dlopen ok")' "$so" || true
+          nm -D --defined-only "$so" | grep -c " T " || true
 
       - name: Upload test report
         if: always()

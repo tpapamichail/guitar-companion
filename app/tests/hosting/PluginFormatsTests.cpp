@@ -21,9 +21,13 @@ TEST_CASE ("supportedPluginFormatNames lists the formats of this OS", "[hosting]
 
 TEST_CASE ("the test gain plug-in is found by the VST3 format", "[hosting]")
 {
+    const juce::File bundle (GC_TEST_PLUGIN_VST3);
+    INFO ("plug-in bundle: " << bundle.getFullPathName());
+    REQUIRE (bundle.exists());
+
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> found;
-    format.findAllTypesForFile (found, GC_TEST_PLUGIN_VST3);
+    format.findAllTypesForFile (found, bundle.getFullPathName());
     REQUIRE (found.size() == 1);
     CHECK (found[0]->name == "GC Test Gain");
 }

@@ -22,15 +22,26 @@ echo "Building…"
 echo "Running build checks (CTest)…"
 ctest --test-dir "$BUILD_DIR" --output-on-failure -E '^gc_tests$'
 
+# Headless Linux: run under Xvfb with a window manager. JUCE windows need the
+# WM_PROTOCOLS/_NET_WM_* atoms, which only exist once a WM has interned them.
+# The fixed bash -c script receives the test command as positional arguments.
 RUN_GUI=()
 if [[ "$(uname -s)" == "Linux" && -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null; then
-  RUN_GUI=(xvfb-run -a)
+  RUN_GUI=(xvfb-run -a -s "-screen 0 1920x1080x24")
+  if command -v openbox >/dev/null; then
+    RUN_GUI+=(bash -c 'openbox --sm-disable >/dev/null 2>&1 & sleep 1; "$@"; status=$?; kill %1 2>/dev/null; exit $status' gc-wm)
+  fi
+fi
+
+JUNIT_REPORT="$BUILD_DIR/gc_tests-junit.xml"
+if command -v cygpath >/dev/null; then
+  JUNIT_REPORT="$(cygpath -m "$JUNIT_REPORT")" # native path for the Windows binary
 fi
 
 echo "Running gc_tests…"
 ${RUN_GUI[@]+"${RUN_GUI[@]}"} "$BUILD_DIR/tests/gc_tests" "$@" \
   --reporter console \
-  --reporter "JUnit::out=$BUILD_DIR/gc_tests-junit.xml"
+  --reporter "JUnit::out=$JUNIT_REPORT"
 
 if [[ -f scripts/check-localization-juce.py ]]; then
   echo "Checking Greek localization coverage (JUCE)…"
