@@ -21,3 +21,5 @@ add_subdirectory(detail)
 
 # WP18: platform integration.
 add_subdirectory(platform)
+# WP19: debug automation (shortcut self-test).
+target_sources(gc_tests PRIVATE DebugAutomationTests.cpp)

@@ -73,3 +73,5 @@ add_subdirectory(src/settings)
 
 # WP18: platform integration (settings import, microphone, window state).
 add_subdirectory(src/platform)
+# WP19: the debug shortcut self-test (driven by --gc-debug-shortcut-test).
+target_sources(gc_ui PRIVATE src/ShortcutSelfTest.cpp)

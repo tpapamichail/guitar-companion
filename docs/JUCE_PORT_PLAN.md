@@ -1916,7 +1916,44 @@ G9  WP21
     WP20 must ship `worker/uv[.exe]`, `worker/torch-cuda.txt` and `worker/torch-cpu.txt` in the runtime.
   * The debug walkthrough adds `3b-mixer`, `3c-focus`, `3d-loop`, `5-guitar`, `7-settings`.
 
-- [ ] **WP19 — Debug automation walkthrough and shortcut self-test**
+- [x] **WP19 — Debug automation walkthrough and shortcut self-test**
+  * Done (branch `feature/juce-port-wp19`). `DebugWalkthrough` (`gui/DebugWalkthrough.*`, kept from WP14 instead of a
+    new `DebugAutomation.*`) now runs the whole Swift sequence after `3-loaded`: play; with a guitar stem the Guitar
+    Practice preset, 75 %, −2, loop 8–16 saved, seek 9; otherwise instrumental muted, vocals 0.7, steady backing and
+    vocal leveling (`steady backing …`, `vocal leveling …` lines, `3b-vocal-leveling`); `playing=…`; analysis line,
+    metronome + one-bar count-in; with `--gc-debug-lyrics` the lyrics, `lyrics-editor` (the shell's sheet),
+    `songbook` (+2) and `songbook-focus` (seek 15) shots; then `3b-mixer`, `3c-focus`, `3d-loop`, `5-studio`
+    (renamed from the integration's `5-guitar` to the Swift name), `3-mixer-dark.png`/`4-mixer-light.png` (one
+    theme each, Swift names), the `rate=… preset=… waveform=…` line, finish session, `6-statistics` with the
+    `stats …` line, `7-settings`, `done`. Steps may carry a timeout (backing/leveling 10 s, analysis 30 s).
+  * `ShortcutSelfTest` + `ShortcutSelfTestRunner` (`gui/ShortcutSelfTest.*`; `--gc-debug-root` +
+    `--gc-debug-shortcut-test <audio>` → `<root>/shortcuts.txt`, `[shortcuts]` lines, quit): the Swift
+    `checkShortcuts`/`checkSongList` through the window's native peer (`ComponentPeer::handleKeyPress` /
+    `handleKeyUpOrDown`) against the live app, extended to every CommandRegistry shortcut: Space start / held
+    (auto-repeat) / pause / resume, ⌘. stop, ←/→, − and =, [ ] \, K, T (×4), B (a beat at the playhead), R (acts
+    only when a take may start; stops the take and playback), ⇧⌘F twice, ⇧⌘G, ⌘, (settings window), ⌘O (the shell
+    counts requests instead of opening the native chooser), ⇧⌘O (web sheet), typing " k" in a TextEditor,
+    blank-area/other-row clicks and delete in the song list, − after unload. Failure texts are the Swift ones.
+  * `app/tools/walkthrough/`: `run.sh <out> [app] [-- app args]` (shortcut test + walkthrough with lyrics; exits
+    non-zero on a `FAIL` line, a failed shortcut, no `done` or a missing PNG; Linux under xvfb + openbox),
+    `stub_worker.py` (protocol v1 stand-in via `GC_WORKER_PYTHON`, vocals/band4/band6 catalog, "separates" by
+    rendering the parts), `fixture.py` (20 s synthetic song, 120 BPM, C G Am F, standard library only), `song.lrc`.
+    CI: new `walkthrough` job in `juce.yml` (macOS arm64 + Linux x64; builds only the debug app; uploads
+    snapshots, logs and shortcuts.txt as `walkthrough-<os>` artifacts). AGENTS.md describes both apps' walkthroughs.
+  * Red/green: `tests/gui/DebugAutomationTests.cpp` (4 cases: passes against the real controller, registry, main
+    window and song list; names broken shortcuts; import failure; report format) red on a stub (12 assertions, 6
+    failed), then green. Full suite `test cases: 945 | 943 passed | 1 failed | 1 skipped` on one random order — the
+    known order-dependent Greek-language flake in `StatisticsTests` (passes alone and on 3 further random orders);
+    then green. Ran locally on macOS (vocals/el, vocals/en, band6/en): `all shortcuts passed`, walkthrough `done`,
+    38 PNGs each, inspected.
+  * Deviations: clicks in the self-test go to the component under the point (`mouseDown`/`mouseUp`), not through
+    `ComponentPeer::handleMouseEvent`, because the OS hit-tests that against the real screen (a covered window gets
+    nothing). Position checks (time advanced after Space) run only when an audio device is open (headless CI has
+    none). The lyrics shots do not end the run (Swift quits there); the walkthrough restores the loop and display
+    and goes on. The Swift synthetic take (`debugRecordSynthetic`, `take …` line) is not ported: it needs a debug
+    recorder hook in `StudioController` (WP17); takes are covered by the studio tests. No Windows walkthrough job
+    (the stub needs a shebang; `GC_WORKER_PYTHON` must be an executable there) — the shortcut self-test still runs
+    on Windows inside `gc_tests`. The Linux job is unverified until CI runs it.
   * Goal: the `-GCDebugRoot/-GCDebugImport/-GCDebugSnapshotDir` workflow on all OSes.
   * Deliverables: `gui/DebugAutomation.cpp`. Flags: `--gc-debug-root <dir>`,
     `--gc-debug-import <audio>`, `--gc-debug-snapshot-dir <dir>`, `--gc-debug-mode
