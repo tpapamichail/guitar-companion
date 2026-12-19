@@ -296,6 +296,7 @@ TEST_CASE ("load rejects no stems, other sample rates and unreadable files", "[a
     catch (const PlayerError& error)
     {
         CHECK (error.kind() == PlayerError::Kind::unreadable);
+        CHECK (std::string (error.what()) == "The audio file could not be read: " + junk.getFullPathName().toStdString());
     }
 
     // A failed load keeps the stems that were playing.

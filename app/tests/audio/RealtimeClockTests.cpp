@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <new>
+#include <thread>
 
 using gc::LoopRegion;
 using gc::MixerState;
@@ -247,4 +248,63 @@ TEST_CASE ("the render callback does not allocate", "[audio][clock]")
     // Retired graphs are freed on the message thread.
     engine.dispatchNotifications();
     CHECK_FALSE (engine.isPlaying());
+}
+
+TEST_CASE ("stems stay aligned while the message thread changes everything during rendering", "[audio][clock]")
+{
+    TempDirectory dir;
+    const auto stems = cancellingStems (dir, 3);
+    PlaybackEngine engine;
+    engine.load (stems);
+    engine.prepareToPlay (rate, 256);
+    engine.play();
+
+    std::atomic<bool> running { true };
+    std::atomic<int> blocks { 0 };
+    float worst = 0;
+    std::thread device (
+        [&]
+        {
+            juce::AudioBuffer<float> out (2, 256);
+            while (running.load())
+            {
+                engine.render (out, 0, 256);
+                worst = std::max ({ worst, out.getMagnitude (0, 0, 256), out.getMagnitude (1, 0, 256) });
+                ++blocks;
+            }
+        });
+
+    juce::Random random (42);
+    MixerState mixer ({ StemKind::vocals, StemKind::instrumental });
+    for (int i = 0; i < 400; ++i)
+    {
+        switch (random.nextInt (8))
+        {
+            case 0: engine.seek (random.nextDouble() * 3); break;
+            case 1: engine.setLoop (LoopRegion::make (random.nextDouble() * 2, 2.3 + random.nextDouble() * 0.7)); break;
+            case 2: engine.setLoop (std::nullopt); break;
+            case 3: engine.replaceStems (stems); break;
+            case 4: engine.pause(); break;
+            case 5: engine.play(); break;
+            case 6:
+                mixer.masterVolume = random.nextFloat();
+                engine.apply (mixer);
+                break;
+            default: engine.dispatchNotifications(); break;
+        }
+        (void) engine.currentTime();
+        (void) engine.isLooping();
+        if (i % 16 == 0)
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+    }
+    const auto target = blocks.load() + 8;
+    while (blocks.load() < target)
+        std::this_thread::yield();
+    running = false;
+    device.join();
+    engine.dispatchNotifications();
+
+    // Every block of every request rendered the two stems from one shared frame.
+    CHECK (worst < 1e-5f);
+    CHECK (blocks.load() > 8);
 }

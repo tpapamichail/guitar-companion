@@ -44,13 +44,13 @@ std::shared_ptr<const LaneSource> LaneSource::open (const juce::File& file)
     const auto reader = AudioFileIO::openReader (file);
     if (reader == nullptr || reader->numChannels == 0 || reader->sampleRate <= 0
         || reader->lengthInSamples > std::numeric_limits<int>::max())
-        throw PlayerError (PlayerError::Kind::unreadable, "cannot read " + file.getFullPathName().toStdString());
+        throw PlayerError (PlayerError::Kind::unreadable, file.getFullPathName().toStdString());
     source->frames = reader->lengthInSamples;
     source->rate = reader->sampleRate;
     source->channels = std::min (2, static_cast<int> (reader->numChannels));
     source->decoded.setSize (source->channels, static_cast<int> (source->frames));
     if (! reader->read (source->decoded.getArrayOfWritePointers(), source->channels, 0, static_cast<int> (source->frames)))
-        throw PlayerError (PlayerError::Kind::unreadable, "cannot read " + file.getFullPathName().toStdString());
+        throw PlayerError (PlayerError::Kind::unreadable, file.getFullPathName().toStdString());
     return source;
 }
 
