@@ -965,8 +965,8 @@ G9  WP21
     `tests/analysis/CMakeLists.txt`, `tests/analysis/AnalysisSignals.h`,
     `app/tools/swift-compat/Sources/swift-compat/main.swift` (analysis golden generator),
     `tests/fixtures/golden/analysis-estimates.json`.
-  * For later WPs: run analysis off the message thread (it is synchronous, ~0.1–0.5 s per minute of
-    audio in release); `AudioAnalyzer::analyze` throws `std::runtime_error` for unreadable stems.
+  * For later WPs: run analysis off the message thread (it is synchronous and CPU-bound;
+    no cancellation, as in Swift); `AudioAnalyzer::analyze` throws `std::runtime_error` for unreadable stems.
     Bump `SongAnalysis::currentVersion` only if an algorithm changes.
   * Goal: tempo, beats, key, chords, meter from audio, same algorithms and constants.
   * Inputs: `Analysis/{SpectralFrames,TempoEstimator,BeatTracker,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.swift`; pffft scaling note §1.3.
