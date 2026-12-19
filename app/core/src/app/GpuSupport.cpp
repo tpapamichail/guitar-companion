@@ -3,6 +3,7 @@
 #include "gc/process/ToolLocator.h"
 
 #include <algorithm>
+#include <filesystem>
 
 namespace gc::app
 {
@@ -18,6 +19,41 @@ std::string lastLine (const std::string& text)
     auto lines = juce::StringArray::fromLines (juce::String::fromUTF8 (text.c_str()));
     lines.removeEmptyStrings (true);
     return lines.isEmpty() ? std::string() : lines[lines.size() - 1].trim().toStdString();
+}
+
+std::filesystem::path pathFor (const juce::File& file)
+{
+    const auto utf8 = file.getFullPathName().toStdString();
+    return std::filesystem::path (std::u8string (utf8.begin(), utf8.end()));
+}
+
+/** Copies `<from>/worker` to `<toBase>/worker` unless a copy of the same
+    runtime is already there. Returns an error message, empty on success. */
+std::string copyRuntime (const juce::File& from, const juce::File& toBase)
+{
+    namespace fs = std::filesystem;
+    const auto id = worker::WorkerLocator::runtimeID (from);
+    if (id.isNotEmpty() && worker::WorkerLocator::runtimeID (toBase) == id)
+        return {};
+    const auto target = pathFor (toBase.getChildFile ("worker"));
+    const auto staging = pathFor (toBase.getChildFile ("worker.partial"));
+    std::error_code error;
+    fs::remove_all (staging, error);
+    if (! fs::create_directories (pathFor (toBase), error) && error)
+        return "Could not create " + toBase.getFullPathName().toStdString() + ": " + error.message();
+    // Into a staging folder first: the id only appears once the copy is complete.
+    fs::copy (pathFor (from.getChildFile ("worker")), staging, fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
+    if (! error)
+        fs::remove_all (target, error);
+    if (! error)
+        fs::rename (staging, target, error);
+    if (error)
+    {
+        std::error_code ignored;
+        fs::remove_all (staging, ignored);
+        return "Could not copy the worker runtime: " + error.message();
+    }
+    return {};
 }
 
 juce::File systemRoot()
@@ -79,6 +115,8 @@ GpuSupport::GpuSupport (AppController& controller, Executor& backgroundExecutor,
 {
     if (! options.nvidiaDriver)
         options.nvidiaDriver = [platform = options.context.platform] { return nvidiaDriverPresent (platform, systemRoot()); };
+    if (! options.isWritable)
+        options.isWritable = [] (const juce::File& folder) { return folder.hasWriteAccess(); };
     if (! options.runner)
         options.runner = [] (const process::ProcessSpec& spec, const process::CancelToken& cancel) {
             return process::run (spec, {}, &cancel);
@@ -108,18 +146,34 @@ void GpuSupport::install()
 {
     if (currentState == State::installing)
         return;
-    const auto spec = installCommand (options.context, Variant::cuda);
-    if (! spec)
+    if (! installCommand (options.context, Variant::cuda))
         return;
+    // A read-only package (Linux AppImage) installs into a writable copy of
+    // its runtime, which WorkerLocator then prefers.
+    auto context = options.context;
+    std::optional<juce::File> copyFrom;
+    if (! options.isWritable (context.runtimeBase->getChildFile ("worker")))
+    {
+        copyFrom = context.runtimeBase;
+        context.runtimeBase = worker::WorkerLocator::userRuntimeBase (app.paths());
+    }
     failure.clear();
     token = process::CancelToken();
     setState (State::installing);
-    executor.background ([this, &poster = executor, command = *spec, cancel = *token, runner = options.runner, keepAlive = alive] {
+    executor.background ([this, &poster = executor, context, copyFrom, cancel = *token, runner = options.runner, keepAlive = alive] {
         process::ProcessResult result;
         std::string error;
         try
         {
-            result = runner (command, cancel);
+            if (copyFrom)
+                error = copyRuntime (*copyFrom, *context.runtimeBase);
+            const auto command = error.empty() ? installCommand (context, Variant::cuda) : std::nullopt;
+            if (command)
+                result = runner (*command, cancel);
+            else if (error.empty())
+                error = "The worker runtime is incomplete";
+            if (! error.empty())
+                result.exitStatus = -1;
         }
         catch (const std::exception& e)
         {

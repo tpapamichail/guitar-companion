@@ -37,6 +37,15 @@ public:
     /** `worker/python/bin/python3`, or `worker/python/python.exe` on Windows. */
     static std::string embeddedPythonPath (AppPaths::Platform platform);
 
+    /** `<root>/WorkerRuntime`: a writable copy of the packaged runtime's
+        `worker/` folder, made by "Install GPU support" when the package is
+        read-only (Linux AppImage). Used instead of the packaged runtime while
+        both `worker/runtime-id.txt` files match. */
+    static juce::File userRuntimeBase (const AppPaths& paths);
+
+    /** `<base>/worker/runtime-id.txt` (trimmed); empty when absent. */
+    static juce::String runtimeID (const juce::File& base);
+
     /** `nullopt` when no interpreter is configured. */
     static std::optional<WorkerLaunch> launch (const AppPaths& paths, const Context& context, const WorkerOptions& options = {});
 
