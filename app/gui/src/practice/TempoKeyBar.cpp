@@ -109,6 +109,7 @@ void TempoKeyBar::refresh()
     metronomeToggle.setTooltip (gc::tr ("Metronome on the beat grid (K)"));
     clickVolume.setTitle (gc::tr ("Metronome volume"));
     meterButton.setTitle (gc::tr ("Time signature"));
+    countIn.setTitle (gc::tr ("Count-in"));
 
     const auto& practice = app.practice();
     metronomeToggle.setToggleState (practice.metronome, juce::dontSendNotification);

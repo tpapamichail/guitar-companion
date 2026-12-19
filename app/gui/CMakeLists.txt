@@ -9,6 +9,7 @@ target_sources(gc_ui PRIVATE
     src/MainWindow.cpp
     src/SettingsWindow.cpp
     src/Theme.cpp
+    src/Accessibility.cpp
     src/GcLookAndFeel.cpp
     src/CommandRegistry.cpp
     src/DisplayNames.cpp

@@ -1,5 +1,6 @@
 #include "gc/gui/studio/StudioWidgets.h"
 
+#include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
 #include "gc/support/Localization.h"
 
@@ -68,9 +69,20 @@ void LevelMeter::setLevel (float newPeak, bool clipping)
 {
     if (juce::exactlyEqual (newPeak, level) && clipping == clips)
         return;
+    const auto announced = juce::roundToInt (std::clamp (level, 0.0f, 1.0f) * 100);
     level = newPeak;
     clips = clipping;
+    if (announced != juce::roundToInt (std::clamp (level, 0.0f, 1.0f) * 100))
+        accessibility::notifyValueChanged (*this);
     repaint();
+}
+
+std::unique_ptr<juce::AccessibilityHandler> LevelMeter::createAccessibilityHandler()
+{
+    return accessibility::valueHandler (
+        *this, juce::AccessibilityRole::progressBar,
+        [this] { return juce::String (juce::roundToInt (std::clamp (level, 0.0f, 1.0f) * 100)) + "%"; },
+        [this] { return caption(); });
 }
 
 juce::String LevelMeter::caption() const { return clips ? gc::tr ("Clipping") : gc::tr ("Level"); }
@@ -98,8 +110,19 @@ void CentsGauge::setCents (double cents)
 {
     if (juce::exactlyEqual (cents, value))
         return;
+    const auto announced = juce::roundToInt (value);
     value = cents;
+    if (announced != juce::roundToInt (value))
+        accessibility::notifyValueChanged (*this);
     repaint();
+}
+
+std::unique_ptr<juce::AccessibilityHandler> CentsGauge::createAccessibilityHandler()
+{
+    return accessibility::valueHandler (
+        *this, juce::AccessibilityRole::progressBar,
+        [this] { return gc::tr ("{1} cents", juce::String::formatted ("%+.0f", value)); },
+        [] { return gc::tr ("Tuner"); });
 }
 
 float CentsGauge::needleX() const

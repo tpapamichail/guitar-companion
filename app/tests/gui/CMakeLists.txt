@@ -23,3 +23,5 @@ add_subdirectory(detail)
 add_subdirectory(platform)
 # WP19: debug automation (shortcut self-test).
 target_sources(gc_tests PRIVATE DebugAutomationTests.cpp)
+# Final parity: accessibility.
+add_subdirectory(accessibility)

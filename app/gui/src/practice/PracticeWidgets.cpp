@@ -273,6 +273,14 @@ IconButton::IconButton (const juce::String& componentID, Glyph g) : juce::Button
     setButtonText ({}); // Button's constructor uses the name as text
 }
 
+void IconButton::setTooltip (const juce::String& newTooltip)
+{
+    const auto previous = getTooltip();
+    juce::Button::setTooltip (newTooltip);
+    if (getButtonText().isEmpty() && (getTitle().isEmpty() || getTitle() == previous))
+        setTitle (newTooltip);
+}
+
 void IconButton::setGlyph (Glyph g)
 {
     glyph = std::move (g);

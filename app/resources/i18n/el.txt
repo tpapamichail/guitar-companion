@@ -413,3 +413,13 @@ countries: gr cy
 "GPU support could not be installed: {1}" = "Δεν ήταν δυνατή η εγκατάσταση της υποστήριξης GPU: {1}"
 "Installation cancelled." = "Η εγκατάσταση ακυρώθηκε."
 "GPU support is installed." = "Η υποστήριξη GPU είναι εγκατεστημένη."
+
+// Screen-reader names and values (accessibility).
+"{1} cents" = "{1} σεντς"
+"{1} of {2}" = "{1} από {2}"
+"loop {1} – {2}" = "loop {1} – {2}"
+"Loop start" = "Αρχή loop"
+"Loop end" = "Τέλος loop"
+"{1}: decrease" = "{1}: μείωση"
+"{1}: increase" = "{1}: αύξηση"
+"Take options" = "Επιλογές εγγραφής"

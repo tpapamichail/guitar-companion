@@ -327,6 +327,12 @@ void SettingsComponent::relabel()
                         juce::dontSendNotification);
     modelsLabel.setText (tr ("Models folder"), juce::dontSendNotification);
 
+    // Combo boxes are announced by their row labels (SwiftUI Picker labels).
+    for (auto [box, label] : { std::pair { &languageBox, &languageLabel }, std::pair { &audioSystemBox, &audioSystemLabel },
+                               std::pair { &outputBox, &outputLabel }, std::pair { &backendBox, &backendLabel },
+                               std::pair { &deviceBox, &deviceLabel } })
+        box->setTitle (label->getText());
+
     libraryTitle.setText (tr ("Library"), juce::dontSendNotification);
     libraryLabel.setText (tr ("Library folder"), juce::dontSendNotification);
     workerLogButton.setButtonText (tr ("Show Worker Log"));

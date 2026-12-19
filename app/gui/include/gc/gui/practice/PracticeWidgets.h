@@ -65,6 +65,9 @@ public:
     void setFont (juce::Font font);
     /** Width that fits the glyph and the text. */
     int idealWidth() const;
+    /** Also names a glyph-only button for screen readers (SwiftUI reads an
+        icon button's help), unless the owner gave it a title of its own. */
+    void setTooltip (const juce::String& newTooltip) override;
 
     void paintButton (juce::Graphics&, bool isMouseOverButton, bool isButtonDown) override;
 

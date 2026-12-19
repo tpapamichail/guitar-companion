@@ -74,6 +74,9 @@ void SongInfoDialog::relabel()
     titleLabel.setText (gc::tr ("Title"), juce::dontSendNotification);
     artistLabel.setText (gc::tr ("Artist"), juce::dontSendNotification);
     albumLabel.setText (gc::tr ("Album"), juce::dontSendNotification);
+    titleField.setTitle (gc::tr ("Title")); // Swift TextField labels
+    artistField.setTitle (gc::tr ("Artist"));
+    albumField.setTitle (gc::tr ("Album"));
     cancel.setButtonText (gc::tr ("Cancel"));
     save.setButtonText (gc::tr ("Save"));
 }

@@ -1,10 +1,13 @@
 #include "gc/gui/library/Statistics.h"
 
+#include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/lyrics/LocalizedNumber.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <tuple>
 
 #ifndef GC_TR_NOOP
     #define GC_TR_NOOP(text) text
@@ -94,6 +97,94 @@ public:
         const auto songsPanel = panelPadding * 2 + 24 + 10 + (float) rows * rowHeight;
         return (int) std::ceil (padding * 2 + titleHeight + sectionSpacing + tileHeight + sectionSpacing + chartPanel
                                 + sectionSpacing + songsPanel + sectionSpacing + 16);
+    }
+
+    /** Where paint draws each part (also where the screen-reader elements sit). */
+    struct Layout
+    {
+        juce::Rectangle<float> title, chart, chartPlot, songs, footer;
+        std::array<juce::Rectangle<float>, 3> tiles;
+        std::vector<juce::Rectangle<float>> songRows;
+    };
+
+    Layout layout() const
+    {
+        Layout l;
+        auto area = getLocalBounds().toFloat().reduced (padding);
+        area = area.withSizeKeepingCentre (std::min (area.getWidth(), maxWidth - padding * 2), area.getHeight());
+        l.title = area.removeFromTop (titleHeight);
+        area.removeFromTop (sectionSpacing);
+        auto tiles = area.removeFromTop (tileHeight);
+        const auto tileWidth = (tiles.getWidth() - 32) / 3;
+        for (auto& tile : l.tiles)
+        {
+            tile = tiles.removeFromLeft (tileWidth);
+            tiles.removeFromLeft (16);
+        }
+        area.removeFromTop (sectionSpacing);
+        l.chart = area.removeFromTop (panelPadding * 2 + 24 + 10 + chartHeight);
+        l.chartPlot = l.chart.reduced (panelPadding).withTrimmedTop (34);
+        area.removeFromTop (sectionSpacing);
+        const auto titles = owner.topSongTitles();
+        const auto rows = std::max<std::size_t> (1, titles.size());
+        l.songs = area.removeFromTop (panelPadding * 2 + 24 + 10 + (float) rows * rowHeight);
+        auto inner = l.songs.reduced (panelPadding).withTrimmedTop (34);
+        for (std::size_t i = 0; i < titles.size(); ++i)
+            l.songRows.push_back (inner.removeFromTop (rowHeight));
+        area.removeFromTop (sectionSpacing);
+        l.footer = area.removeFromTop (16);
+        return l;
+    }
+
+    void resized() override { updateElements(); }
+
+    /** Screen-reader elements for the painted parts: the tiles (title, value),
+        the chart (one image valued with every day) and the song rows. */
+    void updateElements()
+    {
+        using juce::AccessibilityRole;
+        const PracticeStats empty ({}, Date::now());
+        const auto& stats = owner.current ? *owner.current : empty;
+        const auto l = layout();
+        const std::array<std::tuple<const char*, juce::String, juce::String>, 3> tiles { {
+            { "statistics.thisWeek", gc::tr ("This week"), formatPracticeDuration (stats.thisWeekSeconds) },
+            { "statistics.streak", gc::tr ("Streak"), formatStreak (stats.streakDays) },
+            { "statistics.allTime", gc::tr ("All time"), formatPracticeDuration (stats.totalSeconds) },
+        } };
+        if (tileElements.empty())
+        {
+            for (const auto& [id, title, value] : tiles)
+                tileElements.push_back (add (id, AccessibilityRole::group));
+            chartElement = add ("statistics.chart", AccessibilityRole::image);
+        }
+        for (std::size_t i = 0; i < tiles.size(); ++i)
+        {
+            tileElements[i]->setTitle (std::get<1> (tiles[i]));
+            tileElements[i]->setValueText (std::get<2> (tiles[i]));
+            tileElements[i]->setBounds (l.tiles[i].toNearestInt());
+        }
+        juce::StringArray days;
+        const auto calendar = Calendar::current();
+        for (const auto& day : stats.lastDays)
+            days.add (weekdayAbbreviation (day.date, calendar) + ": " + formatPracticeDuration (day.seconds));
+        chartElement->setTitle (gc::tr ("Last 7 days"));
+        chartElement->setValueText (days.joinIntoString (", "));
+        chartElement->setBounds (l.chart.toNearestInt());
+
+        const auto titles = owner.topSongTitles();
+        while (songElements.size() > titles.size())
+        {
+            removeChildComponent (songElements.back().get());
+            songElements.pop_back();
+        }
+        for (std::size_t i = 0; i < titles.size(); ++i)
+        {
+            if (i == songElements.size())
+                songElements.push_back (add ("statistics.song." + juce::String ((int) i), AccessibilityRole::listItem));
+            songElements[i]->setTitle (titles[i]);
+            songElements[i]->setValueText (formatPracticeDuration (stats.topSongs[i].seconds));
+            songElements[i]->setBounds (l.songRows[i].toNearestInt());
+        }
     }
 
     void paint (juce::Graphics& g) override
@@ -241,7 +332,16 @@ private:
         juce::ignoreUnused (text);
     }
 
+    std::unique_ptr<accessibility::Element> add (const juce::String& id, juce::AccessibilityRole role)
+    {
+        auto element = std::make_unique<accessibility::Element> (id, role);
+        addAndMakeVisible (*element);
+        return element;
+    }
+
     StatisticsView& owner;
+    std::vector<std::unique_ptr<accessibility::Element>> tileElements, songElements;
+    std::unique_ptr<accessibility::Element> chartElement;
 };
 
 //==============================================================================
@@ -278,6 +378,7 @@ void StatisticsView::refresh()
 {
     current = source();
     resized();
+    content->updateElements();
     content->repaint();
 }
 
@@ -315,5 +416,9 @@ void StatisticsView::appControllerChanged()
         refresh();
 }
 
-void StatisticsView::languageChanged() { content->repaint(); }
+void StatisticsView::languageChanged()
+{
+    content->updateElements();
+    content->repaint();
+}
 } // namespace gc::gui

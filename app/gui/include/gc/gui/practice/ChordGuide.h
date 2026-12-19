@@ -2,6 +2,7 @@
 
 #include "gc/analysis/ChordGuide.h"
 #include "gc/app/AppController.h"
+#include "gc/gui/Accessibility.h"
 #include "gc/gui/practice/FretDiagram.h"
 #include "gc/support/Localization.h"
 
@@ -85,6 +86,7 @@ private:
     void timerCallback() override;
     void updateTimer();
     void layoutPanels();
+    void updateAccessibility();
     void paintPanel (juce::Graphics&, const ChordGuideViewModel::Panel&, juce::Rectangle<float> box,
                      juce::Rectangle<float> label, juce::Rectangle<float> diagram, bool current);
     void paintChangeTarget (juce::Graphics&, juce::Rectangle<float> area);
@@ -94,6 +96,9 @@ private:
     Layout currentLayout = Layout::regular;
     juce::Rectangle<float> currentBox, nextBox, currentLabel, nextLabel, currentDiagramArea, nextDiagramArea, target;
     FretDiagram currentFrets, nextFrets;
+    /** Screen-reader panels ("Now" / "Next" valued with the chord), over the labels. */
+    accessibility::Element nowElement { "chordGuide.now", juce::AccessibilityRole::group },
+        nextElement { "chordGuide.next", juce::AccessibilityRole::group };
     bool hasAnalysis = false;
     int timerRate = 0;
 

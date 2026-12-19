@@ -1,5 +1,6 @@
 #include "gc/gui/practice/FretDiagram.h"
 
+#include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
 
 namespace gc::gui
@@ -84,10 +85,17 @@ juce::String FretDiagram::fretsDescription (const GuitarShape& shape)
     return parts.joinIntoString (", ");
 }
 
+std::unique_ptr<juce::AccessibilityHandler> FretDiagram::createAccessibilityHandler()
+{
+    return accessibility::valueHandler (*this, juce::AccessibilityRole::image,
+                                        [this] { return fretsDescription (currentShape); });
+}
+
 void FretDiagram::updateAccessibility()
 {
     setTitle (gc::tr ("Frets from low E to high E"));
     setDescription (fretsDescription (currentShape));
+    accessibility::notifyValueChanged (*this);
     setTooltip (gc::tr ("Low E to high E. × = mute, ○ = open. Fingers 1–4 run from index to little finger. "
                         "A bar means one finger covers several strings."));
 }

@@ -2,6 +2,7 @@
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/practice/PracticeFormat.h"
+#include "gc/library/TimeFormatting.h"
 #include "gc/support/Localization.h"
 
 namespace gc::gui
@@ -12,6 +13,82 @@ WaveformView::WaveformView (app::AppController& controller) : app (controller)
     setTooltip (gc::tr ("Drag a range to loop. Drag either handle to adjust it."));
     setTitle (gc::tr ("Waveform. Click to seek, drag to set a loop."));
     setMouseCursor (juce::MouseCursor::IBeamCursor);
+    addChildComponent (loopStart);
+    addChildComponent (loopEnd);
+    updateLoopElements();
+    app.addListener (this);
+    gc::Localization::shared().addListener (this);
+}
+
+WaveformView::~WaveformView()
+{
+    gc::Localization::shared().removeListener (this);
+    app.removeListener (this);
+}
+
+namespace
+{
+juce::String clockText (double seconds) { return juce::String::fromUTF8 (TimeFormatting::clock (seconds).c_str()); }
+} // namespace
+
+std::unique_ptr<juce::AccessibilityHandler> WaveformView::createAccessibilityHandler()
+{
+    return accessibility::valueHandler (*this, juce::AccessibilityRole::group, [this] {
+        auto text = gc::tr ("{1} of {2}", clockText (app.currentTime()), clockText (duration()));
+        if (const auto& loop = app.loop())
+            text << ", " << gc::tr ("loop {1} – {2}", clockText (loop->start()), clockText (loop->end()));
+        return text;
+    });
+}
+
+void WaveformView::appControllerChanged() { updateLoopElements(); }
+
+void WaveformView::languageChanged()
+{
+    setTitle (gc::tr ("Waveform. Click to seek, drag to set a loop."));
+    setTooltip (gc::tr ("Drag a range to loop. Drag either handle to adjust it."));
+    updateLoopElements();
+}
+
+void WaveformView::resized() { updateLoopElements(); }
+
+void WaveformView::updateLoopElements()
+{
+    const auto& loop = app.loop();
+    const auto length = duration();
+    for (auto* element : { &loopStart, &loopEnd })
+    {
+        const bool isStart = element == &loopStart;
+        element->setVisible (loop.has_value() && length > 0);
+        if (! loop || length <= 0)
+            continue;
+        element->setTitle (isStart ? gc::tr ("Loop start") : gc::tr ("Loop end"));
+        const auto time = isStart ? loop->start() : loop->end();
+        const auto edge = static_cast<int> (std::round (getWidth() * time / length));
+        element->setBounds (juce::Rectangle<int> (12, getHeight()).withCentre ({ edge, getHeight() / 2 }));
+        if (juce::exactlyEqual (length, rangeDuration) && element->hasRange())
+            continue;
+        // Moving a handle keeps the other edge (as dragging it does).
+        accessibility::Element::Range range;
+        range.minimum = 0;
+        range.maximum = length;
+        range.interval = 0.1;
+        range.get = [this, isStart] {
+            const auto& current = app.loop();
+            return current ? (isStart ? current->start() : current->end()) : 0.0;
+        };
+        range.set = [this, isStart] (double value) {
+            const auto& current = app.loop();
+            if (! current)
+                return;
+            if (const auto moved = isStart ? LoopRegion::make (value, current->end()) : LoopRegion::make (current->start(), value))
+                app.setLoop (moved);
+        };
+        range.text = [] (double value) { return clockText (value); };
+        element->setRange (range);
+    }
+    if (length > 0 && loop)
+        rangeDuration = length;
 }
 
 double WaveformView::duration() const { return app.engine().duration(); }

@@ -150,6 +150,7 @@ public:
         volume.setSliderStyle (juce::Slider::LinearHorizontal);
         volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         volume.setRange (0.0, 1.5);
+        volume.textFromValueFunction = [] (double v) { return StudioFormat::percent ((float) v); };
         volume.onValueChange = [this] {
             const auto value = static_cast<float> (volume.getValue());
             view.update (take.id, [value] (Take& edited) { edited.volume = value; });
@@ -172,11 +173,14 @@ public:
         take = t;
         mute.muted = take.isMuted;
         mute.setTooltip (take.isMuted ? gc::tr ("Unmute") : gc::tr ("Mute"));
+        mute.setTitle (mute.getTooltip()); // Swift accessibilityLabel
+        menu.setTitle (gc::tr ("Take options"));
         mute.repaint();
         name.setText (utf8 (take.name), juce::dontSendNotification);
         details.setText (StudioFormat::takeDetails (take), juce::dontSendNotification);
         volume.setValue (take.volume, juce::dontSendNotification);
         volume.setTooltip (gc::tr ("Take volume"));
+        volume.setTitle (gc::tr ("Take volume"));
     }
 
     void lookAndFeelChanged() override
