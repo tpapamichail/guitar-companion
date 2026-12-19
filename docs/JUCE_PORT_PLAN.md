@@ -2234,3 +2234,26 @@ named in §7.1 and `gui/{library,detail,practice,mixer,lyrics,chordguide,statist
   routing, separate input/output device drift, CUDA install and separation, third-party plug-ins and editors,
   Linux distributions with glibc ≥ 2.39 only, MLX separation through the JUCE app's embedded worker, the
   Swift ↔ JUCE round trip on a copy of a real library.
+
+## 8. Visual fidelity (look pass)
+
+### 8.1 Phase A — shell, typography, palette, controls (`feature/juce-port-look`)
+
+* `gui/Typography`: the OS UI typeface (macOS `.AppleSystemUIFont` → SF, Windows Segoe UI Variable/Segoe UI,
+  Linux the fontconfig `sans-serif` match with Noto Sans/Cantarell/DejaVu fallbacks) and the SwiftUI text
+  styles as points. On macOS the size-specific SF tracking AppKit applies is matched with a kerning factor
+  calibrated once per size/weight against `NSFont` (`platform/NativeText`).
+* Palettes follow the macOS 27 semantic colours (measured with an `NSColor` probe and on Swift snapshots);
+  list selection is system blue, the teal tint stays where Swift uses it (sidebar icons, prominent buttons,
+  switches, segments, pop-up badges).
+* `GcLookAndFeel` draws macOS-style push/pop-up buttons, switches, checkboxes, menus, overlay scrollbars and
+  rounded fields with the UI typeface.
+* macOS window: full-size content with a transparent, hidden title bar (`platform/WindowChrome_mac.mm`);
+  the traffic lights sit in the 52 pt toolbar band drawn by JUCE (sidebar toggle, list title + sort, detail
+  guitar button); the band drags and double-clicks like a title bar. Windows/Linux keep the native title bar.
+* Debug builds configured with `-DGC_DEV_WORKER_PYTHON=<python>` write `worker-python.txt` next to the
+  executable (`Contents/MacOS` on macOS) via `file(GENERATE)` in `gui/CMakeLists.txt`.
+* Deviations: no `NSVisualEffectView` vibrancy; the sidebar uses the measured exact colours. The song list
+  keeps a visible search field under the toolbar (Swift's `.searchable` sits in the toolbar), so rows start
+  42 pt lower. The dark detail backdrop (#262626) is estimated, not measured. Practice, mixer, studio and
+  detail views keep their own sizes (phase B); they pick up the UI typeface through the default sans-serif.

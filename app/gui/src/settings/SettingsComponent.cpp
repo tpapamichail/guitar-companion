@@ -1,6 +1,7 @@
 #include "gc/gui/settings/SettingsComponent.h"
 
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 
 #include <algorithm>
 #include <cmath>
@@ -117,7 +118,7 @@ SettingsComponent::SettingsComponent (SettingsContext settingsContext, gc::Local
     // GPU support
     addLabel (gpuLabel, "gpuLabel");
     addLabel (gpuText, "gpuText", true);
-    gpuText.setFont (juce::FontOptions (11.5f));
+    gpuText.setFont (Typography::font (TextStyle::subheadline));
     gpuText.setJustificationType (juce::Justification::topLeft);
     gpuText.setMinimumHorizontalScale (1.0f);
     gpuInstall.setComponentID ("gpuInstall");
@@ -147,17 +148,17 @@ SettingsComponent::SettingsComponent (SettingsContext settingsContext, gc::Local
     };
 
     // Privacy
-    addLabel (privacyTitle, "privacyTitle").setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    addLabel (privacyText, "privacyText", true).setFont (juce::FontOptions (12.5f));
+    addLabel (privacyTitle, "privacyTitle").setFont (Typography::font (TextStyle::headline));
+    addLabel (privacyText, "privacyText", true).setFont (Typography::font (TextStyle::callout));
     privacyText.setJustificationType (juce::Justification::topLeft);
-    deviceHelp.setFont (juce::FontOptions (11.5f));
+    deviceHelp.setFont (Typography::font (TextStyle::subheadline));
     deviceHelp.setJustificationType (juce::Justification::topLeft);
-    audioInfo.setFont (juce::FontOptions (11.5f));
+    audioInfo.setFont (Typography::font (TextStyle::subheadline));
     audioInfo.setJustificationType (juce::Justification::topLeft);
     for (auto* wrapped : { &privacyText, &deviceHelp, &audioInfo })
         wrapped->setMinimumHorizontalScale (1.0f); // wrap, never squeeze
     for (auto* title : { &audioTitle, &engineTitle, &libraryTitle })
-        title->setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        title->setFont (Typography::font (TextStyle::headline));
 
     for (auto* c : std::initializer_list<juce::Component*> { &audioSystemBox, &outputBox, &retryButton, &backendBox,
                                                               &deviceBox, &modelsFolder, &libraryFolder, &workerLogButton })
@@ -196,7 +197,7 @@ juce::Label& SettingsComponent::addLabel (juce::Label& label, const juce::String
 {
     label.setComponentID (id);
     label.setBorderSize ({});
-    label.setFont (juce::FontOptions (13.0f));
+    label.setFont (Typography::font (TextStyle::body));
     label.getProperties().set ("secondary", secondary);
     addChildComponent (label);
     return label;
@@ -488,7 +489,7 @@ void SettingsComponent::lookAndFeelChanged()
     for (auto* link : { &modelsFolder, &libraryFolder })
     {
         link->setColour (juce::HyperlinkButton::textColourId, Theme::colour (*this, inkColourId));
-        link->setFont (juce::FontOptions (12.5f), false, juce::Justification::centredRight);
+        link->setFont (Typography::font (TextStyle::callout), false, juce::Justification::centredRight);
     }
     repaint();
 }
@@ -522,7 +523,7 @@ int SettingsComponent::layout (bool apply)
 
     const auto row = [&] (juce::Label& label, juce::Component& control, int controlW = controlWidth) {
         place (label, { x, y, labelWidth, rowHeight });
-        place (control, { x + w - controlW, y + (rowHeight - 26) / 2, controlW, 26 });
+        place (control, { x + w - controlW, y + (rowHeight - 22) / 2, controlW, 22 });
         y += rowHeight;
     };
     const auto title = [&] (juce::Label& label) {
@@ -543,7 +544,7 @@ int SettingsComponent::layout (bool apply)
         const int top = y;
         row (languageLabel, languageBox, 230);
         place (appearanceLabel, { x, y, labelWidth, rowHeight });
-        auto segments = juce::Rectangle<int> (x + w - 230, y + (rowHeight - 26) / 2, 230, 26);
+        auto segments = juce::Rectangle<int> (x + w - 230, y + (rowHeight - 22) / 2, 230, 22);
         const auto segmentWidth = segments.getWidth() / (int) appearanceButtons.size();
         for (auto& button : appearanceButtons)
             place (button, segments.removeFromLeft (segmentWidth));
@@ -569,7 +570,7 @@ int SettingsComponent::layout (bool apply)
         title (engineTitle);
         const int top = y;
         place (workerStatus, { x, y, w - (retryButton.isVisible() ? 80 : 0), rowHeight });
-        place (retryButton, { x + w - 70, y + (rowHeight - 24) / 2, 70, 24 });
+        place (retryButton, { x + w - 70, y + (rowHeight - 22) / 2, 70, 22 });
         y += rowHeight;
         row (backendLabel, backendBox);
         row (deviceLabel, deviceBox);
@@ -579,7 +580,7 @@ int SettingsComponent::layout (bool apply)
             auto* control = gpuCancel.isVisible() ? static_cast<juce::Component*> (&gpuCancel) : &gpuInstall;
             const auto& button = gpuCancel.isVisible() ? gpuCancel : gpuInstall;
             const auto buttonWidth = juce::GlyphArrangement::getStringWidthInt (
-                                         getLookAndFeel().getTextButtonFont (const_cast<juce::TextButton&> (button), 26),
+                                         getLookAndFeel().getTextButtonFont (const_cast<juce::TextButton&> (button), 22),
                                          button.getButtonText())
                                      + 32;
             row (gpuLabel, *control, juce::jlimit (90, controlWidth, buttonWidth));
@@ -598,9 +599,9 @@ int SettingsComponent::layout (bool apply)
         title (libraryTitle);
         const int libraryTop = y;
         row (libraryLabel, libraryFolder, w - labelWidth);
-        const auto logWidth = juce::GlyphArrangement::getStringWidthInt (getLookAndFeel().getTextButtonFont (workerLogButton, 26),
+        const auto logWidth = juce::GlyphArrangement::getStringWidthInt (getLookAndFeel().getTextButtonFont (workerLogButton, 22),
                                                                    workerLogButton.getButtonText()) + 32;
-        place (workerLogButton, { x, y + 4, juce::jlimit (160, w, logWidth), 26 });
+        place (workerLogButton, { x, y + (rowHeight - 22) / 2, juce::jlimit (80, w, logWidth), 22 });
         y += rowHeight;
         section (libraryTop);
         y += sectionGap;

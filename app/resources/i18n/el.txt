@@ -129,6 +129,7 @@ countries: gr cy
 "Guitar Practice (No Guitar)" = "Εξάσκηση κιθάρας (χωρίς κιθάρα)"
 "Guitar Solo" = "Μόνο κιθάρα"
 "Guitar input, tuner and effects" = "Είσοδος κιθάρας, κουρδιστήρι και εφέ"
+"Toggle Sidebar" = "Εναλλαγή πλαϊνής στήλης"
 "Guitar only" = "Μόνο κιθάρα"
 "Guitar presets need 6-stem separation" = "Τα presets κιθάρας χρειάζονται διαχωρισμό 6 stems"
 "Half Tempo" = "Μισός ρυθμός"

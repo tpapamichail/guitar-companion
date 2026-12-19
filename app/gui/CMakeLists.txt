@@ -56,6 +56,14 @@ target_compile_definitions(GuitarCompanion PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_VERSION>")
 
+# Development builds only: worker-python.txt next to the executable (macOS:
+# Contents/MacOS), where WorkerLocator looks before the embedded runtime.
+if(GC_DEV_WORKER_PYTHON AND NOT GC_EMBED_WORKER)
+    file(GENERATE OUTPUT "$<TARGET_FILE_DIR:GuitarCompanion>/worker-python.txt"
+         CONTENT "${GC_DEV_WORKER_PYTHON}\n"
+         CONDITION $<CONFIG:Debug>)
+endif()
+
 # WP16: chord guide, lyrics, focus mode and statistics.
 target_sources(gc_ui PRIVATE
     src/practice/FretDiagram.cpp
