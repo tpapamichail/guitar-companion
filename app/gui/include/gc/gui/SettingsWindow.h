@@ -1,7 +1,6 @@
 #pragma once
 
-#include "gc/persist/AppearanceSettings.h"
-#include "gc/persist/LanguageSettings.h"
+#include "gc/gui/settings/SettingsComponent.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -11,41 +10,14 @@
 
 namespace gc::gui
 {
-/** The general section of the Swift SettingsView: app language (menu) and
-    appearance (segmented). Later WPs add the AI engine and library sections.
-    Changes apply immediately and relabel the window. */
-class SettingsComponent final : public juce::Component, private gc::Localization::Listener
-{
-public:
-    SettingsComponent (gc::persist::LanguageSettings& language,
-                       gc::persist::AppearanceSettings& appearance,
-                       gc::Localization& localization = gc::Localization::shared());
-    ~SettingsComponent() override;
-
-    void paint (juce::Graphics&) override;
-    void resized() override;
-    void lookAndFeelChanged() override;
-
-private:
-    void languageChanged() override;
-    void relabel();
-    juce::String tr (const char* key) const;
-
-    gc::persist::LanguageSettings& language;
-    gc::persist::AppearanceSettings& appearance;
-    gc::Localization& localization;
-
-    juce::Label languageLabel, appearanceLabel, privacyTitle, privacyText;
-    juce::ComboBox languageBox;
-    std::array<juce::TextButton, 3> appearanceButtons;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsComponent)
-};
-
-/** A window holding a SettingsComponent. */
+/** A window holding a SettingsComponent (in a scroll view when it is taller
+    than the screen allows). */
 class SettingsWindow final : public juce::DocumentWindow, private gc::Localization::Listener
 {
 public:
+    /** Every section the context provides (WP17: pass the app and the audio host). */
+    SettingsWindow (SettingsContext context, std::function<void()> onClose);
+    /** General and privacy sections only. */
     SettingsWindow (gc::persist::LanguageSettings& language,
                     gc::persist::AppearanceSettings& appearance,
                     std::function<void()> onClose);

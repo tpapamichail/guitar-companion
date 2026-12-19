@@ -5,3 +5,4 @@ target_sources(gc_tests PRIVATE AppShellTests.cpp SnapshotTests.cpp)
 
 # WP17: the guitar studio and settings.
 add_subdirectory(studio)
+add_subdirectory(settings)

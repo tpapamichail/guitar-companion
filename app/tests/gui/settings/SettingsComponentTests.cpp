@@ -1,0 +1,163 @@
+// The settings window's content (Swift SettingsView + the JUCE app's audio and
+// AI engine choices) on an AppController with the fake worker and the manual
+// test audio device.
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <cmath>
+
+#include "app/AppControllerTestSupport.h"
+#include "gui/studio/StudioUiTestSupport.h"
+#include "hosting/TestAudioDevice.h"
+
+#include "gc/gui/GuitarCompanionApplication.h"
+#include "gc/gui/settings/SettingsComponent.h"
+
+using gc::test::child;
+using gc::test::click;
+using gc::test::findDescendant;
+
+namespace
+{
+struct SettingsFixture : gc::test::AppFixture
+{
+    gc::persist::SettingsStore store { root.child ("settings.json") };
+    gc::Localization strings;
+    gc::persist::LanguageSettings language { store, strings, "en" };
+    gc::persist::AppearanceSettings appearance { store, [] (auto) {} };
+    gc::hosting::AudioHost host { engine, gc::test::manualDeviceTypes() };
+    std::vector<juce::File> revealed;
+
+    SettingsFixture() { gc::gui::loadBundledTranslations (strings); }
+    ~SettingsFixture() { host.close(); }
+
+    std::unique_ptr<gc::gui::SettingsComponent> make (bool withApp, bool withHost)
+    {
+        gc::gui::SettingsContext context { language, appearance, nullptr, nullptr, {} };
+        context.app = withApp ? &app() : nullptr;
+        context.audioHost = withHost ? &host : nullptr;
+        context.reveal = [this] (const juce::File& f) { revealed.push_back (f); };
+        auto component = std::make_unique<gc::gui::SettingsComponent> (context, strings);
+        component->setSize (520, component->preferredHeight());
+        return component;
+    }
+};
+} // namespace
+
+TEST_CASE ("Settings: without the app only the general and privacy sections show", "[gui][settings]")
+{
+    SettingsFixture f;
+    auto settings = f.make (false, false);
+    CHECK (findDescendant (*settings, "language") != nullptr);
+    CHECK (findDescendant (*settings, "privacyText") != nullptr);
+    CHECK_FALSE (child<juce::ComboBox> (*settings, "workerBackend").isVisible());
+    CHECK_FALSE (child<juce::ComboBox> (*settings, "outputDevice").isVisible());
+    CHECK (settings->preferredHeight() < 400);
+}
+
+TEST_CASE ("Settings: the AI engine shows its status, the models and the engine choice", "[gui][settings]")
+{
+    SettingsFixture f;
+    auto settings = f.make (true, false);
+    CHECK (child<juce::Label> (*settings, "engineTitle").getText() == "AI Engine");
+    CHECK (child<juce::Label> (*settings, "workerStatus").getText() == juce::String::fromUTF8 ("AI engine ready \xc2\xb7 CPU"));
+    CHECK_FALSE (child<juce::Button> (*settings, "workerRetry").isVisible());
+
+    auto& backend = child<juce::ComboBox> (*settings, "workerBackend");
+    CHECK (backend.isVisible());
+    CHECK (backend.getText() == "Automatic");
+    CHECK (backend.getItemText (backend.getNumItems() - 1) == "PyTorch");
+    backend.setSelectedItemIndex (backend.getNumItems() - 1, juce::sendNotificationSync);
+    CHECK (f.app().workerOptions().backend == gc::worker::WorkerBackend::torch);
+
+    auto& device = child<juce::ComboBox> (*settings, "workerDevice");
+    CHECK (device.getText() == "Automatic");
+    CHECK (device.getItemText (1) == "CPU");
+    device.setSelectedItemIndex (1, juce::sendNotificationSync); // "use CPU"
+    CHECK (f.app().workerOptions().device == gc::worker::WorkerDevice::cpu);
+    f.executor.drain();
+
+    CHECK (child<juce::Label> (*settings, "model.vocals-balanced").getText() == "Model vocals-balanced");
+    CHECK (child<juce::Label> (*settings, "modelState.vocals-balanced").getText() == "Installed");
+    f.worker->catalog[2].isInstalled = false;
+    f.app().connectWorker();
+    f.executor.drain();
+    CHECK (child<juce::Label> (*settings, "modelState.band6-max").getText() == "Not downloaded");
+
+    auto& models = child<juce::HyperlinkButton> (*settings, "modelsFolder");
+    CHECK (models.getButtonText() == f.paths.models().getFullPathName());
+    click (models);
+    auto& library = child<juce::HyperlinkButton> (*settings, "libraryFolder");
+    CHECK (library.getButtonText() == f.paths.root().getFullPathName());
+    click (library);
+    click (child<juce::Button> (*settings, "workerLog"));
+    REQUIRE (f.revealed.size() == 3);
+    CHECK (f.revealed[0] == f.paths.models());
+    CHECK (f.revealed[1] == f.paths.root());
+    CHECK (f.revealed[2] == f.app().workerLog());
+}
+
+TEST_CASE ("Settings: an unavailable engine offers a retry", "[gui][settings]")
+{
+    SettingsFixture f;
+    f.worker->helloError = gc::worker::WorkerClientError::launchFailed ("no python");
+    f.app().connectWorker();
+    f.executor.drain();
+    REQUIRE (f.app().workerStatus().state == gc::app::WorkerStatus::State::unavailable);
+    auto settings = f.make (true, false);
+    CHECK (child<juce::Label> (*settings, "workerStatus").getText() == "AI engine unavailable");
+    auto& retry = child<juce::Button> (*settings, "workerRetry");
+    CHECK (retry.isVisible());
+    f.worker->helloError.reset();
+    click (retry);
+    f.executor.drain();
+    CHECK (child<juce::Label> (*settings, "workerStatus").getText() == juce::String::fromUTF8 ("AI engine ready \xc2\xb7 CPU"));
+    CHECK_FALSE (retry.isVisible());
+}
+
+TEST_CASE ("Settings: the audio section chooses the output device", "[gui][settings]")
+{
+    SettingsFixture f;
+    REQUIRE (f.host.open().isEmpty());
+    auto settings = f.make (true, true);
+    auto& output = child<juce::ComboBox> (*settings, "outputDevice");
+    CHECK (output.isVisible());
+    REQUIRE (output.getNumItems() == 1);
+    CHECK (output.getText() == "GC Test Output");
+    CHECK_FALSE (child<juce::ComboBox> (*settings, "audioSystem").isVisible()); // one device type only
+    CHECK (child<juce::Label> (*settings, "audioInfo").getText().contains ("48000 Hz"));
+}
+
+TEST_CASE ("Settings: the sections follow the app language", "[gui][settings]")
+{
+    SettingsFixture f;
+    auto settings = f.make (true, true);
+    f.language.setSelection (gc::persist::LanguageSettings::Language::greek);
+    CHECK (child<juce::Label> (*settings, "engineTitle").getText() == juce::String::fromUTF8 ("Μηχανή AI"));
+    CHECK (child<juce::Label> (*settings, "libraryTitle").getText() == juce::String::fromUTF8 ("Βιβλιοθήκη"));
+}
+
+TEST_CASE ("Settings: long texts wrap instead of being squeezed", "[gui][settings]")
+{
+    using Language = gc::persist::LanguageSettings::Language;
+    const auto language = GENERATE (Language::english, Language::greek);
+    SettingsFixture f;
+    f.language.setSelection (language);
+    auto settings = f.make (true, true);
+
+    const auto textWidth = [] (const juce::String& text, float height) {
+        return juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (height), text);
+    };
+    for (const auto* id : { "deviceHelp", "audioInfo", "privacyText" })
+    {
+        INFO (id);
+        auto& label = child<juce::Label> (*settings, id);
+        CHECK (label.getMinimumHorizontalScale() == 1.0f);
+        const auto lines = (textWidth (label.getText(), label.getFont().getHeight()) + label.getWidth() - 1) / label.getWidth();
+        CHECK (label.getHeight() >= (int) std::ceil ((float) lines * label.getFont().getHeight()));
+    }
+
+    // The look and feel draws a 26 px button's text at 15.6 px.
+    auto& log = child<juce::TextButton> (*settings, "workerLog");
+    CHECK (log.getWidth() >= textWidth (log.getButtonText(), 15.6f) + 24);
+}

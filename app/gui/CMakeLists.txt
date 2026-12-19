@@ -44,3 +44,4 @@ target_compile_definitions(GuitarCompanion PRIVATE
 
 # WP17: the guitar studio and the settings sections.
 add_subdirectory(src/studio)
+add_subdirectory(src/settings)

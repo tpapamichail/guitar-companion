@@ -7,6 +7,8 @@
 
 #include "gc/gui/GuitarCompanionApplication.h"
 #include "gc/gui/Snapshot.h"
+#include "gc/gui/settings/SettingsComponent.h"
+#include "hosting/TestAudioDevice.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/GuitarPanel.h"
 #include "gc/gui/studio/StudioWindows.h"
@@ -120,4 +122,27 @@ TEST_CASE ("Snapshots: the guitar window scrolls its panel", "[gui][studio][snap
     CHECK (window.panel().getWidth() < 400); // room for the vertical scroll bar
     CHECK (window.panel().getHeight() > 560);
     snapshot (content, theme, "5-studio-window-min");
+}
+
+TEST_CASE ("Snapshots: the settings window", "[gui][settings][snapshot]")
+{
+    gc::gui::ThemeController theme ([] { return false; });
+    for (const auto* code : { "en", "el" })
+    {
+        gc::test::AppFixture f;
+        gc::persist::SettingsStore store { f.root.child ("settings.json") };
+        gc::persist::LanguageSettings language { store, gc::Localization::shared(), "en" };
+        gc::persist::AppearanceSettings appearance { store, [] (auto) {} };
+        Language scoped (code);
+        gc::hosting::AudioHost host { f.engine, gc::test::manualDeviceTypes() };
+        REQUIRE (host.open().isEmpty());
+        f.worker->catalog[2].isInstalled = false;
+        f.app().connectWorker();
+        f.executor.drain();
+        gc::gui::SettingsContext context { language, appearance, &f.app(), &host, {} };
+        gc::gui::SettingsComponent settings (context);
+        settings.setSize (520, settings.preferredHeight());
+        snapshot (settings, theme, juce::String ("settings-") + code);
+        host.close();
+    }
 }
