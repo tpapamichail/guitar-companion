@@ -4,7 +4,7 @@ gc_target_defaults(gc_ui)
 target_include_directories(gc_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(gc_ui PUBLIC gc_hosting)
 target_compile_definitions(gc_ui PUBLIC GC_DEBUG_AUTOMATION=$<BOOL:${GC_DEBUG_AUTOMATION}>)
-target_sources(gc_ui PRIVATE src/MainComponent.cpp src/MainWindow.cpp src/Theme.cpp src/GcLookAndFeel.cpp)
+target_sources(gc_ui PRIVATE src/MainComponent.cpp src/MainWindow.cpp src/Theme.cpp src/GcLookAndFeel.cpp src/CommandRegistry.cpp)
 
 # The application: Main.cpp only; everything else lives in gc_ui.
 juce_add_gui_app(GuitarCompanion

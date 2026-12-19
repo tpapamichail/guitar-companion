@@ -361,3 +361,8 @@ countries: gr cy
 "· preparing for the GPU (first use only)…" = "· προετοιμασία για τη GPU (μόνο την πρώτη φορά)…"
 "−1 BPM" = "−1 BPM"
 "≈ indicates an uncertain chord. Click to jump." = "Το ≈ δείχνει αβέβαιη συγχορδία. Κάντε κλικ για μετάβαση."
+
+// Strings added by the JUCE app (no Swift equivalent).
+"File" = "Αρχείο"
+"Quit" = "Έξοδος"
+"Settings…" = "Ρυθμίσεις…"
