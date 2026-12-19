@@ -816,7 +816,47 @@ G9  WP21
   * Owns: `app/core/*/{process,worker}/**` (except SeparationService), `domain/ModelSelection.*`, `app/tests/{process,worker}/**`.
   * Size: ~2k lines.
 
-- [ ] **WP4 — Audio foundations: file I/O, decoding, import, stretcher**
+- [x] **WP4 — Audio foundations: file I/O, decoding, import, stretcher**
+  * Done. API: `gc::audio::AudioFileIO` (`makeFormatManager`, `openReader`, `createWriter`/`write`
+    with `WriterSpec{FileType wav|flac, SampleFormat int16|int24|float32}`, `WriterSpec::scratch()` =
+    float WAV, `readAll`); `gc::AudioSniffer`, `gc::AudioDecoders::open(file, container,
+    DecoderOptions{ffmpeg argv prefix, scratchDirectory, systemDecoders})` → `gc::DecodedAudio`
+    (owns FFmpeg's temp WAV) or `gc::DecodeError{unreadable|decoderMissing}`; `gc::MetadataReader`
+    (TagLib, `complexProperties("PICTURE")` for artwork, wide paths on Windows); `gc::Artwork`
+    (`squareCrop`, `imageExtension`); `gc::AudioImporter(paths, decoders).importFile(file, date)` →
+    `gc::Song` or `gc::ImportError{kind, value}` (`what()` = the Swift `errorDescription` text);
+    `gc::audio::Stretcher` (streaming: `prepare`/`reset`/`outputSeekLength`/`outputSeek`/`process`;
+    offline: `processFile(src, dst, rate, semitones, spec)` → peak, exact length
+    `round(len/rate)`, aligned like `SignalsmithStretch::exact()` but chunked, fixed seed).
+    Red/green: every behaviour was red first against stubs (sniffer 3/4 cases failing, file I/O 7/7,
+    artwork 5/5, metadata 3/4, decoders 5/7, importer 11/11, stretcher 10/10), then green; a
+    mutation (no `outputSeek`) makes the latency test fail by 87–130 ms. Full suite:
+    `All tests passed (3333 assertions in 173 test cases)`, `swift-compat: all checks passed`.
+  * Verified: JUCE's `WindowsMediaAudioFormat` only claims `.mp3 .wmv .asf .wm .wma` (it uses the
+    old WM ASF reader), so **M4A/AAC use the FFmpeg fallback on Windows as on Linux**; CoreAudio
+    decodes M4A and ADTS on macOS. `makeFormatManager` never registers Windows Media, so MP3 uses
+    JUCE's decoder on every OS. The decoder is chosen from the sniffed container, not the extension.
+  * Deviations: FFmpeg runs through a small reproc++ helper in `AudioDecoders.cpp` (argv only, empty
+    environment plus `SYSTEMROOT`/`WINDIR` on Windows, stdin/stdout discarded, stderr captured,
+    15 min deadline) because WP3's `ChildProcess` did not exist yet; switch it to `ChildProcess`
+    later. The caller passes the FFmpeg argv (ToolLocator is WP3's). New `ImportError` kind
+    `decoderMissing` ("Decoding .<ext> files needs FFmpeg. Install FFmpeg and try again.").
+    Symlinks are resolved on the last path component only (Swift resolves every component).
+    New fixtures `plain.aac` (ADTS) and `tagged.mp3` (ID3 with padded title, blank artist, JPEG
+    cover), both synthetic (ffmpeg lavfi). `tests/support/AudioTestSupport.h` (header-only:
+    `TempDirectory`, `fixture`, `writeTone`, `readAll`, `zeroCrossingFrequency`, `audioPeak`) and
+    `tests/audio/AudioFileIOTests.cpp` are outside the original "Owns" list.
+    `cmake/Dependencies.cmake` (frozen) got a one-line fix: the gc_taglib include tree now also
+    copies TagLib's `*.tcc` templates (`tlist.h` includes `tlist.tcc`; any TagLib use failed to compile).
+  * **For WP3 (and anyone spawning processes):** JUCE raises `RLIMIT_NOFILE` to `RLIM_INFINITY` at
+    static init on macOS; reproc then refuses to fork (soft limit > 2^20 → `-EMFILE`, reported as a
+    stale `EINVAL` "Invalid argument"). `AudioDecoders.cpp` lowers the soft limit to 65536 before
+    spawning (`keepFileLimitSpawnable`); `ChildProcess` needs the same.
+  * For WP5b/WP7: the Stretcher's `process()` does not allocate after `prepare()` (Signalsmith only
+    resizes within reserved capacity). Signalsmith output differs between channels by ~1e-5 even for
+    identical inputs. Offline clamps are 0.25…4 and ±24 st; player limits stay with WP5b/WP7.
+    CI note: real-FFmpeg tests skip unless `ffmpeg` is in `/usr/bin`, `/usr/local/bin` or
+    `/opt/homebrew/bin`; the stand-in FFmpeg tests need `python3`/`python` on `PATH` (else skip).
   * Goal: everything that reads/writes audio files, plus the shared Stretcher.
   * Inputs: §1.3 decoding table; `Import/{AudioImporter,AudioSniffer,Artwork}.swift`.
   * Deliverables: `core/audio/AudioFileIO.*` (format manager per OS, WAV/FLAC writers with
