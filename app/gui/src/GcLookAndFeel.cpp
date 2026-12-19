@@ -204,6 +204,53 @@ void GcLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int h
     g.drawRect (0, 0, width, height);
 }
 
+void GcLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
+                                      float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle style,
+                                      juce::Slider& slider)
+{
+    if (slider.isBar() || slider.isTwoValue() || slider.isThreeValue())
+    {
+        LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
+        return;
+    }
+
+    const auto horizontal = slider.isHorizontal();
+    const auto trackWidth = 4.0f;
+    const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
+    const juce::Point<float> start = horizontal ? juce::Point<float> ((float) x, bounds.getCentreY())
+                                                : juce::Point<float> (bounds.getCentreX(), (float) (y + height));
+    const juce::Point<float> end = horizontal ? juce::Point<float> ((float) (x + width), bounds.getCentreY())
+                                              : juce::Point<float> (bounds.getCentreX(), (float) y);
+    const juce::Point<float> thumb = horizontal ? juce::Point<float> (sliderPos, bounds.getCentreY())
+                                                : juce::Point<float> (bounds.getCentreX(), sliderPos);
+    const auto alpha = slider.isEnabled() ? 1.0f : 0.5f;
+
+    juce::Path track;
+    track.startNewSubPath (start);
+    track.lineTo (end);
+    const juce::PathStrokeType stroke (trackWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour (currentPalette.isDark ? currentPalette.text.withAlpha (0.22f * alpha)
+                                       : currentPalette.text.withAlpha (0.14f * alpha));
+    g.strokePath (track, stroke);
+
+    juce::Path value;
+    value.startNewSubPath (start);
+    value.lineTo (thumb);
+    g.setColour (slider.findColour (juce::Slider::trackColourId).withMultipliedAlpha (alpha));
+    g.strokePath (value, stroke);
+
+    const auto radius = (float) juce::jmin (getSliderThumbRadius (slider), 9);
+    const auto knob = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (thumb);
+    // Soft shadow, white (light) or pale grey (dark) knob, and a rim that
+    // separates it from a white panel.
+    g.setColour (juce::Colours::black.withAlpha ((currentPalette.isDark ? 0.45f : 0.18f) * alpha));
+    g.fillEllipse (knob.translated (0.0f, 0.8f).expanded (0.8f));
+    g.setColour (slider.findColour (juce::Slider::thumbColourId).withMultipliedAlpha (alpha));
+    g.fillEllipse (knob);
+    g.setColour (juce::Colours::black.withAlpha ((currentPalette.isDark ? 0.35f : 0.28f) * alpha));
+    g.drawEllipse (knob.reduced (0.5f), 1.0f);
+}
+
 void GcLookAndFeel::drawMenuBarBackground (juce::Graphics& g, int width, int height, bool, juce::MenuBarComponent&)
 {
     g.fillAll (findColour (sidebarBackgroundColourId));

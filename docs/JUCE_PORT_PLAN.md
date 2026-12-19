@@ -1863,6 +1863,29 @@ G9  WP21
   * Owns: `app/gui/platform/**`, `app/packaging/macos/Info.plist.in`, tests.
   * Size: ~800 lines.
 
+- [x] **UI integration (after WP14–WP17)** (branch `feature/juce-port-uiint`)
+  * `makeAppViewSlots (commands, studioRuntime, showSettings)` (`gui/AppWiring.h`) fills WP14's `ViewSlots`:
+    practice = WP15 `PracticeView` with WP16 `PracticeDisplay` mounted through `setDisplayComponent` (the separate
+    `practiceDisplay` slot is gone), `Mixer`, `TransportBar` with the `CommandRegistry`, `StatisticsView`, the
+    lyrics editor as the shell's sheet (`LyricsEditor`; `PracticeDisplay::presentEditor` is a no-op so there is
+    one editor), `TakesView` (with its `RecordButton`) and `showGuitarWindow` when a `StudioRuntime` exists.
+    Practice and mixer sit in a small host that follows `preferredHeight (width)`.
+  * One AudioHost/AudioDeviceManager (decision 21): the shell's own `AudioHost` and the `AudioHostOutput` adapter
+    are removed; `StudioRuntime` (created after the controller and the command registry, destroyed before them)
+    owns the host and sets `HostStudioAudio` as the app's audio output and the tuner poll. Settings open with the
+    full `SettingsContext` (app, audio host, reveal, GPU support).
+  * The song header uses WP16's `FocusModeButton` (one toggle, per-OS shortcut in its tooltip) and
+    `FocusMetrics::detailMaxWidth`. `showGuitarPanel()` is a persistent flag (WP17): RootComponent no longer
+    resets it, it only brings the window forward when the flag turns on.
+  * `StudioHooks` gained `isInputOn()`, `setInput()` and `recordingBlockReason()` (StudioController overrides
+    them); the transport shows "Input on" (turns the input off) and the block reason in a strip above the bar with
+    Clear Loop for a loop, polled from its timer. `GcLookAndFeel::drawLinearSlider` draws knobs with a rim and
+    shadow (light-theme thumbs were invisible). The settings' CUDA choice now matches `cuda:0`.
+  * Install GPU support: `gc::app::GpuSupport` (`installCommand` argv per docs/WORKER_PROTOCOL.md, NVIDIA driver
+    check, background install with cancel and worker restart) and a "GPU support" row in Settings → AI Engine.
+    WP20 must ship `worker/uv[.exe]`, `worker/torch-cuda.txt` and `worker/torch-cpu.txt` in the runtime.
+  * The debug walkthrough adds `3b-mixer`, `3c-focus`, `3d-loop`, `5-guitar`, `7-settings`.
+
 - [ ] **WP19 — Debug automation walkthrough and shortcut self-test**
   * Goal: the `-GCDebugRoot/-GCDebugImport/-GCDebugSnapshotDir` workflow on all OSes.
   * Deliverables: `gui/DebugAutomation.cpp`. Flags: `--gc-debug-root <dir>`,

@@ -78,11 +78,12 @@ void RootComponent::appControllerChanged()
 {
     if (app.selectedSongID() != lastSelection)
         selectionChanged();
-    if (app.showGuitarPanel())
+    // The studio runtime shows the guitar window while the flag is on (closing
+    // it clears the flag); turning the flag on also brings the window forward.
+    if (app.showGuitarPanel() != guitarPanel)
     {
-        // A request, like the Swift onChange: open the window, then reset it.
-        app.setShowGuitarPanel (false);
-        if (slots.showGuitarWindow)
+        guitarPanel = app.showGuitarPanel();
+        if (guitarPanel && slots.showGuitarWindow)
             slots.showGuitarWindow();
     }
     updateDetail();

@@ -2,6 +2,7 @@
 
 #include "gc/gui/Theme.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 
@@ -113,6 +114,24 @@ SettingsComponent::SettingsComponent (SettingsContext settingsContext, gc::Local
             reveal (context.app->paths().models());
     };
 
+    // GPU support
+    addLabel (gpuLabel, "gpuLabel");
+    addLabel (gpuText, "gpuText", true);
+    gpuText.setFont (juce::FontOptions (11.5f));
+    gpuText.setJustificationType (juce::Justification::topLeft);
+    gpuText.setMinimumHorizontalScale (1.0f);
+    gpuInstall.setComponentID ("gpuInstall");
+    gpuCancel.setComponentID ("gpuCancel");
+    gpuInstall.onClick = [this] { startGpuInstall(); };
+    gpuCancel.onClick = [this] {
+        if (context.gpu != nullptr)
+            context.gpu->cancel();
+    };
+    addChildComponent (gpuInstall);
+    addChildComponent (gpuCancel);
+    if (context.gpu != nullptr)
+        context.gpu->onChange = [this] { refresh(); };
+
     // Library
     addLabel (libraryTitle, "libraryTitle");
     addLabel (libraryLabel, "libraryLabel");
@@ -162,6 +181,8 @@ SettingsComponent::SettingsComponent (gc::persist::LanguageSettings& language, g
 
 SettingsComponent::~SettingsComponent()
 {
+    if (context.gpu != nullptr)
+        context.gpu->onChange = nullptr;
     if (context.audioHost != nullptr)
         context.audioHost->deviceManager().removeChangeListener (this);
     if (context.app != nullptr)
@@ -187,6 +208,90 @@ void SettingsComponent::reveal (const juce::File& file)
         context.reveal (file);
     else
         file.revealToUser();
+}
+
+void SettingsComponent::startGpuInstall()
+{
+    if (context.gpu == nullptr)
+        return;
+    auto proceed = [safe = juce::Component::SafePointer<SettingsComponent> (this)] {
+        if (safe != nullptr && safe->context.gpu != nullptr)
+            safe->context.gpu->install();
+    };
+    if (confirmGpuInstall)
+    {
+        confirmGpuInstall (std::move (proceed));
+        return;
+    }
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                      .withTitle (tr ("Install GPU support?"))
+                                      .withMessage (tr ("This downloads several GB from download.pytorch.org into the AI engine."))
+                                      .withButton (tr ("Install"))
+                                      .withButton (tr ("Cancel"))
+                                      .withAssociatedComponent (this),
+                                  [proceed] (int result) {
+                                      if (result == 1)
+                                          proceed();
+                                  });
+}
+
+void SettingsComponent::refreshGpu()
+{
+    using Availability = app::GpuSupport::Availability;
+    using State = app::GpuSupport::State;
+    const auto availability = context.app != nullptr && context.gpu != nullptr ? context.gpu->availability()
+                                                                               : Availability::notOffered;
+    const auto state = context.gpu != nullptr ? context.gpu->state() : State::idle;
+    const auto shown = availability != Availability::notOffered || state != State::idle;
+    gpuLabel.setVisible (shown);
+    gpuText.setVisible (shown);
+    gpuLabel.setText (tr ("GPU support"), juce::dontSendNotification);
+    gpuInstall.setButtonText (tr ("Install GPU Support…"));
+    gpuCancel.setButtonText (tr ("Cancel"));
+    gpuText.getProperties().set ("unavailable", state == State::failed);
+
+    juce::String text;
+    auto offerInstall = false;
+    switch (state)
+    {
+        case State::installing:
+            text = tr ("Installing GPU support… This downloads several GB and can take a while.");
+            break;
+        case State::succeeded:
+            text = tr ("GPU support is installed. The AI engine restarts with it.");
+            break;
+        case State::failed:
+            text = tr ("GPU support could not be installed: {1}").replace ("{1}", utf8 (context.gpu->message()));
+            offerInstall = availability == Availability::offered;
+            break;
+        case State::cancelled:
+        case State::idle:
+            switch (availability)
+            {
+                case Availability::notOffered: break;
+                case Availability::needsNvidiaDriver:
+                    text = tr ("GPU support needs an NVIDIA graphics card with its driver installed.");
+                    break;
+                case Availability::offered:
+                    text = tr ("Downloads the NVIDIA CUDA build of PyTorch (several GB) into the AI engine, so "
+                               "separation can run on the graphics card.");
+                    if (state == State::cancelled)
+                        text = tr ("Installation cancelled.") + " " + text;
+                    offerInstall = true;
+                    break;
+                case Availability::installed: text = tr ("GPU support is installed."); break;
+            }
+            break;
+    }
+    if (availability == Availability::installed && state != State::installing)
+    {
+        text = tr ("GPU support is installed.");
+        offerInstall = false;
+    }
+    gpuText.setText (text, juce::dontSendNotification);
+    gpuInstall.setVisible (shown && offerInstall);
+    gpuCancel.setVisible (shown && state == State::installing);
 }
 
 void SettingsComponent::languageChanged() { relabel(); }
@@ -324,8 +429,9 @@ void SettingsComponent::refresh()
         deviceBox.clear (juce::dontSendNotification);
         deviceBox.addItem (tr ("Automatic"), (int) Device::automatic + 1);
         deviceBox.addItem ("CPU", (int) Device::cpu + 1);
-        // CUDA when the worker reports it (never assumed per OS), or when it is the saved choice.
-        if (std::find (devices.begin(), devices.end(), "cuda") != devices.end() || options.device == Device::cuda)
+        // CUDA when the worker reports it ("cuda:0"; never assumed per OS), or when it is the saved choice.
+        const auto hasCuda = std::any_of (devices.begin(), devices.end(), [] (const std::string& d) { return d.rfind ("cuda", 0) == 0; });
+        if (hasCuda || options.device == Device::cuda)
             deviceBox.addItem (tr ("NVIDIA GPU (CUDA)"), (int) Device::cuda + 1);
         deviceBox.setSelectedId ((int) options.device + 1, juce::dontSendNotification);
 
@@ -345,6 +451,7 @@ void SettingsComponent::refresh()
         }
     }
 
+    refreshGpu();
     for (auto* l : { &languageLabel, &appearanceLabel, &privacyTitle, &privacyText })
         l->setVisible (true);
     lookAndFeelChanged();
@@ -453,6 +560,17 @@ int SettingsComponent::layout (bool apply)
         row (backendLabel, backendBox);
         row (deviceLabel, deviceBox);
         text (deviceHelp, 0);
+        if (gpuLabel.isVisible())
+        {
+            auto* control = gpuCancel.isVisible() ? static_cast<juce::Component*> (&gpuCancel) : &gpuInstall;
+            const auto& button = gpuCancel.isVisible() ? gpuCancel : gpuInstall;
+            const auto buttonWidth = juce::GlyphArrangement::getStringWidthInt (
+                                         getLookAndFeel().getTextButtonFont (const_cast<juce::TextButton&> (button), 26),
+                                         button.getButtonText())
+                                     + 32;
+            row (gpuLabel, *control, juce::jlimit (90, controlWidth, buttonWidth));
+            text (gpuText, 0);
+        }
         row (modelsLabel, modelsFolder, w - labelWidth);
         for (auto& model : modelRows)
         {

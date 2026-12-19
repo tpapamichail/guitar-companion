@@ -12,6 +12,8 @@ namespace
 constexpr int spacing = 16;
 constexpr int timeWidth = 52;
 constexpr int masterWidth = 100;
+constexpr int bannerHeight = 30;
+const juce::Colour inputOrange (0xffff9500);
 
 const juce::Font timeFont() { return juce::FontOptions (13.0f); }
 const juce::Font rateFont() { return juce::FontOptions (11.0f); }
@@ -56,6 +58,14 @@ TransportBar::TransportBar (app::AppController& controller, CommandRegistry* com
         app.seek (target);
     };
 
+    inputOn.setComponentID ("inputOn");
+    inputOn.onClick = [this] {
+        app.studioHooks().setInput (false);
+        refresh();
+    };
+    clearLoop.setComponentID ("clearLoop");
+    clearLoop.onClick = [this] { app.setLoop (std::nullopt); };
+
     master.setComponentID ("masterVolume");
     master.setSliderStyle (juce::Slider::LinearHorizontal);
     master.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -67,6 +77,9 @@ TransportBar::TransportBar (app::AppController& controller, CommandRegistry* com
 
     for (juce::Component* child : std::initializer_list<juce::Component*> { &playPause, &stop, &record, &position, &master })
         addAndMakeVisible (child);
+    addChildComponent (inputOn);
+    addChildComponent (clearLoop);
+    setSize (600, preferredHeight);
 
     app.addListener (this);
     gc::Localization::shared().addListener (this);
@@ -122,7 +135,21 @@ void TransportBar::refresh()
     record.setFixedTint (recording ? std::optional<juce::Colour> (practice::red()) : std::nullopt);
     record.setTint (secondaryTextColourId);
     record.setEnabled (recording || ! studio.isRecordingBlocked());
-    record.setTooltip (gc::tr ("Record a take (R)"));
+    const auto reason = studio.recordingBlockReason();
+    blockReason = reason ? juce::String::fromUTF8 (reason->c_str()) : juce::String();
+    record.setTooltip (blockReason.isNotEmpty() ? blockReason : gc::tr ("Record a take (R)"));
+    lastStudio = { studio.isInputOn(), recording, blockReason };
+
+    inputOn.setButtonText (gc::tr ("Input on"));
+    inputOn.setTooltip (gc::tr ("Turn off guitar input and monitoring"));
+    inputOn.setTitle (inputOn.getTooltip());
+    inputOn.setColour (juce::TextButton::textColourOffId, inputOrange);
+    inputOn.setVisible (studio.isInputOn() && ! recording);
+    clearLoop.setButtonText (gc::tr ("Clear Loop"));
+    clearLoop.setVisible (blockReason.isNotEmpty() && app.loop().has_value());
+    const auto height = preferredHeight + (blockReason.isNotEmpty() ? bannerHeight : 0);
+    if (getHeight() != height)
+        setSize (getWidth(), height);
     record.setTitle (recording ? gc::tr ("Stop Recording") : gc::tr ("Record"));
 
     position.setTitle (gc::tr ("Playback position"));
@@ -140,6 +167,15 @@ void TransportBar::refresh()
 void TransportBar::tick()
 {
     app.dispatchNotifications();
+    // The studio has no notification of its own here: pick up input and block changes.
+    const auto& studio = app.studioHooks();
+    const auto reason = studio.recordingBlockReason();
+    if (! (lastStudio == StudioState { studio.isInputOn(), studio.isRecording(),
+                                       reason ? juce::String::fromUTF8 (reason->c_str()) : juce::String() }))
+    {
+        refresh();
+        return;
+    }
     const auto time = scrubbing.value_or (app.currentTime());
     if (! scrubbing)
         position.setValue (time, juce::dontSendNotification);
@@ -153,13 +189,28 @@ void TransportBar::tick()
 
 void TransportBar::resized()
 {
-    auto bounds = getLocalBounds().reduced (18, 12);
+    auto all = getLocalBounds();
+    bannerArea = blockReason.isNotEmpty() ? all.removeFromTop (bannerHeight) : juce::Rectangle<int>();
+    if (clearLoop.isVisible())
+    {
+        const auto w = juce::GlyphArrangement::getStringWidthInt (getLookAndFeel().getTextButtonFont (clearLoop, 22),
+                                                                  clearLoop.getButtonText()) + 24;
+        clearLoop.setBounds (bannerArea.reduced (18, 4).removeFromRight (w));
+    }
+    auto bounds = all.reduced (18, 12);
     playPause.setBounds (bounds.removeFromLeft (28));
     bounds.removeFromLeft (spacing);
     stop.setBounds (bounds.removeFromLeft (22));
     bounds.removeFromLeft (spacing);
     record.setBounds (bounds.removeFromLeft (24));
     bounds.removeFromLeft (spacing);
+    if (inputOn.isVisible())
+    {
+        const auto w = juce::GlyphArrangement::getStringWidthInt (getLookAndFeel().getTextButtonFont (inputOn, 26),
+                                                                  inputOn.getButtonText()) + 24;
+        inputOn.setBounds (bounds.removeFromLeft (w).withSizeKeepingCentre (w, 26));
+        bounds.removeFromLeft (spacing);
+    }
 
     rateArea = bounds.removeFromRight (practice::textWidth (rateFont(), rate) + 2);
     bounds.removeFromRight (spacing);
@@ -182,6 +233,23 @@ void TransportBar::paint (juce::Graphics& g)
     g.fillRect (0, 0, getWidth(), 1);
 
     const auto secondary = Theme::colour (*this, secondaryTextColourId);
+    if (! bannerArea.isEmpty())
+    {
+        // Swift: Label (reason, systemImage: "record.circle") in a strip above the bar.
+        auto banner = bannerArea.reduced (18, 0);
+        if (clearLoop.isVisible())
+            banner.setRight (clearLoop.getX() - 8);
+        const auto icon = banner.removeFromLeft (16).withSizeKeepingCentre (14, 14).toFloat();
+        g.setColour (secondary);
+        g.drawEllipse (icon.reduced (0.75f), 1.3f);
+        g.fillEllipse (icon.reduced (4.0f));
+        banner.removeFromLeft (6);
+        g.setColour (Theme::colour (*this, primaryTextColourId));
+        g.setFont (juce::FontOptions (13.0f));
+        g.drawFittedText (blockReason, banner, juce::Justification::centredLeft, 1);
+        g.setColour (Theme::colour (*this, separatorColourId));
+        g.fillRect (0, bannerArea.getBottom(), getWidth(), 1);
+    }
     g.setColour (secondary);
     g.setFont (timeFont());
     g.drawText (current, currentArea, juce::Justification::centredRight, false);

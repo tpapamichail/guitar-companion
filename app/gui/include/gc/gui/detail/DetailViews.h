@@ -208,7 +208,7 @@ private:
 /** One song (Swift `SongDetailView`): the header (artwork, title, favourite,
     export, options, focus mode) and, below it, the separation setup or
     progress, or — for a loaded song with stems — the practice slots
-    (display, practice, mixer, takes; see ViewSlots). Scrolls vertically;
+    (practice with its display, mixer, takes; see ViewSlots). Scrolls vertically;
     the content is at most 930 px wide (1250 in focus mode). */
 class SongDetail final : public juce::Component, private app::AppController::Listener, private gc::Localization::Listener
 {
@@ -233,7 +233,7 @@ public:
     juce::PopupMenu optionsMenu() const;
     void performOption (int menuResult);
 
-    /** The mounted slot (or placeholder) named "practiceDisplay", "practice", "mixer" or "takes". */
+    /** The mounted slot (or placeholder) named "practice", "mixer" or "takes". */
     juce::Component* slot (const juce::String& name) const;
     juce::Viewport& viewport() { return scroller; }
 

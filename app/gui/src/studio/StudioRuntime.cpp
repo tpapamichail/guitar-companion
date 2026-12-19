@@ -105,6 +105,15 @@ void StudioRuntime::updateGuitarWindow()
     guitar->setVisible (true);
 }
 
+void StudioRuntime::showGuitarWindow()
+{
+    if (! app.showGuitarPanel())
+        app.setShowGuitarPanel (true); // the listener opens the window
+    updateGuitarWindow();
+    if (guitar != nullptr)
+        guitar->toFront (true);
+}
+
 void StudioRuntime::showPluginEditor()
 {
     auto* instance = audio->pluginInstance();

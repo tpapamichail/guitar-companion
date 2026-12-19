@@ -165,6 +165,8 @@ public:
                    { QualityTier::max }),
     };
     double seconds = 6;
+    /** `hello.devices` (e.g. "cuda:0", "cpu"). */
+    std::vector<std::string> devices { "cpu" };
     std::optional<worker::WorkerClientError> helloError;
     std::vector<worker::TranscribedWord> words;
     std::optional<worker::WorkerClientError> transcribeError;
@@ -184,6 +186,7 @@ public:
         worker::WorkerInfo info;
         info.protocolVersion = 1;
         info.device = "cpu";
+        info.devices = devices;
         info.supportsTranscription = true;
         return info;
     }

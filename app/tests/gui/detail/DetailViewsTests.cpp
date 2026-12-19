@@ -3,6 +3,7 @@
 #include "../library/GuiTestSupport.h"
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/detail/DetailViews.h"
+#include "gc/gui/focus/FocusMode.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -417,14 +418,26 @@ TEST_CASE ("The detail header toggles favourite and focus mode", "[gui][detail]"
     fixture.executor.drain();
     CHECK (fixture.app().song (song.id)->isFavorite);
 
-    auto* focus = findChild<juce::Button> (detail, "detail.focus");
+    // One focus toggle: WP16's shared FocusModeButton.
+    auto* focus = findChild<gui::FocusModeButton> (detail, "detail.focus");
     REQUIRE (focus != nullptr);
+    int toggles = 0;
+    std::function<void (juce::Component&)> count = [&] (juce::Component& c) {
+        for (auto* child : c.getChildren())
+        {
+            if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == "Focus Mode")
+                ++toggles;
+            count (*child);
+        }
+    };
+    count (detail);
+    CHECK (toggles == 1);
     CHECK (focus->getButtonText() == "Focus Mode");
     // The tooltip names this platform's shortcut (⇧⌘F on macOS, Ctrl+Shift+F elsewhere).
     const auto shortcut = juce::KeyPress ('F', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)
                               .getTextDescriptionWithIcons();
     CHECK (focus->getTooltip() == "Toggle focus (" + shortcut + ")");
-    focus->onClick();
+    focus->clicked();
     CHECK (fixture.app().focusMode());
     CHECK (focus->getButtonText() == "Show Library");
 

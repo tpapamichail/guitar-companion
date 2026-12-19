@@ -7,6 +7,7 @@
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/CommandRegistry.h"
 #include "gc/gui/mixer/TransportBar.h"
+#include "gc/gui/GuitarCompanionApplication.h"
 
 using namespace gc;
 using namespace gc::test;
@@ -115,4 +116,121 @@ TEST_CASE ("TransportBar: with the command registry, buttons run the commands an
     CHECK (play.getTooltip().contains (spaceKey));
     press (require<juce::Button> (bar, "stop"));
     CHECK_FALSE (f.app().isPlaying());
+}
+
+namespace
+{
+/** A studio whose input state and block reason the test sets. */
+struct InputStudio final : gc::app::StudioHooks
+{
+    bool inputOn = false, recording = false;
+    std::optional<std::string> reason;
+    bool isInputOn() const override { return inputOn; }
+    void setInput (bool on) override { inputOn = on; }
+    bool isRecording() const override { return recording; }
+    std::optional<std::string> recordingBlockReason() const override { return reason; }
+    bool isRecordingBlocked() const override { return reason.has_value(); }
+};
+
+struct English
+{
+    English()
+    {
+        previous = gc::Localization::shared().language();
+        gc::Localization::shared().setLanguage ("en");
+    }
+    ~English() { gc::Localization::shared().setLanguage (previous); }
+    juce::String previous;
+};
+} // namespace
+
+TEST_CASE ("TransportBar: the Input on button shows while the guitar input is on and turns it off", "[gui][transport]")
+{
+    English english;
+    LoadedSongFixture f;
+    InputStudio studio;
+    f.app().setStudio (&studio);
+    gc::gui::TransportBar bar (f.app());
+    bar.setSize (900, gc::gui::TransportBar::preferredHeight);
+    auto& input = require<juce::Button> (bar, "inputOn");
+    CHECK_FALSE (input.isVisible());
+
+    studio.inputOn = true;
+    bar.tick(); // the studio has no change broadcast here: the timer notices it
+    CHECK (input.isVisible());
+    CHECK (input.getButtonText() == "Input on");
+    CHECK (input.getTooltip() == "Turn off guitar input and monitoring");
+    CHECK (input.getRight() < require<juce::Slider> (bar, "position").getX());
+
+    press (input);
+    CHECK_FALSE (studio.inputOn);
+    CHECK_FALSE (input.isVisible());
+
+    // Hidden while recording (Swift: isInputOn && !isRecording).
+    studio.inputOn = studio.recording = true;
+    bar.tick();
+    CHECK_FALSE (input.isVisible());
+    f.app().setStudio (nullptr);
+}
+
+TEST_CASE ("TransportBar: a recording block reason shows above the bar with Clear Loop for a loop", "[gui][transport]")
+{
+    English english;
+    LoadedSongFixture f;
+    InputStudio studio;
+    f.app().setStudio (&studio);
+    gc::gui::TransportBar bar (f.app());
+    bar.setSize (900, bar.getHeight());
+    CHECK (bar.getHeight() == gc::gui::TransportBar::preferredHeight);
+    CHECK (bar.blockReasonText().isEmpty());
+
+    studio.reason = "Clear the A–B loop to record a take.";
+    f.app().setLoop (LoopRegion::make (1.0, 2.0));
+    bar.tick();
+    CHECK (bar.blockReasonText() == juce::String::fromUTF8 ("Clear the A–B loop to record a take."));
+    CHECK (bar.getHeight() > gc::gui::TransportBar::preferredHeight);
+    auto& record = require<juce::Button> (bar, "record");
+    CHECK_FALSE (record.isEnabled());
+    CHECK (record.getTooltip() == juce::String::fromUTF8 ("Clear the A–B loop to record a take."));
+
+    auto& clear = require<juce::Button> (bar, "clearLoop");
+    CHECK (clear.isVisible());
+    CHECK (clear.getButtonText() == "Clear Loop");
+    press (clear);
+    CHECK_FALSE (f.app().loop().has_value());
+
+    studio.reason.reset();
+    bar.tick();
+    CHECK (bar.blockReasonText().isEmpty());
+    CHECK (bar.getHeight() == gc::gui::TransportBar::preferredHeight);
+    CHECK (record.getTooltip() == "Record a take (R)");
+    f.app().setStudio (nullptr);
+}
+
+TEST_CASE ("TransportBar snapshots: Input on and the block banner (en/el, light/dark)", "[.][snapshot-transport]")
+{
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("GC_SNAPSHOT_DIR", {});
+    if (dir.isEmpty())
+        return;
+    if (! gc::Localization::shared().hasTranslations ("el"))
+        gc::gui::loadBundledTranslations (gc::Localization::shared());
+    const auto previous = gc::Localization::shared().language();
+    for (auto* language : { "en", "el" })
+    {
+        gc::Localization::shared().setLanguage (language);
+        LoadedSongFixture f;
+        InputStudio studio;
+        f.app().setStudio (&studio);
+        gc::gui::ThemeController theme;
+        gc::gui::TransportBar bar (f.app());
+        bar.setSize (900, bar.getHeight());
+        studio.inputOn = true;
+        studio.reason = gc::Localization::shared().translate (juce::String::fromUTF8 ("Clear the A–B loop to record a take.")).toStdString();
+        f.app().setLoop (LoopRegion::make (1.0, 2.0));
+        bar.tick();
+        bar.setSize (900, bar.getHeight());
+        gc::gui::writeThemedSnapshots (bar, theme, juce::File (dir), juce::String ("transport-input-") + language);
+        f.app().setStudio (nullptr);
+    }
+    gc::Localization::shared().setLanguage (previous);
 }

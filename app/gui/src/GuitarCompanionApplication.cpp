@@ -1,6 +1,7 @@
 #include "gc/gui/GuitarCompanionApplication.h"
 
 #include "gc/app/AppController.h"
+#include "gc/app/GpuSupport.h"
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/AppWiring.h"
 #include "gc/gui/CommandRegistry.h"
@@ -10,7 +11,7 @@
 #include "gc/gui/SettingsWindow.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/library/RootComponent.h"
-#include "gc/hosting/AudioHost.h"
+#include "gc/gui/studio/StudioRuntime.h"
 #include "gc/hosting/PluginScanProcess.h"
 #include "gc/import/AudioImporter.h"
 #include "gc/library/AppPaths.h"
@@ -40,8 +41,6 @@ public:
             tick();
     }
 };
-
-constexpr const char* audioDeviceKey = "audioDevice";
 } // namespace
 
 struct GuitarCompanionApplication::State
@@ -53,23 +52,22 @@ struct GuitarCompanionApplication::State
     std::unique_ptr<ThemeController> theme;
     std::unique_ptr<gc::persist::AppearanceSettings> appearance;
 
-    // Engine first, audio host after it (destroyed before it), controller last.
+    // Engine first, then the controller, the commands and the studio runtime
+    // (which owns the app's one AudioHost/AudioDeviceManager); destroyed in reverse.
     std::unique_ptr<app::ThreadPoolExecutor> executor;
     std::unique_ptr<audio::PlaybackEngine> engine;
-    std::unique_ptr<hosting::AudioHost> audioHost;
-    std::unique_ptr<AudioHostOutput> audioOutput;
     std::unique_ptr<app::AppController> controller;
+    std::unique_ptr<app::GpuSupport> gpu; // "Install GPU support" (Windows/Linux packages)
 
     std::unique_ptr<AppControllerCommands> handler;
     std::unique_ptr<CommandRegistry> commands;
+    std::unique_ptr<StudioRuntime> studio;
     std::unique_ptr<NativeDialogs> dialogs;
     RootComponent* root = nullptr; // owned by the main window
     std::unique_ptr<MainWindow> mainWindow;
     std::unique_ptr<SettingsWindow> settingsWindow;
     std::unique_ptr<DebugWalkthrough> walkthrough;
     UiTimer timer;
-    /** The tuner readings polled from the audio host each tick (the studio, WP17, consumes them). */
-    std::function<void (std::vector<studio::TunerStream::Update>)> tunerSink;
 #if JUCE_MAC
     juce::PopupMenu appleMenu;
 #endif
@@ -77,49 +75,29 @@ struct GuitarCompanionApplication::State
     void showSettings()
     {
         if (settingsWindow == nullptr)
-            settingsWindow = std::make_unique<SettingsWindow> (*language, *appearance, [this] {
+        {
+            SettingsContext context { *language, *appearance, controller.get(),
+                                      studio != nullptr ? &studio->audioHost() : nullptr,
+                                      [] (const juce::File& file) { file.revealToUser(); }, gpu.get() };
+            settingsWindow = std::make_unique<SettingsWindow> (std::move (context), [this] {
                 juce::MessageManager::callAsync ([this] { settingsWindow.reset(); });
             });
+        }
         settingsWindow->setVisible (true);
         settingsWindow->toFront (true);
     }
 
-    /** Where the other packages' views plug in (see ViewSlots). Empty
-        factories show placeholders. */
+    /** Where the other packages' views plug in (see ViewSlots, makeAppViewSlots). */
     ViewSlots makeViewSlots()
     {
-        ViewSlots slots;
-        // WP15: slots.practice, slots.mixer, slots.transportBar
-        // WP16: slots.practiceDisplay, slots.statistics, slots.lyricsEditor
-        // WP17: slots.takes, slots.showGuitarWindow (and a richer settings window)
-        slots.showSettings = [this] { showSettings(); };
-        return slots;
+        return makeAppViewSlots (commands.get(), studio.get(), [this] { showSettings(); });
     }
 
     void tick()
     {
-        controller->dispatchNotifications(); // also delivers the engine's end-of-song notification
-        auto updates = audioHost->pollTuner();
-        if (tunerSink && ! updates.empty())
-            tunerSink (std::move (updates));
-    }
-
-    void saveAudioDevice()
-    {
-        if (audioHost == nullptr || settings == nullptr)
-            return;
-        try
-        {
-            const auto xml = audioHost->stateXml();
-            if (xml.isEmpty())
-                settings->remove (audioDeviceKey);
-            else
-                settings->set (audioDeviceKey, xml.toStdString());
-        }
-        catch (const std::exception& error)
-        {
-            DBG ("Cannot save the audio device: " << error.what());
-        }
+        // Also delivers the engine's end-of-song notification; the studio
+        // runtime polls the tuner on its own timer.
+        controller->dispatchNotifications();
     }
 };
 
@@ -176,13 +154,9 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     s.appearance = std::make_unique<gc::persist::AppearanceSettings> (
         *s.settings, [theme = s.theme.get()] (AppearanceMode mode) { theme->apply (mode); });
 
-    // Playback and the audio device.
+    // Playback (the audio device belongs to the studio runtime below).
     s.executor = std::make_unique<app::ThreadPoolExecutor>();
     s.engine = std::make_unique<audio::PlaybackEngine>();
-    s.audioHost = std::make_unique<hosting::AudioHost> (*s.engine);
-    if (const auto error = s.audioHost->open (s.settings->getString (audioDeviceKey).value_or (juce::String())); error.isNotEmpty())
-        DBG ("Audio device: " << error);
-    s.audioOutput = std::make_unique<AudioHostOutput> (*s.audioHost);
 
     // The app controller with its worker.
     try
@@ -198,7 +172,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
         fail (juce::String::fromUTF8 (error.what()));
         return;
     }
-    s.controller->setAudioOutput (s.audioOutput.get());
+    s.gpu = std::make_unique<app::GpuSupport> (*s.controller, *s.executor, app::GpuSupport::Options {});
     s.controller->onReveal = [] (const juce::File& file) { file.revealToUser(); };
 
     // Commands and windows.
@@ -211,6 +185,12 @@ void GuitarCompanionApplication::initialise (const juce::String&)
             state->root->showImportChooser();
     };
     // Import from Web: the handler presents the sheet through the controller.
+
+    // The guitar studio: the audio host (opened from the saved device, the
+    // app's audio output), plug-ins, the studio hooks and the guitar window.
+    s.studio = std::make_unique<StudioRuntime> (*s.controller, *s.settings, *s.executor, s.commands.get());
+    if (s.studio->deviceError().isNotEmpty())
+        DBG ("Audio device: " << s.studio->deviceError());
 
 #if JUCE_MAC
     s.appleMenu.addCommandItem (&s.commands->commandManager(), showSettings);
@@ -228,7 +208,21 @@ void GuitarCompanionApplication::initialise (const juce::String&)
 
 #if GC_DEBUG_AUTOMATION
     if (s.flags.snapshotDir || s.flags.importAudio)
-        s.walkthrough = std::make_unique<DebugWalkthrough> (*s.controller, *s.theme, *s.mainWindow, s.flags, [] { quit(); });
+    {
+        DebugWalkthrough::Windows windows;
+        windows.guitar = [this]() -> juce::Component* {
+            state->studio->showGuitarWindow();
+            return state->studio->guitarWindow();
+        };
+        windows.closeGuitar = [this] { state->controller->setShowGuitarPanel (false); };
+        windows.settings = [this]() -> juce::Component* {
+            state->showSettings();
+            return state->settingsWindow.get();
+        };
+        windows.closeSettings = [this] { state->settingsWindow.reset(); };
+        s.walkthrough = std::make_unique<DebugWalkthrough> (*s.controller, *s.theme, *s.mainWindow, s.flags,
+                                                            [] { quit(); }, std::move (windows));
+    }
 #endif
 }
 
@@ -245,16 +239,11 @@ void GuitarCompanionApplication::shutdown()
     s.settingsWindow.reset();
     s.mainWindow.reset();
     s.root = nullptr;
+    s.studio.reset(); // ends a take, saves and closes the audio device, leaves the controller
     s.commands.reset();
     s.handler.reset();
-    if (s.controller != nullptr)
-        s.controller->setAudioOutput (nullptr);
+    s.gpu.reset(); // cancels a running install
     s.controller.reset(); // cancels running work and waits for it
-    s.saveAudioDevice();
-    s.audioOutput.reset();
-    if (s.audioHost != nullptr)
-        s.audioHost->close();
-    s.audioHost.reset();
     s.engine.reset();
     s.executor.reset();
     state.reset();
