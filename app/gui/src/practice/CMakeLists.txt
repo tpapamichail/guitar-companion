@@ -2,4 +2,7 @@
 target_sources(gc_ui PRIVATE
     PracticeFormat.cpp
     PracticeWidgets.cpp
-    WaveformView.cpp)
+    WaveformView.cpp
+    ChordLane.cpp
+    MetronomeLights.cpp
+    TempoKeyBar.cpp)

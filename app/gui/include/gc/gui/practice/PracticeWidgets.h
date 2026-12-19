@@ -51,8 +51,9 @@ public:
     IconButton (const juce::String& componentID, Glyph glyph);
 
     void setGlyph (Glyph glyph);
-    void setText (const juce::String& text);
-    const juce::String& text() const { return label; }
+    /** The text after the glyph (the button text). */
+    void setText (const juce::String& text) { setButtonText (text); }
+    juce::String text() const { return getButtonText(); }
     void setBordered (bool bordered);
     /** Theme colour of the glyph (default: primary text). */
     void setTint (ThemeColourIds colourId);
@@ -67,7 +68,6 @@ public:
 
 private:
     Glyph glyph;
-    juce::String label;
     bool isBordered = false;
     ThemeColourIds tint = primaryTextColourId;
     std::optional<juce::Colour> fixedTint;

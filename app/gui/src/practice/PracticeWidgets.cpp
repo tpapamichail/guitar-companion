@@ -270,19 +270,12 @@ juce::Colour red() { return juce::Colour (0xffff453a); }
 IconButton::IconButton (const juce::String& componentID, Glyph g) : juce::Button (componentID), glyph (std::move (g))
 {
     setComponentID (componentID);
+    setButtonText ({}); // Button's constructor uses the name as text
 }
 
 void IconButton::setGlyph (Glyph g)
 {
     glyph = std::move (g);
-    repaint();
-}
-
-void IconButton::setText (const juce::String& text)
-{
-    if (text == label)
-        return;
-    label = text;
     repaint();
 }
 
@@ -320,6 +313,7 @@ void IconButton::setFont (juce::Font f)
 
 int IconButton::idealWidth() const
 {
+    const auto label = getButtonText();
     const auto padding = isBordered ? 20 : 8;
     const auto glyphWidth = glyph ? static_cast<int> (std::ceil (glyphSize)) : 0;
     const auto gap = glyph && label.isNotEmpty() ? 5 : 0;
@@ -339,6 +333,7 @@ void IconButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool is
         colour = colour.withMultipliedAlpha (0.6f);
     g.setColour (colour);
 
+    const auto label = getButtonText();
     const auto glyphWidth = glyph ? glyphSize : 0.0f;
     const auto gap = glyph && label.isNotEmpty() ? 5.0f : 0.0f;
     const auto contentWidth = glyphWidth + gap + static_cast<float> (textWidth (font, label));
