@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gc/app/AppController.h"
+#include "gc/app/GpuSupport.h"
 #include "gc/hosting/AudioHost.h"
 #include "gc/persist/AppearanceSettings.h"
 #include "gc/persist/LanguageSettings.h"
@@ -24,6 +25,8 @@ struct SettingsContext
     hosting::AudioHost* audioHost = nullptr;
     /** Shows a folder or file in the file browser (default juce::File::revealToUser). */
     std::function<void (const juce::File&)> reveal;
+    /** "Install GPU support" (Windows/Linux packages); nullptr hides it. */
+    app::GpuSupport* gpu = nullptr;
 };
 
 /** Port of the Swift SettingsView (a grouped form): app language and
@@ -46,6 +49,9 @@ public:
 
     int preferredHeight() const;
 
+    /** Asks before the GPU download (default: an OK/Cancel alert); calls `proceed` to start it. */
+    std::function<void (std::function<void()> proceed)> confirmGpuInstall;
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
@@ -66,6 +72,8 @@ private:
     int layout (bool apply);
     static int wrappedLineCount (const juce::Label& label, int maxWidth);
     void reveal (const juce::File& file);
+    void refreshGpu();
+    void startGpuInstall();
 
     SettingsContext context;
     gc::Localization& localization;
@@ -85,6 +93,8 @@ private:
     juce::ComboBox backendBox, deviceBox;
     juce::HyperlinkButton modelsFolder;
     std::vector<ModelRow> modelRows;
+    juce::Label gpuLabel, gpuText;
+    juce::TextButton gpuInstall, gpuCancel;
 
     // Library
     juce::Label libraryTitle, libraryLabel;

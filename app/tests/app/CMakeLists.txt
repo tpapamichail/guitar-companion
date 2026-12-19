@@ -12,3 +12,6 @@ gc_tests_exact_float_compare(AppControllerTests.cpp AppControllerAnalysisTests.c
 # WP17: the guitar studio.
 target_sources(gc_tests PRIVATE StudioControllerTests.cpp)
 gc_tests_exact_float_compare(StudioControllerTests.cpp)
+
+# Install GPU support (plan §0.1).
+target_sources(gc_tests PRIVATE GpuSupportTests.cpp)

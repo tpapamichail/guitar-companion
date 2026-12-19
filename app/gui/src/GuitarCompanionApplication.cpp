@@ -1,6 +1,7 @@
 #include "gc/gui/GuitarCompanionApplication.h"
 
 #include "gc/app/AppController.h"
+#include "gc/app/GpuSupport.h"
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/AppWiring.h"
 #include "gc/gui/CommandRegistry.h"
@@ -56,6 +57,7 @@ struct GuitarCompanionApplication::State
     std::unique_ptr<app::ThreadPoolExecutor> executor;
     std::unique_ptr<audio::PlaybackEngine> engine;
     std::unique_ptr<app::AppController> controller;
+    std::unique_ptr<app::GpuSupport> gpu; // "Install GPU support" (Windows/Linux packages)
 
     std::unique_ptr<AppControllerCommands> handler;
     std::unique_ptr<CommandRegistry> commands;
@@ -76,7 +78,7 @@ struct GuitarCompanionApplication::State
         {
             SettingsContext context { *language, *appearance, controller.get(),
                                       studio != nullptr ? &studio->audioHost() : nullptr,
-                                      [] (const juce::File& file) { file.revealToUser(); } };
+                                      [] (const juce::File& file) { file.revealToUser(); }, gpu.get() };
             settingsWindow = std::make_unique<SettingsWindow> (std::move (context), [this] {
                 juce::MessageManager::callAsync ([this] { settingsWindow.reset(); });
             });
@@ -170,6 +172,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
         fail (juce::String::fromUTF8 (error.what()));
         return;
     }
+    s.gpu = std::make_unique<app::GpuSupport> (*s.controller, *s.executor, app::GpuSupport::Options {});
     s.controller->onReveal = [] (const juce::File& file) { file.revealToUser(); };
 
     // Commands and windows.
@@ -239,6 +242,7 @@ void GuitarCompanionApplication::shutdown()
     s.studio.reset(); // ends a take, saves and closes the audio device, leaves the controller
     s.commands.reset();
     s.handler.reset();
+    s.gpu.reset(); // cancels a running install
     s.controller.reset(); // cancels running work and waits for it
     s.engine.reset();
     s.executor.reset();

@@ -7,3 +7,6 @@ target_sources(gc_core PRIVATE
 
 # WP17: the guitar studio.
 target_sources(gc_core PRIVATE StudioController.cpp)
+
+# Install GPU support (plan §0.1).
+target_sources(gc_core PRIVATE GpuSupport.cpp)

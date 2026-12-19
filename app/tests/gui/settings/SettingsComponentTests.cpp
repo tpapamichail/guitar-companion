@@ -7,11 +7,14 @@
 #include <cmath>
 
 #include "app/AppControllerTestSupport.h"
+#include "app/GpuTestSupport.h"
 #include "gui/studio/StudioUiTestSupport.h"
 #include "hosting/TestAudioDevice.h"
 
 #include "gc/gui/GuitarCompanionApplication.h"
 #include "gc/gui/settings/SettingsComponent.h"
+#include "gc/gui/Snapshot.h"
+#include "gc/gui/Theme.h"
 
 using gc::test::child;
 using gc::test::click;
@@ -160,4 +163,114 @@ TEST_CASE ("Settings: long texts wrap instead of being squeezed", "[gui][setting
     // The look and feel draws a 26 px button's text at 15.6 px.
     auto& log = child<juce::TextButton> (*settings, "workerLog");
     CHECK (log.getWidth() >= textWidth (log.getButtonText(), 15.6f) + 24);
+}
+
+TEST_CASE ("Settings: the worker's CUDA device (cuda:0) is offered as the NVIDIA GPU", "[gui][settings]")
+{
+    SettingsFixture f;
+    f.worker->devices = { "cuda:0", "cpu" };
+    f.app().connectWorker();
+    f.executor.drain();
+    auto settings = f.make (true, false);
+    auto& device = child<juce::ComboBox> (*settings, "workerDevice");
+    REQUIRE (device.getNumItems() == 3);
+    CHECK (device.getItemText (2) == "NVIDIA GPU (CUDA)");
+}
+
+namespace
+{
+struct GpuSettingsFixture : SettingsFixture
+{
+    gc::test::PackagedRuntime runtime { gc::AppPaths::Platform::linuxOS };
+    bool driver = true;
+    int runs = 0;
+    std::unique_ptr<gc::app::GpuSupport> gpu;
+
+    GpuSettingsFixture()
+    {
+        gc::app::GpuSupport::Options options;
+        options.context = runtime.context();
+        options.nvidiaDriver = [this] { return driver; };
+        options.runner = [this] (const gc::process::ProcessSpec&, const gc::process::CancelToken&) {
+            ++runs;
+            return gc::process::ProcessResult {};
+        };
+        gpu = std::make_unique<gc::app::GpuSupport> (app(), executor, std::move (options));
+    }
+
+    std::unique_ptr<gc::gui::SettingsComponent> makeWithGpu()
+    {
+        gc::gui::SettingsContext context { language, appearance, &app(), nullptr, {} };
+        context.gpu = gpu.get();
+        auto component = std::make_unique<gc::gui::SettingsComponent> (context, strings);
+        component->confirmGpuInstall = [] (std::function<void()> proceed) { proceed(); };
+        component->setSize (520, component->preferredHeight());
+        return component;
+    }
+};
+} // namespace
+
+TEST_CASE ("Settings: Install GPU support runs the installer and shows its progress and result", "[gui][settings][gpu]")
+{
+    GpuSettingsFixture f;
+    auto settings = f.makeWithGpu();
+    auto& title = child<juce::Label> (*settings, "gpuLabel");
+    auto& install = child<juce::Button> (*settings, "gpuInstall");
+    auto& text = child<juce::Label> (*settings, "gpuText");
+    auto& cancel = child<juce::Button> (*settings, "gpuCancel");
+    CHECK (title.isVisible());
+    CHECK (title.getText() == "GPU support");
+    CHECK (install.isVisible());
+    CHECK (install.getButtonText() == juce::String::fromUTF8 ("Install GPU Support…"));
+    CHECK (text.getText().contains ("several GB"));
+    CHECK_FALSE (cancel.isVisible());
+    CHECK (install.getBottom() <= text.getY() + text.getHeight()); // laid out inside the section
+    const auto before = settings->preferredHeight();
+
+    click (install);
+    CHECK (f.gpu->state() == gc::app::GpuSupport::State::installing);
+    CHECK (text.getText().startsWith (juce::String::fromUTF8 ("Installing GPU support…")));
+    CHECK (cancel.isVisible());
+    CHECK_FALSE (install.isVisible());
+
+    f.executor.drain();
+    CHECK (f.runs == 1);
+    CHECK (f.gpu->state() == gc::app::GpuSupport::State::succeeded);
+    CHECK (text.getText() == "GPU support is installed. The AI engine restarts with it.");
+    CHECK_FALSE (cancel.isVisible());
+    CHECK (settings->preferredHeight() >= before - 40);
+}
+
+TEST_CASE ("Settings: without an NVIDIA driver GPU support is explained, not offered; macOS hides it", "[gui][settings][gpu]")
+{
+    GpuSettingsFixture f;
+    f.driver = false;
+    auto settings = f.makeWithGpu();
+    CHECK (child<juce::Label> (*settings, "gpuLabel").isVisible());
+    CHECK_FALSE (child<juce::Button> (*settings, "gpuInstall").isVisible());
+    CHECK (child<juce::Label> (*settings, "gpuText").getText().contains ("NVIDIA"));
+
+    auto plain = f.make (true, false); // no installer (macOS, development builds)
+    CHECK_FALSE (child<juce::Label> (*plain, "gpuLabel").isVisible());
+    CHECK_FALSE (child<juce::Button> (*plain, "gpuInstall").isVisible());
+}
+
+TEST_CASE ("Settings snapshots: GPU support offered and installing (en/el, light/dark)", "[.][snapshot-gpu]")
+{
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("GC_SNAPSHOT_DIR", {});
+    if (dir.isEmpty())
+        return;
+    for (auto* language : { "en", "el" })
+    {
+        GpuSettingsFixture f;
+        f.strings.setLanguage (language);
+        gc::gui::ThemeController theme;
+        auto settings = f.makeWithGpu();
+        gc::gui::writeThemedSnapshots (*settings, theme, juce::File (dir), juce::String ("settings-gpu-") + language);
+        click (child<juce::Button> (*settings, "gpuInstall"));
+        settings->setSize (520, settings->preferredHeight());
+        gc::gui::writeThemedSnapshots (*settings, theme, juce::File (dir), juce::String ("settings-gpu-installing-") + language);
+        f.gpu->cancel();
+        f.executor.drain();
+    }
 }
