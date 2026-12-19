@@ -8,3 +8,6 @@ worker/.venv/
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# JUCE port
+app/CMakeUserPresets.json
