@@ -1,0 +1,3 @@
+# Practice view (WP15): waveform, chord lane, tempo/key bar, loops, speed and pitch.
+target_sources(gc_ui PRIVATE
+    PracticeFormat.cpp)

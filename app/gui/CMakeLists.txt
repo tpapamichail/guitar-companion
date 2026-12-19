@@ -41,3 +41,7 @@ target_link_libraries(GuitarCompanion PRIVATE gc_ui)
 target_compile_definitions(GuitarCompanion PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_VERSION>")
+
+# Practice view, mixer and transport bar (WP15).
+add_subdirectory(src/practice)
+add_subdirectory(src/mixer)
