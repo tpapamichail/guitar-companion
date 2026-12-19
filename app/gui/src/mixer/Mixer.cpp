@@ -11,11 +11,22 @@ namespace
 {
 constexpr int padding = 16;
 constexpr int spacing = 12;
-constexpr int headerHeight = 28;
+constexpr int headerHeight = 24;
 constexpr int toggleHeight = 22;
 constexpr int spinnerSize = 14;
 
-const juce::Font titleFont() { return juce::FontOptions (17.0f, juce::Font::bold); }
+juce::Font titleFont() { return Typography::font (TextStyle::title3, FontWeight::semibold); }
+
+/** The header's leading glyphs: the disclosure chevron (12 pt column) and
+    "slider.vertical.3", 8 pt apart (Swift HStack(spacing: 8) + Label). */
+constexpr float headerGlyphWidth = 12.0f + 8.0f + 16.0f;
+juce::Path headerGlyph (juce::Rectangle<float> r, bool open)
+{
+    const auto cy = r.getCentreY();
+    auto p = practice::glyphs::chevron (juce::Rectangle<float> (r.getX(), cy - 6.0f, 12.0f, 12.0f).reduced (1.5f), open);
+    p.addPath (practice::glyphs::mixerSliders ({ r.getX() + 20.0f, cy - 8.0f, 16.0f, 16.0f }));
+    return p;
+}
 
 juce::String utf8 (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 
@@ -44,13 +55,11 @@ Mixer::Mixer (app::AppController& controller)
     expanded = ! app.focusMode(); // .onAppear { if focusMode { expanded = false } }
 
     header.setFont (titleFont());
-    header.setGlyphSize (12.0f);
+    header.setGlyphSize (headerGlyphWidth);
     header.onClick = [this] { setExpanded (! expanded); };
     mixButton.setBordered (true);
-    mixButton.setGlyph ([] (juce::Rectangle<float> r) { return practice::glyphs::chevron (r.reduced (2.0f), true); });
-    mixButton.setGlyphSize (12.0f);
-    mixButton.setGlyphTrailing (true);
-    mixButton.setFont (juce::FontOptions (13.5f));
+    mixButton.setMenuIndicator (practice::IconButton::MenuIndicator::badge);
+    mixButton.setFont (Typography::font (TextStyle::body));
     mixButton.onClick = [this] {
         mixMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&mixButton));
     };
@@ -155,7 +164,7 @@ void Mixer::refresh()
     }
 
     header.setText (gc::tr ("Mixer"));
-    header.setGlyph ([open = expanded] (juce::Rectangle<float> r) { return practice::glyphs::chevron (r, open); });
+    header.setGlyph ([open = expanded] (juce::Rectangle<float> r) { return headerGlyph (r, open); });
     const auto song = currentSong();
     mixButton.setText (mixer ? practice::mixMenuTitle (*mixer, song ? song->mixes : std::vector<SavedMix> {}) : juce::String());
 
@@ -250,7 +259,7 @@ void Mixer::resized()
     auto bounds = getLocalBounds().reduced (padding);
     auto top = bounds.removeFromTop (headerHeight);
     const auto menuWidth = juce::jmin (mixButton.idealWidth(), top.getWidth() / 2);
-    mixButton.setBounds (top.removeFromRight (menuWidth));
+    mixButton.setBounds (top.removeFromRight (menuWidth).withSizeKeepingCentre (menuWidth, 22));
     header.setBounds (top.withWidth (juce::jmin (header.idealWidth(), top.getWidth())));
     stabilizeSpinner = levelingSpinner = {};
     if (! expanded)

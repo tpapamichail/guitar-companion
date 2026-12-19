@@ -65,6 +65,9 @@ namespace Theme
         themed one, otherwise the light palette (components may be painted
         before the app installs its LookAndFeel, e.g. in tests). */
     juce::Colour colour (const juce::Component& component, ThemeColourIds id);
+    /** SwiftUI `Color.secondary.opacity (opacity)`: the translucent secondary
+        label colour with its alpha multiplied. */
+    juce::Colour secondary (const juce::Component& component, float opacity);
     /** The app's guitar glyph (SF Symbol "guitars" stand-in), fitted into `area`. */
     juce::Path guitarGlyph (juce::Rectangle<float> area);
 

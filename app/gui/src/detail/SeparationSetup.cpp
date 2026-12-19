@@ -1,5 +1,6 @@
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/detail/DetailViews.h"
 
 namespace gc::gui
@@ -89,7 +90,7 @@ juce::String modelNote (const worker::SeparationModel& model)
 EngineChoice::EngineChoice (app::AppController& controller) : app (controller)
 {
     setName ("EngineChoice");
-    title.setFont (juce::FontOptions (13.0f));
+    title.setFont (Typography::font (TextStyle::body));
     addAndMakeVisible (title);
     backend.setComponentID ("engine.backend");
     device.setComponentID ("engine.device");
@@ -186,7 +187,7 @@ public:
         const auto ink = Theme::colour (*this, inkColourId);
         const auto secondary = Theme::colour (*this, secondaryTextColourId);
         g.setColour (selected ? Theme::colour (*this, accentColourId).withAlpha (0.13f)
-                              : secondary.withAlpha (over && isEnabled() ? 0.12f : 0.07f));
+                              : secondary.withMultipliedAlpha (over && isEnabled() ? 0.12f : 0.07f));
         g.fillRoundedRectangle (bounds, 9.0f);
         if (selected)
         {
@@ -219,10 +220,10 @@ public:
         area.removeFromRight (6);
         auto text = area.withSizeKeepingCentre (area.getWidth(), 36);
         g.setColour (Theme::colour (*this, primaryTextColourId).withMultipliedAlpha (alpha));
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.setFont (Typography::font (TextStyle::body, FontWeight::semibold));
         g.drawFittedText (goalTitle (goal), text.removeFromTop (18), juce::Justification::centredLeft, 1, 0.8f);
         g.setColour (secondary.withMultipliedAlpha (alpha));
-        g.setFont (juce::FontOptions (11.5f));
+        g.setFont (Typography::font (TextStyle::caption));
         g.drawFittedText (subtitle, text, juce::Justification::centredLeft, 1, 0.9f);
     }
 
@@ -236,11 +237,13 @@ SeparationSetup::SeparationSetup (app::AppController& controller, Uuid songID, s
     : app (controller), song (songID), onCancel (std::move (cancelled)), status (controller), engine (controller)
 {
     setName ("SeparationSetup");
-    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-    for (auto* label : { &modeLabel, &qualityLabel, &modelStems, &note, &blocked, &privacy, &studioNote })
-        label->setFont (juce::FontOptions (13.0f));
-    modelName.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    presetName.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    title.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
+    for (auto* label : { &modeLabel, &qualityLabel, &modelStems })
+        label->setFont (Typography::font (TextStyle::body));
+    for (auto* label : { &note, &blocked, &privacy, &studioNote })
+        label->setFont (Typography::font (TextStyle::callout));
+    modelName.setFont (Typography::font (TextStyle::body, FontWeight::medium));
+    presetName.setFont (Typography::font (TextStyle::callout, FontWeight::medium));
     presetName.setJustificationType (juce::Justification::centredRight);
     note.setComponentID ("setup.note");
     blocked.setComponentID ("setup.blocked");
@@ -265,8 +268,9 @@ SeparationSetup::SeparationSetup (app::AppController& controller, Uuid songID, s
         goals.push_back (std::move (button));
     }
 
-    advanced.setComponentID ("setup.advanced");
-    Theme::setStyle (advanced, Theme::sidebarStyle);
+    // DisclosureGroup: a chevron (right, down when open) before the label.
+    advanced.setGlyphSize (10.0f);
+    advanced.setFont (Typography::font (TextStyle::body));
     advanced.onClick = [this] { setAdvancedOpen (! advancedOpen); };
     addChildComponent (advanced);
 
@@ -290,8 +294,12 @@ SeparationSetup::SeparationSetup (app::AppController& controller, Uuid songID, s
     }
     tiers.front()->setConnectedEdges (juce::Button::ConnectedOnRight);
 
-    separate.setComponentID ("setup.separate");
+    // .borderedProminent, .controlSize(.large), "wand.and.stars".
+    separate.setBordered (true);
     Theme::setStyle (separate, Theme::prominentStyle);
+    separate.setTint (onAccentTextColourId);
+    separate.setGlyphSize (15.0f);
+    separate.setFont (Typography::font (TextStyle::body));
     separate.onClick = [this] {
         if (const auto s = app.song (song); s && canSeparate())
             app.startSeparation (*s);
@@ -354,7 +362,7 @@ void SeparationSetup::relabel()
     mode.setTitle (gc::tr ("Stems")); // Swift Picker("Stems")
     qualityLabel.setText (gc::tr ("Quality"), juce::dontSendNotification);
     studioNote.setText (gc::tr ("Studio Quality combines several models and takes longer."), juce::dontSendNotification);
-    separate.setButtonText (gc::tr ("Separate"));
+    separate.setText (gc::tr ("Separate"));
     cancel.setButtonText (gc::tr ("Cancel"));
     privacy.setText (gc::tr ("Extract the original recorded parts locally on your computer. Nothing is uploaded."),
                      juce::dontSendNotification);
@@ -378,8 +386,8 @@ void SeparationSetup::update()
         button->repaint();
     }
 
-    advanced.setButtonText ((advancedOpen ? juce::String::fromUTF8 ("▾  ") : juce::String::fromUTF8 ("▸  "))
-                            + gc::tr ("Advanced settings"));
+    advanced.setText (gc::tr ("Advanced settings"));
+    advanced.setGlyph ([open = advancedOpen] (juce::Rectangle<float> r) { return practice::glyphs::chevron (r, open); });
 
     mode.clear (juce::dontSendNotification);
     for (size_t i = 0; i < modes.size(); ++i)
@@ -415,7 +423,7 @@ void SeparationSetup::update()
     for (const auto& model : selection.unavailableModels (app.mode()))
     {
         auto label = std::make_unique<juce::Label>();
-        label->setFont (juce::FontOptions (11.5f));
+        label->setFont (Typography::font (TextStyle::caption));
         label->setJustificationType (juce::Justification::topLeft);
         label->setMinimumHorizontalScale (1.0f);
         label->setText (gc::tr ("{1} needs the model converter. Run scripts/setup-worker.sh to install it.",
@@ -481,7 +489,7 @@ int SeparationSetup::layoutFor (int width)
             ++visibleGoals;
         }
         y += 2 * 68 + 8 + spacing;
-        place (advanced, 26, padding - 6, juce::jmin (inner, 260));
+        place (advanced, 26, padding - 4, juce::jmin (inner, advanced.idealWidth()));
         if (advancedOpen)
         {
             y += 8;
@@ -496,7 +504,7 @@ int SeparationSetup::layoutFor (int width)
                 for (auto& button : tiers)
                     if (button->isVisible())
                     {
-                        const auto w = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), button->getButtonText()) + 28;
+                        const auto w = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body), button->getButtonText()) + 28;
                         button->setBounds (x, y, w, 26);
                         x += w;
                     }
@@ -531,8 +539,8 @@ int SeparationSetup::layoutFor (int width)
             place (note, h);
             y += spacing;
         }
-        const auto buttonWidth = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (14.0f), separate.getButtonText()) + 48;
-        separate.setBounds (padding, y, juce::jmax (130, buttonWidth), 34);
+        const auto buttonWidth = separate.idealWidth() + 16; // .padding(.horizontal, 8)
+        separate.setBounds (padding, y + 3, buttonWidth, 28);
         auto right = separate.getRight() + 10;
         if (cancel.isVisible())
         {

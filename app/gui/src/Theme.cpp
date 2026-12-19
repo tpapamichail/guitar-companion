@@ -18,7 +18,7 @@ Palette Palette::light()
 {
     Palette p;
     p.isDark = false;
-    p.window = juce::Colour (0xfff1f1f1);
+    p.window = juce::Colour (0xfff1f1f0);
     p.toolbar = juce::Colour (0xffececec);
     p.sidebar = juce::Colour (0xffe5e5e5);
     p.content = juce::Colour (0xffffffff);
@@ -43,7 +43,7 @@ Palette Palette::dark()
 {
     Palette p;
     p.isDark = true;
-    p.window = juce::Colour (0xff262626);
+    p.window = juce::Colour (0xff28282b);
     p.toolbar = juce::Colour (0xff323232);
     p.sidebar = juce::Colour (0xff282828);
     p.content = juce::Colour (0xff1e1e1e);
@@ -90,6 +90,11 @@ bool Theme::resolvesToDark (AppearanceMode mode, bool systemIsDark)
         case AppearanceMode::system: return systemIsDark;
     }
     return systemIsDark;
+}
+
+juce::Colour Theme::secondary (const juce::Component& component, float opacity)
+{
+    return colour (component, secondaryTextColourId).withMultipliedAlpha (opacity);
 }
 
 juce::Path Theme::guitarGlyph (juce::Rectangle<float> area)

@@ -1,4 +1,5 @@
 #include "gc/gui/practice/SavedLoops.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/support/Localization.h"
@@ -7,8 +8,8 @@ namespace gc::gui
 {
 namespace
 {
-const juce::Font headlineFont() { return juce::FontOptions (14.0f, juce::Font::bold); }
-const juce::Font captionFont() { return juce::FontOptions (11.0f); }
+const juce::Font headlineFont() { return Typography::font (TextStyle::body, FontWeight::semibold); }
+const juce::Font captionFont() { return Typography::font (TextStyle::caption); }
 constexpr int headerHeight = 24;
 
 juce::String utf8 (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
@@ -40,11 +41,11 @@ public:
           remove ("savedLoop." + juce::String (index) + ".delete", practice::glyphs::trash)
     {
         activate.setTint (accentColourId);
-        activate.setFont (juce::FontOptions (13.5f));
+        activate.setFont (Typography::font (TextStyle::body));
         rename.setTint (secondaryTextColourId);
         remove.setTint (secondaryTextColourId);
         name.setComponentID ("savedLoop." + juce::String (index) + ".name");
-        name.setFont (juce::FontOptions (13.5f));
+        name.setFont (Typography::font (TextStyle::body));
         for (juce::Component* child : std::initializer_list<juce::Component*> { &activate, &rename, &remove })
             addAndMakeVisible (child);
         addChildComponent (name);

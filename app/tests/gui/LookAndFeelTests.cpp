@@ -124,3 +124,19 @@ TEST_CASE ("Menus highlight the hovered item in the selection blue with white te
     CHECK (near (image.getPixelAt (100, 12), Palette::light().selection, 4));
     CHECK (countNear (image, juce::Colours::white, 30) > 10);
 }
+
+TEST_CASE ("Linear progress bars are a thin grey capsule filled with the tint", "[gui][lookandfeel]")
+{
+    // macOS ProgressView(value:): a 6 pt capsule, track #f2f2f2 on a white card, tint fill.
+    GcLookAndFeel laf;
+    laf.setPalette (Palette::light());
+    double value = 0.5;
+    juce::ProgressBar bar (value);
+    bar.setPercentageDisplay (false);
+    bar.setSize (200, 6);
+    auto image = render (bar, laf, juce::Colours::white);
+    CHECK (near (image.getPixelAt (150, 3), juce::Colour (0xfff2f2f2), 4));
+    CHECK (near (image.getPixelAt (50, 3), Theme::accent(), 10));
+    // No frame: the ends are rounded off into the background.
+    CHECK (image.getPixelAt (0, 0).getBrightness() > 0.85f);
+}

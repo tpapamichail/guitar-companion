@@ -1,4 +1,5 @@
 #include "gc/gui/detail/ViewSlots.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 
@@ -24,7 +25,7 @@ void SlotPlaceholder::paint (juce::Graphics& g)
     g.setColour (Theme::colour (*this, separatorColourId));
     g.fillPath (dashed);
     g.setColour (Theme::colour (*this, secondaryTextColourId));
-    g.setFont (juce::FontOptions (12.0f));
+    g.setFont (Typography::font (TextStyle::caption));
     g.drawText (slotName, getLocalBounds(), juce::Justification::centred);
 }
 

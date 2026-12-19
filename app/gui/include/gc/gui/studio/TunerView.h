@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gc/app/StudioController.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/gui/studio/StudioWidgets.h"
 #include "gc/support/Localization.h"
 
@@ -34,7 +35,9 @@ private:
     app::StudioController& studio;
     juce::Label note, octave, centsLabel, frequencyLabel, stringLabel, message, referenceLabel;
     CentsGauge gauge;
-    juce::TextButton referenceDown { juce::String::fromUTF8 ("\xe2\x88\x92") }, referenceUp { "+" };
+    practice::Stepper referenceStepper { "reference" }; // referenceUp / referenceDown
+    juce::Button& referenceDown = referenceStepper.downButton();
+    juce::Button& referenceUp = referenceStepper.upButton();
     bool hasReading = false;
 };
 } // namespace gc::gui

@@ -27,7 +27,7 @@ private:
     app::AppController& app;
     juce::String value;
     practice::IconButton reset;
-    juce::TextButton down, up;
+    practice::Stepper stepper { "pitch" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PitchControl)
 };

@@ -1,5 +1,6 @@
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/detail/DetailViews.h"
 
 namespace gc::gui
@@ -14,6 +15,11 @@ ExportMenu::ExportMenu (app::AppController& controller, Dialogs& dialogsToUse, U
     : app (controller), dialogs (dialogsToUse), song (songID)
 {
     setName ("ExportMenu");
+    // A bordered pull-down: "square.and.arrow.up", the label and the tinted badge.
+    exportButton.setBordered (true);
+    exportButton.setFont (Typography::font (TextStyle::body));
+    exportButton.setGlyphSize (15.0f);
+    exportButton.setMenuIndicator (practice::IconButton::MenuIndicator::badge);
     exportButton.onClick = [this] {
         menu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&exportButton),
                               [safe = juce::Component::SafePointer<ExportMenu> (this)] (int result) {
@@ -26,7 +32,7 @@ ExportMenu::ExportMenu (app::AppController& controller, Dialogs& dialogsToUse, U
     app.addListener (this);
     gc::Localization::shared().addListener (this);
     appControllerChanged();
-    setSize (100, 28);
+    setSize (exportButton.idealWidth(), 24);
 }
 
 ExportMenu::~ExportMenu()
@@ -35,7 +41,11 @@ ExportMenu::~ExportMenu()
     app.removeListener (this);
 }
 
-void ExportMenu::languageChanged() { exportButton.setButtonText (gc::tr ("Export")); }
+void ExportMenu::languageChanged()
+{
+    exportButton.setText (gc::tr ("Export"));
+    setSize (exportButton.idealWidth(), getHeight());
+}
 
 void ExportMenu::appControllerChanged()
 {

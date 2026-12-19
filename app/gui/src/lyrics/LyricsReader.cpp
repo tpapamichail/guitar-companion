@@ -1,4 +1,5 @@
 #include "gc/gui/lyrics/LyricsReader.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
@@ -19,10 +20,11 @@ juce::String utf8 (const std::string& text) { return juce::String::fromUTF8 (tex
 
 juce::Font rowFont (float size, bool combined)
 {
-    return juce::Font (juce::FontOptions (size, combined ? juce::Font::plain : juce::Font::bold));
+    // .font(.system(size:, weight: combined ? .medium : .bold)): sizes are points.
+    return Typography::font (size, combined ? FontWeight::medium : FontWeight::bold);
 }
 
-juce::Font timeFont() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)); }
+juce::Font timeFont() { return Typography::font (TextStyle::caption); } // .caption.monospacedDigit()
 } // namespace
 
 /** The rows: laid out once per width, painted, clickable. */
@@ -58,7 +60,7 @@ public:
     {
         const auto size = fontSize();
         const auto font = rowFont (size, owner.combined);
-        const auto chordFont = juce::Font (juce::FontOptions (size * 0.85f, juce::Font::bold));
+        const auto chordFont = Typography::font (size * 0.85f, FontWeight::bold);
         rows.clear();
         rows.resize (owner.lines.size());
         float y = 0;
@@ -167,7 +169,7 @@ public:
         const auto accent = Theme::colour (o, accentColourId);
         const auto size = fontSize();
         const auto font = rowFont (size, o.combined);
-        const auto chordFont = juce::Font (juce::FontOptions (size * 0.85f, juce::Font::bold));
+        const auto chordFont = Typography::font (size * 0.85f, FontWeight::bold);
         const auto clip = g.getClipBounds();
 
         for (std::size_t i = 0; i < rows.size(); ++i)
@@ -266,6 +268,7 @@ LyricsReader::LyricsReader (app::AppController& c, std::vector<Lyrics::Line> r, 
     addAndMakeVisible (scroller);
 
     followButton.setComponentID ("autoScroll");
+    Theme::setStyle (followButton, Theme::switchStyle); // .toggleStyle(.switch).controlSize(.small)
     followButton.setToggleState (true, juce::dontSendNotification);
     followButton.onClick = [this] {
         if (follows())
@@ -386,10 +389,10 @@ void LyricsReader::resized()
     auto header = area.removeFromTop (headerHeight);
     if (synced)
     {
-        const auto width = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (13.0f)),
+        const auto width = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body),
                                                                      followButton.getButtonText())
-                           + 34;
-        followButton.setBounds (header.removeFromRight (width).withSizeKeepingCentre (width, 22));
+                           + 40;
+        followButton.setBounds (header.removeFromRight (width).withSizeKeepingCentre (width, 18));
     }
     scroller.setBounds (area);
     content->layoutRows (std::max (1, scroller.getMaximumVisibleWidth()));
@@ -419,7 +422,7 @@ void LyricsReader::paint (juce::Graphics& g)
             if (cue.current)
                 if (const auto reading = cue.current->chord.secondaryName (gc::Localization::shared().language().toStdString()))
                 {
-                    const auto readingFont = juce::Font (juce::FontOptions (13.0f));
+                    const auto readingFont = Typography::font (TextStyle::body);
                     const auto text = utf8 (*reading);
                     const auto readingWidth = juce::GlyphArrangement::getStringWidth (readingFont, text) + 4;
                     g.setColour (Theme::colour (*this, secondaryTextColourId));
@@ -430,7 +433,7 @@ void LyricsReader::paint (juce::Graphics& g)
         }
     }
     g.setColour (Theme::colour (*this, secondaryTextColourId));
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (Typography::font (TextStyle::body));
     g.drawText (hint(), header, juce::Justification::centredLeft, true);
 }
 } // namespace gc::gui

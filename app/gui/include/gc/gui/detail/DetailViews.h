@@ -5,6 +5,7 @@
 #include "gc/gui/detail/ViewSlots.h"
 #include "gc/gui/library/Dialogs.h"
 #include "gc/gui/library/LibraryViews.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/support/Localization.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -84,7 +85,9 @@ private:
     bool ready = false;
     juce::Label title, modeLabel, qualityLabel, modelName, modelStems, studioNote, note, presetName, blocked, privacy;
     std::vector<std::unique_ptr<GoalButton>> goals;
-    juce::TextButton advanced, separate, cancel;
+    practice::IconButton advanced { "setup.advanced", {} };
+    practice::IconButton separate { "setup.separate", practice::glyphs::wand };
+    juce::TextButton cancel;
     juce::ComboBox mode;
     std::vector<std::unique_ptr<juce::TextButton>> tiers;
     std::vector<std::unique_ptr<juce::Label>> unavailable;
@@ -174,7 +177,7 @@ private:
     app::AppController& app;
     Dialogs& dialogs;
     Uuid song;
-    juce::TextButton exportButton;
+    practice::IconButton exportButton { "detail.exportButton", practice::glyphs::share };
 };
 
 // MARK: Song info

@@ -51,6 +51,9 @@ TEST_CASE ("PitchControl: the stepper moves by semitones within ±12", "[gui][pr
     auto& down = require<juce::Button> (pitch, "pitchDown");
     auto& reset = require<juce::Button> (pitch, "pitchReset");
     CHECK_FALSE (reset.isVisible());
+    // Swift: a stacked NSStepper and a .link "Reset".
+    CHECK (up.getBottom() <= down.getY());
+    CHECK (dynamic_cast<gc::gui::practice::IconButton&> (reset).tintId() == gc::gui::linkColourId);
 
     press (up);
     CHECK (f.app().practice().pitchSemitones == 1.0f);

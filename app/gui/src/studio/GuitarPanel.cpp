@@ -1,5 +1,7 @@
 #include "gc/gui/studio/GuitarPanel.h"
+#include "gc/gui/Typography.h"
 
+#include "gc/gui/Icons.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/StudioFormat.h"
 
@@ -14,7 +16,6 @@ constexpr int outer = 16, cardPadding = 16, spacing = 12;
 constexpr int headerHeight = 28, meterHeight = 14, disclosureHeight = 24, pickerHeight = 28;
 constexpr int toneHeight = 34, knobHeight = 22, knobSpacing = 9, minimumTitleWidth = 92, valueWidth = 52;
 constexpr int bufferSizes[] = { 64, 128, 256, 512, 1024 };
-constexpr const char* toneIds[] = { "tone.clean", "tone.crunch", "tone.lead" };
 constexpr const char* toneNames[] = { "Clean", "Crunch", "Lead" };
 constexpr double nudgeLimit = 200;
 
@@ -47,7 +48,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     };
     addAndMakeVisible (inputSwitch);
     makeLabel (latencyLabel, "latency", true).setJustificationType (juce::Justification::centredRight);
-    latencyLabel.setFont (juce::FontOptions (13.0f));
+    latencyLabel.setFont (Typography::font (TextStyle::body));
     addChildComponent (meter);
     addAndMakeVisible (tuner);
 
@@ -78,7 +79,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     };
 
     ampTitle.setComponentID ("ampTitle");
-    ampTitle.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    ampTitle.setFont (Typography::font (TextStyle::body, FontWeight::semibold));
     ampTitle.setBorderSize ({});
     addAndMakeVisible (ampTitle);
     monitorSwitch.setComponentID ("monitor");
@@ -94,7 +95,6 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     for (size_t i = 0; i < toneButtons.size(); ++i)
     {
         auto& button = toneButtons[i];
-        button.setComponentID (toneIds[i]);
         button.setToggleable (true); // a screen reader announces the selected tone (Swift `.isSelected`)
         button.onClick = [this, i] { studio.applyTone (RigSettings::allPresets[i]); };
         addAndMakeVisible (button);
@@ -130,7 +130,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
 
     pluginDisclosure.setComponentID ("pluginDisclosure");
     makeLabel (pluginLabel, "pluginLabel");
-    makeLabel (pluginStatus, "pluginStatus", true).setFont (juce::FontOptions (11.5f));
+    makeLabel (pluginStatus, "pluginStatus", true).setFont (Typography::font (TextStyle::caption));
     pluginStatus.setJustificationType (juce::Justification::topLeft);
     pluginBox.setComponentID ("plugin");
     pluginBox.onChange = [this] {
@@ -153,19 +153,14 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     recordingDisclosure.setComponentID ("recordingDisclosure");
     makeLabel (nudgeTitle, "nudgeTitle");
     makeLabel (nudgeValue, "nudge").setJustificationType (juce::Justification::centredRight);
-    makeLabel (nudgeHelp, "nudgeHelp", true).setFont (juce::FontOptions (11.5f));
+    makeLabel (nudgeHelp, "nudgeHelp", true).setFont (Typography::font (TextStyle::caption));
     nudgeHelp.setJustificationType (juce::Justification::topLeft);
-    nudgeDown.setComponentID ("nudgeDown");
-    nudgeUp.setComponentID ("nudgeUp");
-    nudgeDown.setConnectedEdges (juce::Button::ConnectedOnRight);
-    nudgeUp.setConnectedEdges (juce::Button::ConnectedOnLeft);
     const auto nudge = [this] (double delta) {
         auto s = studio.settings();
         s.latencyNudgeMS = std::clamp (s.latencyNudgeMS + delta, -nudgeLimit, nudgeLimit);
         studio.setSettings (s);
     };
-    nudgeDown.onClick = [nudge] { nudge (-1); };
-    nudgeUp.onClick = [nudge] { nudge (1); };
+    nudgeStepper.onStep = [nudge] (int step) { nudge (step); };
 
     for (auto* disclosure : { &deviceDisclosure, &pluginDisclosure, &recordingDisclosure })
     {
@@ -176,7 +171,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
         addAndMakeVisible (*disclosure);
     }
     for (auto* c : std::initializer_list<juce::Component*> { &deviceBox, &channelBox, &bufferBox, &pluginBox,
-                                                              &showPluginButton, &scanButton, &nudgeDown, &nudgeUp })
+                                                              &showPluginButton, &scanButton, &nudgeStepper })
         addChildComponent (*c);
 
     studio.addListener (this);
@@ -197,7 +192,7 @@ juce::Label& GuitarPanel::makeLabel (juce::Label& label, const juce::String& id,
 {
     label.setComponentID (id);
     label.setBorderSize ({});
-    label.setFont (juce::FontOptions (13.0f));
+    label.setFont (Typography::font (TextStyle::body));
     label.getProperties().set ("secondary", secondary);
     label.setInterceptsMouseClicks (false, false);
     addChildComponent (label);
@@ -255,7 +250,7 @@ void GuitarPanel::relabel()
     bufferBox.setTitle (gc::tr ("Buffer"));
     pluginBox.setTitle (gc::tr ("Effect"));
     for (size_t i = 0; i < toneButtons.size(); ++i)
-        toneButtons[i].setTitle (gc::tr (toneNames[i])); // the text adds a check mark
+        toneButtons[i].setTitle (gc::tr (toneNames[i]));
     nudgeDown.setTitle (gc::tr ("{1}: decrease", gc::tr ("Latency correction")));
     nudgeUp.setTitle (gc::tr ("{1}: increase", gc::tr ("Latency correction")));
     pluginDisclosure.setButtonText (gc::tr ("Effect Plug-in"));
@@ -276,21 +271,6 @@ void GuitarPanel::lookAndFeelChanged()
             label->setColour (juce::Label::textColourId,
                               Theme::colour (*this, (bool) label->getProperties()["secondary"] ? secondaryTextColourId
                                                                                                  : primaryTextColourId));
-    for (auto& button : toneButtons)
-    {
-        button.setColour (juce::TextButton::buttonColourId, Theme::colour (*this, secondaryTextColourId).withAlpha (0.12f));
-        button.setColour (juce::TextButton::buttonOnColourId, Theme::colour (*this, accentColourId).withAlpha (0.22f));
-        button.setColour (juce::TextButton::textColourOffId, Theme::colour (*this, primaryTextColourId));
-        button.setColour (juce::TextButton::textColourOnId, Theme::colour (*this, inkColourId));
-    }
-    std::vector<juce::Slider*> sliders { &delayTimeSlider };
-    for (auto& knob : knobs)
-        sliders.push_back (knob.slider.get());
-    for (auto* slider : sliders)
-    {
-        slider->setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withAlpha (0.25f));
-        slider->setColour (juce::Slider::thumbColourId, Theme::colour (*this, inkColourId));
-    }
     repaint();
 }
 
@@ -361,8 +341,7 @@ void GuitarPanel::refresh()
     {
         const bool selected = active == RigSettings::allPresets[i];
         toneButtons[i].setToggleState (selected, juce::dontSendNotification);
-        toneButtons[i].setButtonText ((selected ? juce::String::fromUTF8 ("\xe2\x9c\x93 ") : juce::String())
-                                      + gc::tr (toneNames[i]));
+        toneButtons[i].setButtonText (gc::tr (toneNames[i])); // the check mark is painted
     }
 
     const bool delayOn = s.delayMix > 0;
@@ -399,7 +378,7 @@ void GuitarPanel::refresh()
     nudgeValue.setText (StudioFormat::signedMilliseconds (s.latencyNudgeMS), juce::dontSendNotification);
     nudgeDown.setEnabled (s.latencyNudgeMS > -nudgeLimit);
     nudgeUp.setEnabled (s.latencyNudgeMS < nudgeLimit);
-    for (auto* c : std::initializer_list<juce::Component*> { &nudgeTitle, &nudgeValue, &nudgeHelp, &nudgeDown, &nudgeUp })
+    for (auto* c : std::initializer_list<juce::Component*> { &nudgeTitle, &nudgeValue, &nudgeHelp, &nudgeStepper })
         c->setVisible (recordingOpen);
 
     if (getWidth() > 0 && getHeight() != preferredHeight())
@@ -530,10 +509,9 @@ int GuitarPanel::layout (int width, bool apply)
     {
         y += 6;
         juce::Rectangle<int> row (x + 16, y, w - 16, pickerHeight);
-        auto stepper = row.removeFromRight (56).withSizeKeepingCentre (56, 22);
-        place (nudgeDown, stepper.removeFromLeft (28));
-        place (nudgeUp, stepper);
-        row.removeFromRight (8);
+        place (nudgeStepper, row.removeFromRight (practice::Stepper::preferredWidth)
+                                 .withSizeKeepingCentre (practice::Stepper::preferredWidth, practice::Stepper::preferredHeight));
+        row.removeFromRight (6);
         place (nudgeValue, row.removeFromRight (70));
         place (nudgeTitle, row);
         y += pickerHeight + 4;
@@ -550,8 +528,9 @@ void GuitarPanel::paint (juce::Graphics& g)
     paintCard (g, *this, ampCard, false);
 
     g.setColour (Theme::colour (*this, inkColourId));
-    g.fillPath (Theme::guitarGlyph (juce::Rectangle<float> ((float) inputCard.getX() + cardPadding,
-                                                            (float) inputCard.getY() + cardPadding + 2, 22, 24)));
+    // Image(systemName: "guitars").font(.title2)
+    drawIcon (g, Icon::guitars,
+              juce::Rectangle<float> ((float) inputCard.getX() + cardPadding, (float) inputCard.getY() + cardPadding + 3, 24, 22), 1.4f);
     g.setColour (Theme::colour (*this, primaryTextColourId));
     g.fillPath (speakerGlyph (juce::Rectangle<float> ((float) ampCard.getX() + cardPadding,
                                                       (float) ampCard.getY() + cardPadding + 6, 14, 16)));

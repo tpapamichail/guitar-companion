@@ -1,5 +1,9 @@
 #include "gc/gui/focus/FocusMode.h"
 
+#include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
+#include "gc/gui/practice/PracticeWidgets.h"
+
 namespace gc::gui
 {
 FocusMetrics FocusMetrics::forMode (bool focusMode)
@@ -38,10 +42,32 @@ FocusModeButton::~FocusModeButton()
 
 void FocusModeButton::clicked() { controller.setFocusMode (! controller.focusMode()); }
 
+namespace
+{
+    constexpr float iconSize = 14.0f;
+    constexpr float iconGap = 6.0f;
+} // namespace
+
 int FocusModeButton::preferredWidth() const
 {
-    const auto font = juce::Font (juce::FontOptions (14.0f));
-    return juce::GlyphArrangement::getStringWidthInt (font, getButtonText()) + 28;
+    const auto font = Typography::font (TextStyle::body);
+    return juce::GlyphArrangement::getStringWidthInt (font, getButtonText()) + static_cast<int> (iconSize + iconGap) + 22;
+}
+
+void FocusModeButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool isButtonDown)
+{
+    getLookAndFeel().drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), isMouseOverButton,
+                                           isButtonDown);
+    const auto font = Typography::font (TextStyle::body);
+    const auto text = getButtonText();
+    const auto textWidth = juce::GlyphArrangement::getStringWidth (font, text);
+    auto content = getLocalBounds().toFloat().withSizeKeepingCentre (iconSize + iconGap + textWidth, (float) getHeight());
+    g.setColour (Theme::colour (*this, primaryTextColourId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.45f));
+    const auto icon = content.removeFromLeft (iconSize).withSizeKeepingCentre (iconSize, iconSize);
+    g.fillPath (controller.focusMode() ? practice::glyphs::sidebar (icon) : practice::glyphs::expand (icon.reduced (1.0f)));
+    content.removeFromLeft (iconGap);
+    g.setFont (font);
+    g.drawText (text, content.expanded (2.0f, 0.0f), juce::Justification::centredLeft, false);
 }
 
 void FocusModeButton::appControllerChanged() { update(); }

@@ -139,7 +139,7 @@ void WaveformView::paint (juce::Graphics& g)
     juce::Path clip;
     clip.addRoundedRectangle (bounds, 8.0f);
     g.reduceClipRegion (clip);
-    g.setColour (secondary.withAlpha (0.10f));
+    g.setColour (secondary.withMultipliedAlpha (0.10f));
     g.fillRect (bounds);
 
     const auto x = [&] (double time) { return static_cast<float> (width * time / songDuration); };
@@ -164,7 +164,7 @@ void WaveformView::paint (juce::Graphics& g)
             else
                 unplayed.add (bar);
         }
-        g.setColour (secondary.withAlpha (0.55f));
+        g.setColour (secondary.withMultipliedAlpha (0.55f));
         g.fillRectList (unplayed);
         g.setColour (accent);
         g.fillRectList (played);
@@ -190,9 +190,9 @@ void WaveformView::paint (juce::Graphics& g)
                 else
                     ticks.add ({ bx, 0.0f, 1.0f, 4.0f });
             }
-            g.setColour (secondary.withAlpha (0.5f));
+            g.setColour (secondary.withMultipliedAlpha (0.5f));
             g.fillRectList (ticks);
-            g.setColour (secondary.withAlpha (0.9f));
+            g.setColour (secondary.withMultipliedAlpha (0.9f));
             g.fillRectList (bars);
         }
     }

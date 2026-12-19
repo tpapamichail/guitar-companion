@@ -1,4 +1,5 @@
 #include "gc/gui/studio/TakesView.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/StudioFormat.h"
@@ -69,7 +70,7 @@ RecordButton::~RecordButton()
 
 int RecordButton::idealWidth() const
 {
-    const juce::Font font (juce::FontOptions (13.5f, juce::Font::bold));
+    const juce::Font font (Typography::font (TextStyle::body, FontWeight::semibold));
     const auto widest = std::max (juce::GlyphArrangement::getStringWidthInt (font, gc::tr ("Record")),
                                   juce::GlyphArrangement::getStringWidthInt (font, gc::tr ("Stop Recording")));
     return widest + 52;
@@ -88,7 +89,7 @@ void RecordButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isButt
     g.setColour (fill.withMultipliedAlpha (alpha));
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    const juce::Font font (juce::FontOptions (13.5f, juce::Font::bold));
+    const juce::Font font (Typography::font (TextStyle::body, FontWeight::semibold));
     const auto textWidth = juce::GlyphArrangement::getStringWidth (font, getButtonText());
     const auto contentWidth = 14.0f + 6.0f + textWidth;
     auto content = bounds.withSizeKeepingCentre (contentWidth, bounds.getHeight());
@@ -140,8 +141,8 @@ public:
         mute.onClick = [this] {
             view.update (take.id, [] (Take& edited) { edited.isMuted = ! edited.isMuted; });
         };
-        name.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-        details.setFont (juce::FontOptions (11.5f));
+        name.setFont (Typography::font (TextStyle::body, FontWeight::medium));
+        details.setFont (Typography::font (TextStyle::caption));
         for (auto* l : { &name, &details })
         {
             l->setBorderSize ({});
@@ -187,7 +188,7 @@ public:
     {
         name.setColour (juce::Label::textColourId, Theme::colour (*this, primaryTextColourId));
         details.setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
-        volume.setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withAlpha (0.25f));
+        volume.setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.25f));
         volume.setColour (juce::Slider::thumbColourId, Theme::colour (*this, inkColourId));
     }
 
@@ -224,10 +225,10 @@ TakesView::TakesView (app::AppController& appController, app::StudioController& 
     count.setComponentID ("takeCount");
     savingLabel.setComponentID ("takeSaving");
     emptyLabel.setComponentID ("takesEmpty");
-    count.setFont (juce::FontOptions (17.0f, juce::Font::bold));
-    savingLabel.setFont (juce::FontOptions (12.0f));
+    count.setFont (Typography::font (TextStyle::title3, FontWeight::semibold));
+    savingLabel.setFont (Typography::font (TextStyle::caption));
     savingLabel.setJustificationType (juce::Justification::centredRight);
-    emptyLabel.setFont (juce::FontOptions (13.0f));
+    emptyLabel.setFont (Typography::font (TextStyle::body));
     emptyLabel.setJustificationType (juce::Justification::topLeft);
     for (auto* l : { &count, &savingLabel, &emptyLabel })
     {
@@ -404,7 +405,7 @@ void TakesView::resized()
     recordButton.setBounds (top.removeFromRight (recordWidth).withSizeKeepingCentre (recordWidth, 28));
     top.removeFromRight (10);
     savingLabel.setBounds (top.removeFromRight (130));
-    const auto headerWidth = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (17.0f, juce::Font::bold),
+    const auto headerWidth = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::title3, FontWeight::semibold),
                                                                          header.getButtonText()) + 24;
     header.setBounds (top.removeFromLeft (std::min (headerWidth, top.getWidth())));
     count.setBounds (top.removeFromLeft (40));

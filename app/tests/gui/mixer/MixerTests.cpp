@@ -158,3 +158,19 @@ TEST_CASE ("Mixer: collapses to its header; starts collapsed in focus mode", "[g
     gc::gui::Mixer focused (f.app());
     CHECK_FALSE (focused.isExpanded());
 }
+
+TEST_CASE ("Mixer: the Swift look — badge pull-down, compact rows", "[gui][mixer]")
+{
+    LoadedSongFixture f (sixStems);
+    gc::gui::Mixer mixer (f.app());
+    mixer.setSize (900, mixer.preferredHeight (900));
+    auto& mix = require<gc::gui::practice::IconButton> (mixer, "mixMenu");
+    CHECK (mix.menuIndicator() == gc::gui::practice::IconButton::MenuIndicator::badge);
+    // ChannelStrip: 30 pt mute/solo buttons with .padding(.vertical, 1).
+    CHECK (gc::gui::ChannelStrip::preferredHeight == 32);
+    auto* first = mixer.strip (StemKind::guitar);
+    auto* second = mixer.strip (mixer.stripOrder()[1]);
+    REQUIRE (first != nullptr);
+    REQUIRE (second != nullptr);
+    CHECK (second->getY() - first->getBottom() == 12); // VStack(spacing: 12)
+}

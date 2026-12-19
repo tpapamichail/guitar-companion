@@ -270,3 +270,14 @@ TEST_CASE ("TransportBar: the speed badge explains itself", "[gui][transport]")
     CHECK (bar.tooltipAt ({ bar.getWidth() - 25, bar.getHeight() / 2 }) == "Playback speed");
     CHECK (bar.tooltipAt ({ 5, 5 }).isEmpty());
 }
+
+TEST_CASE ("TransportBar: play and stop take the tint like borderless SwiftUI buttons", "[gui][transport]")
+{
+    LoadedSongFixture f;
+    gc::gui::TransportBar bar (f.app());
+    bar.setSize (900, gc::gui::TransportBar::preferredHeight);
+    CHECK (require<gc::gui::practice::IconButton> (bar, "playPause").tintId() == gc::gui::accentColourId);
+    CHECK (require<gc::gui::practice::IconButton> (bar, "stop").tintId() == gc::gui::accentColourId);
+    // Record keeps .foregroundStyle(.secondary) until it records.
+    CHECK (require<gc::gui::practice::IconButton> (bar, "record").tintId() == gc::gui::secondaryTextColourId);
+}

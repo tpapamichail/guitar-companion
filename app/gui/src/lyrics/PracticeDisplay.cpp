@@ -1,4 +1,5 @@
 #include "gc/gui/lyrics/PracticeDisplay.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/lyrics/LyricsEditor.h"
@@ -11,7 +12,7 @@ namespace
 {
 using Display = app::PracticeDisplay;
 constexpr Display displays[] = { Display::diagrams, Display::lyrics, Display::songbook };
-constexpr int controlHeight = 26, spacing = 12, emptyHeight = 150;
+constexpr int controlHeight = 20, spacing = 12, emptyHeight = 150;
 
 /** SF Symbol "square.and.pencil" stand-in. */
 std::unique_ptr<juce::Drawable> pencilGlyph (juce::Colour colour)
@@ -78,7 +79,7 @@ PracticeDisplay::PracticeDisplay (app::AppController& c) : controller (c)
     addChildComponent (edit);
 
     emptyText.setJustificationType (juce::Justification::centred);
-    emptyText.setFont (juce::FontOptions (14.0f));
+    emptyText.setFont (Typography::font (TextStyle::body));
     addChildComponent (emptyText);
     addLyrics.setComponentID ("addLyrics");
     Theme::setStyle (addLyrics, Theme::prominentStyle);
@@ -242,7 +243,7 @@ void PracticeDisplay::resized()
     auto row = area.removeFromTop (controlHeight);
     if (edit.isVisible())
     {
-        edit.setBounds (row.removeFromRight (controlHeight).reduced (3));
+        edit.setBounds (row.removeFromRight (controlHeight)); // a borderless 20 pt icon button
         row.removeFromRight (8);
     }
     const auto segmentWidth = row.getWidth() / (int) segments.size();
@@ -260,7 +261,7 @@ void PracticeDisplay::resized()
         box.removeFromTop (34); // the glyph
         emptyText.setBounds (box.removeFromTop (34).reduced (8, 0));
         box.removeFromTop (8);
-        const auto width = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (14.0f)),
+        const auto width = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body),
                                                                      addLyrics.getButtonText())
                            + 36;
         addLyrics.setBounds (box.removeFromTop (28).withSizeKeepingCentre (width, 28));

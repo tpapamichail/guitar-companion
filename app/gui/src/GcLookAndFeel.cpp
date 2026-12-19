@@ -560,6 +560,35 @@ juce::Rectangle<int> GcLookAndFeel::getTooltipBounds (const juce::String& tipTex
         .constrainedWithin (parentArea);
 }
 
+void GcLookAndFeel::drawProgressBar (juce::Graphics& g, juce::ProgressBar& bar, int width, int height, double progress,
+                                     const juce::String& textToShow)
+{
+    if (bar.getResolvedStyle() != juce::ProgressBar::Style::linear)
+    {
+        LookAndFeel_V4::drawProgressBar (g, bar, width, height, progress, textToShow);
+        return;
+    }
+    const auto alpha = bar.isEnabled() ? 1.0f : 0.5f;
+    const auto track = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height)
+                           .withSizeKeepingCentre ((float) width, juce::jmin ((float) height, 6.0f));
+    const auto radius = track.getHeight() * 0.5f;
+    g.setColour ((currentPalette.isDark ? juce::Colours::white.withAlpha (0.1f) : juce::Colours::black.withAlpha (0.05f))
+                     .withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (track, radius);
+    g.setColour (findColour (accentColourId).withMultipliedAlpha (alpha));
+    if (progress >= 0.0 && progress <= 1.0)
+    {
+        g.fillRoundedRectangle (track.withWidth (juce::jmax (track.getHeight(), track.getWidth() * (float) progress)), radius);
+        return;
+    }
+    // Indeterminate: a short segment sweeping across the track.
+    const auto phase = (float) std::fmod (juce::Time::getMillisecondCounterHiRes() / 1400.0, 1.0);
+    const auto segment = track.getWidth() * 0.25f;
+    auto sweep = track.withWidth (segment).withX (track.getX() - segment + phase * (track.getWidth() + segment));
+    g.reduceClipRegion (track.toNearestInt());
+    g.fillRoundedRectangle (sweep, radius);
+}
+
 void GcLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height)
 {
     const auto bounds = juce::Rectangle<float> ((float) width, (float) height);

@@ -2,7 +2,9 @@
 // and progress, the engine choice, export menu and song info sheet.
 #include "../library/GuiTestSupport.h"
 #include "gc/gui/DisplayNames.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/detail/DetailViews.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/gui/focus/FocusMode.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -111,6 +113,15 @@ TEST_CASE ("The setup offers the available goals and separates the chosen model"
 
     auto* separate = findChild<juce::Button> (setup, "setup.separate");
     REQUIRE (separate != nullptr);
+    // Swift: Label ("Separate", systemImage: "wand.and.stars"), .borderedProminent;
+    // the DisclosureGroup's chevron before "Advanced settings".
+    auto* separateIcon = dynamic_cast<gui::practice::IconButton*> (separate);
+    REQUIRE (separateIcon != nullptr);
+    CHECK (separateIcon->text() == "Separate");
+    CHECK (separateIcon->tintId() == gui::onAccentTextColourId);
+    auto* advanced = dynamic_cast<gui::practice::IconButton*> (findChild<juce::Button> (setup, "setup.advanced"));
+    REQUIRE (advanced != nullptr);
+    CHECK (advanced->text() == "Advanced settings");
     CHECK (setup.canSeparate());
     CHECK (separate->isEnabled());
     CHECK (setup.blockedReason().isEmpty());
@@ -237,10 +248,17 @@ TEST_CASE ("The progress view tracks the job and cancels it", "[gui][detail]")
     CHECK (progress.stageText().isNotEmpty());
     auto* cancel = findChild<juce::Button> (progress, "progress.cancel");
     REQUIRE (cancel != nullptr);
-    // A full-size button like the setup's Separate button, wide enough for its label.
-    CHECK (cancel->getHeight() >= 32);
+    // SeparationProgressView: a regular-size bordered Cancel (22 pt, as wide as its label
+    // plus the bezel), under a 6 pt linear progress bar, with 14 pt between the rows.
+    CHECK (cancel->getHeight() == 22);
     CHECK (cancel->getBottom() <= progress.getHeight() - 16);
-    CHECK (cancel->getWidth() >= juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (14.0f), cancel->getButtonText()) + 28);
+    const auto label = juce::GlyphArrangement::getStringWidthInt (gui::Typography::font (gui::TextStyle::body), cancel->getButtonText());
+    CHECK (cancel->getWidth() >= label + 16);
+    CHECK (cancel->getWidth() <= label + 28);
+    auto* bar = findChild<juce::ProgressBar> (progress, "progress.bar");
+    REQUIRE (bar != nullptr);
+    CHECK (bar->getHeight() == 6);
+    CHECK (cancel->getY() - bar->getBottom() > 28);
     cancel->onClick();
     fixture.executor.drain();
     CHECK_FALSE (fixture.app().job().has_value());
@@ -326,6 +344,12 @@ TEST_CASE ("The song info sheet saves trimmed values and needs a title", "[gui][
     REQUIRE (save != nullptr);
     CHECK (title->getText() == "Old Title");
     CHECK (findChild<juce::Label> (dialog, "info.path")->getText() == juce::String (song.originalPath));
+    // SongInfoSheet: a Form of regular (22 pt) fields 7 pt apart, natural-width buttons.
+    CHECK (title->getHeight() == 22);
+    CHECK (artist->getY() - title->getBottom() == 7);
+    CHECK (save->getHeight() == 22);
+    CHECK (save->getWidth() < 70);
+    CHECK (dialog.getHeight() == 228);
 
     type (*title, "   ");
     CHECK_FALSE (save->isEnabled());
@@ -445,28 +469,40 @@ TEST_CASE ("The detail header toggles favourite and focus mode", "[gui][detail]"
     CHECK (fixture.app().editingInfoID() == std::optional<Uuid> (song.id));
 }
 
-TEST_CASE ("The detail header has the Guitar button of the Swift toolbar", "[gui][detail]")
+TEST_CASE ("The detail header follows SongDetailView: no Guitar button, Export and options menus, focus with icon",
+           "[gui][detail]")
 {
     SharedLanguage english ("en");
     AppFixture fixture;
     const auto song = fixture.addSeparatedSong();
     fixture.app().selectSong (song.id);
+    fixture.app().loadPlayer (song);
+    fixture.executor.drain();
     FakeDialogs dialogs;
     gui::ViewSlots slots;
     gui::SongDetail detail (fixture.app(), dialogs, slots, song.id);
     detail.setSize (900, 600);
 
-    auto* guitar = findChild<juce::Button> (detail, "detail.guitar");
-    REQUIRE (guitar != nullptr);
-    CHECK (guitar->isVisible());
-    // A macOS toolbar item shows its icon only; the name is the accessible title.
-    CHECK (guitar->getButtonText().isEmpty());
-    CHECK (guitar->getWidth() == 40);
-    CHECK (guitar->getTitle() == "Guitar");
-    CHECK (guitar->getTooltip() == "Guitar input, tuner and effects");
+    // The Guitar item lives in the window toolbar only (RootComponent).
+    CHECK (findChild<juce::Component> (detail, "detail.guitar") == nullptr);
+    // Export: a bordered pull-down with the share icon and the tinted badge.
+    auto* exportButton = findChild<gui::practice::IconButton> (detail, "detail.exportButton");
+    REQUIRE (exportButton != nullptr);
+    CHECK (exportButton->text() == "Export");
+    CHECK (exportButton->menuIndicator() == gui::practice::IconButton::MenuIndicator::badge);
+    // Options: the borderless "ellipsis.circle" menu with its chevron, no text.
+    auto* options = findChild<gui::practice::IconButton> (detail, "detail.options");
+    REQUIRE (options != nullptr);
+    CHECK (options->text().isEmpty());
+    CHECK (options->menuIndicator() == gui::practice::IconButton::MenuIndicator::chevron);
+    CHECK (options->getTitle() == "Song options");
+    auto* focus = findChild<juce::Button> (detail, "detail.focus");
+    REQUIRE (focus != nullptr);
+    CHECK (focus->isVisible());
     auto* favorite = findChild<juce::Button> (detail, "detail.favorite");
     REQUIRE (favorite != nullptr);
-    CHECK_FALSE (guitar->getBounds().intersects (favorite->getBounds()));
-    guitar->onClick();
-    CHECK (fixture.app().showGuitarPanel());
+    // Left to right: favourite, Export, options, focus mode.
+    CHECK (favorite->getRight() <= exportButton->getParentComponent()->getX());
+    CHECK (exportButton->getParentComponent()->getRight() <= options->getX());
+    CHECK (options->getRight() <= focus->getX());
 }

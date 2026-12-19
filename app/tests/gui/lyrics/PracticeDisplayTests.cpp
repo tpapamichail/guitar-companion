@@ -22,6 +22,8 @@ TEST_CASE ("Practice display switches between the chord guide, lyrics and songbo
     CHECK (display.segment (Display::diagrams).getToggleState());
     CHECK (display.segment (Display::diagrams).getButtonText() == "Chord diagrams");
     CHECK (display.segment (Display::songbook).getButtonText() == "Lyrics + Chords");
+    // Picker(.segmented): the 20 pt bezel of a regular NSSegmentedControl.
+    CHECK (display.segment (Display::diagrams).getHeight() == 20);
     REQUIRE (display.chordGuide() != nullptr);
     CHECK (display.lyricsReader() == nullptr);
     CHECK_FALSE (display.editButton().isVisible());

@@ -1,4 +1,5 @@
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/library/RootComponent.h"
 #include "gc/import/URLDownloader.h"
 
@@ -25,17 +26,17 @@ namespace
 WebImportDialog::WebImportDialog (app::AppController& controller) : app (controller)
 {
     setName ("WebImportDialog");
-    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+    title.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
     for (auto* label : { &missingTools, &caption, &downloading })
     {
-        label->setFont (juce::FontOptions (label == &caption ? 11.5f : 13.0f));
+        label->setFont (Typography::font (label == &caption ? TextStyle::caption : TextStyle::body));
         label->setJustificationType (juce::Justification::topLeft);
         label->setMinimumHorizontalScale (1.0f);
     }
     missingTools.setComponentID ("web.missingTools");
     caption.setComponentID ("web.caption");
     address.setComponentID ("web.address");
-    address.setFont (juce::FontOptions (13.0f));
+    address.setFont (Typography::font (TextStyle::body));
     address.setIndents (8, 7);
     address.onTextChange = [this] { update(); };
     address.onReturnKey = [this] {

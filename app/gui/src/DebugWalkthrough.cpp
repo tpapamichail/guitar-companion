@@ -350,7 +350,6 @@ void DebugWalkthrough::buildTakeSteps()
     // Phase 4: a synthetic take through the real alignment path (Swift debugRecordSynthetic).
     steps.push_back ({ always,
                        [this] {
-                           takeLoop = app.loop();
                            app.setLoop (std::nullopt);
                            app.seek (2.0);
                            auto* studio = windows.studio();
@@ -380,7 +379,7 @@ void DebugWalkthrough::buildTakeSteps()
                                    + juce::String::fromUTF8 ("–") + juce::String (take.end, 3) + " s burst at "
                                    + juce::String (firstOnset (file), 3) + " s (expected "
                                    + juce::String (*takeStart + 1.0 * rate, 3) + " s)");
-                           app.setLoop (takeLoop);
+                           // Like the Swift walkthrough, the loop stays cleared after the take.
                        },
                        3000, 15'000 });
 }
@@ -438,13 +437,14 @@ void DebugWalkthrough::buildTourSteps()
                            },
                            1000 });
     }
-    // The mixer in each theme (Swift: 3-mixer-dark, 4-mixer-light).
-    steps.push_back ({ always, [this] { scrollDetail (true); }, 0 });
+    // The practice view and the top of the mixer in each theme, unscrolled
+    // like the Swift snapshots (3-mixer-dark, 4-mixer-light); 3b-mixer shows
+    // the whole mixer.
     steps.push_back ({ always,
                        [this] {
+                           scrollDetail (false);
                            snapshotIn (AppearanceMode::dark, "3-mixer-dark");
                            snapshotIn (AppearanceMode::light, "4-mixer-light");
-                           scrollDetail (false);
                            const auto& loop = app.loop();
                            const auto preset = app.mixer() ? matchingPreset (*app.mixer()) : std::nullopt;
                            report ("rate=" + juce::String (app.practice().rate, 2) + " pitch="

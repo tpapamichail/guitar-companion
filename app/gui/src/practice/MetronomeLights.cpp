@@ -1,4 +1,5 @@
 #include "gc/gui/practice/MetronomeLights.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/analysis/MetronomeBeat.h"
 #include "gc/gui/Accessibility.h"
@@ -75,7 +76,7 @@ void MetronomeLights::paint (juce::Graphics& g)
 
     auto x = 3.0f;
     const auto y = (static_cast<float> (getHeight()) - geo.size) / 2.0f;
-    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    g.setFont (Typography::font (12.0f, FontWeight::bold)); // .system(size: 12, weight: .bold, design: .rounded)
     for (int index = 0; index < count; ++index)
     {
         const auto isGroup = groups.count (index) > 0;
@@ -91,7 +92,7 @@ void MetronomeLights::paint (juce::Graphics& g)
             g.setColour (colour.withAlpha (pulse * 0.35f));
             g.fillEllipse (circle.expanded (4.0f * pulse));
         }
-        g.setColour (active ? colour : secondary.withAlpha (0.10f));
+        g.setColour (active ? colour : secondary.withMultipliedAlpha (0.10f));
         g.fillEllipse (circle);
         if (index == 0 || isGroup)
         {
