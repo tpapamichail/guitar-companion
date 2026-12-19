@@ -901,7 +901,62 @@ G9  WP21
   * Owns: `app/core/*/{import,audio/AudioFileIO*,audio/Stretcher*}`, `app/tests/{import,audio/Stretcher*}`, `app/tests/fixtures/*.{mp3,flac,m4a}`.
   * Size: ~2k lines.
 
-- [ ] **WP5a — Playback engine: lanes, transport, loops, mixer**
+- [x] **WP5a — Playback engine: lanes, transport, loops, mixer**
+  * Done. API: `gc::audio::PlaybackEngine` (`load`/`unload`/`replaceStem(s)`, `apply(MixerState)`,
+    `meterLevel`, `play`/`pause`/`stop`/`seek`, `setLoop(optional<LoopRegion>)`, `isPlaying`/`isLooping`/
+    `currentTime`/`currentFrame`, `onPlaybackFinished` + `dispatchNotifications()`, device side
+    `prepareToPlay(rate, maxBlock)`/`releaseResources()`/`render(buffer, start, n)`, `latencyFrames()`, test
+    hook `renderOffline(seconds)`), `gc::audio::PlayerError` (`noStems`, `mismatchedStems`, new `unreadable`;
+    `what()` = the Swift text), `LaneId` (stem / click / take), `LaneSource` (WAV/AIFF memory-mapped, other
+    formats decoded into memory; stateless `read`), `PanGains`, `LaneMix`, `LoopBounds` +
+    `loopCrossfade::{length, makeTail}`, `StemMeter`, `Limiter` (look-ahead 2 ms, ceiling 0.98, release
+    50 ms, bit-exact unity below the ceiling). Red/green: against stubs 31 of 34 cases failed; the
+    other three were diagnosed (a constant-1 stub passes "muting breaks cancellation" and "block size"
+    — both fail against a silent stub; the allocation test is proven by a mutation that allocates in
+    `renderBlock`: 80 allocations reported). More mutations caught: wrapping to A+1 (sample-exact loop
+    test), no crossfade tail (click + exactness tests), resetting the frame in `prepareToPlay` (device
+    restart test). Full suite `All tests passed (497462 assertions in 295 test cases)`, swift-compat
+    passed. The engine tests also pass under ThreadSanitizer (scratch build with `-fsanitize=thread`),
+    which reports the use-after-free when superseded graphs are freed early.
+  * Design: one render callback; every lane reads `[frame, frame+count)` into the same submix offset,
+    so alignment holds by construction (decision 9). Loops wrap the shared frame from B to A inside the
+    callback; the last n = min(trunc(0.015·sr), A, (B−A)/4) frames of the loop come from a per-lane tail
+    precomputed with the Swift formula when the loop is set (decision 14); a new test checks 12+ passes
+    sample for sample. The position advances only through rendered frames and survives
+    `releaseResources()`/`prepareToPlay()` (decision 16). Threads: the message thread builds an
+    immutable `detail::Graph` (lanes, mixes, meters, loop, tails) and publishes `{seq, graph, intent}`
+    through a single-writer seqlock; the render thread adopts the newest request at the start of a block
+    (missed intermediate requests coalesce; `fromCurrent` intents continue from the render thread's own
+    frame) and publishes `{appliedSeq, frame, playing, finished}` back the same way. Superseded graphs are
+    freed on the message thread once `appliedSeq` passed them. While unprepared, the message thread
+    applies requests itself. Gains/pan/master are atomics, smoothed with 5 ms linear ramps (per sample,
+    so the output is identical for any block size; tested with 64/333/1024/4096).
+  * Verified pan law (throw-away Swift probe of AVAudioMixerNode, recorded in the test): mono lanes use
+    equal power `L = cos((p+1)π/4)`, `R = sin((p+1)π/4)` (−3 dB each at centre); stereo lanes use a linear
+    balance (unity at centre, the far side `1−|p|`).
+  * Deviations: RealtimeClockTests is re-expressed (no device, no host clock): device restart, requests
+    while stopped, coalescing, block-size independence, no allocation in `render` (a replaced global
+    `operator new`/`delete` in `RealtimeClockTests.cpp` counts allocations on the render thread only; no
+    other test file may replace them) and a concurrent render-thread stress test.
+    `onPlaybackFinished` is delivered by `dispatchNotifications()` (call it from a message-thread timer,
+    e.g. the 30 Hz UI poll) instead of a posted task; a finish superseded by a later request is dropped
+    like the Swift generation check. `unload()` resets length/duration to 0. A failed `load` keeps the
+    previous stems. `invalidLoopsAreRejected` is not repeated (already in `LoopRegionTests.cpp`). Meters
+    measure per render block (Swift: per 1024-frame tap). Memory-mapped lane files: a file truncated by
+    another process while mapped can fault; on Windows a mapped file cannot be deleted, so unload before
+    deleting a song.
+  * **For WP5b:** insert the single Stretcher in `PlaybackEngine::renderBlock` where the comment says
+    `[WP5b: the stretcher]`: call `renderSong(inputFrames)` (it consumes exactly that many song frames
+    from the shared frame) into a submix sized for `maxBlock · maxRate + seek length`, stretch into the
+    output block, then master/limiter. `prepareToPlay` receives the device rate; the engine currently
+    renders at the song's rate, so a device/song rate mismatch must be resolved there (stretcher ratio
+    plus transpose compensation, or open the device at the song rate — WP9). Extra lanes: add a
+    `LaneSource` under `LaneId::click()` / `LaneId::forTake(id)` to `laneSources` and a `LaneMix` to
+    `laneMixes`, then `publish(makeGraph(laneSources), continuing(isPlaying))`; `makeGraph` builds tails
+    and order for every lane (meters exist for stems only). Count-in goes in `play()` (marked); the
+    audible frame is `currentFrame() − latencyFrames()` (limiter) − stretcher latency − device latency.
+    `prepareToPlay`/`releaseResources` must run on the message thread (JUCE's `AudioDeviceManager` does);
+    the owner must stop rendering before destroying the engine.
   * Goal: sample-aligned multitrack rendering without speed/pitch.
   * Inputs: `Audio/MultitrackPlayer.swift`, `Audio/StemMeter.swift`, decisions 9, 14, 16.
   * Deliverables: `core/audio/{PlaybackEngine,Lane,LoopCrossfade,StemMeter,Limiter}.*`: load
