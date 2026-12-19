@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Guitar Companion
+Name[el]=Guitar Companion
+Comment=Practise guitar with separated stems
+Comment[el]=Εξάσκηση στην κιθάρα με διαχωρισμένα κανάλια
+Exec=guitar-companion
+Icon=guitar-companion
+Categories=AudioVideo;Audio;Music;
+Terminal=false
+StartupWMClass=Guitar Companion

@@ -1,0 +1,164 @@
+name: JUCE packages
+
+# Standalone, unsigned packages with the embedded worker (plan WP20), uploaded
+# as workflow artifacts (not releases). Each package is smoke-tested: the
+# packaging checks of scripts/test-release-juce.py and a headless start of the
+# packaged app that waits for the worker's hello through the embedded runtime.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feature/juce-*"]
+    paths:
+      - "app/**"
+      - "worker/**"
+      - "scripts/build-juce-app.sh"
+      - "scripts/bundle-worker.py"
+      - "scripts/test-release-juce.py"
+      - "scripts/refresh-record-hashes.py"
+      - ".github/workflows/juce-release.yml"
+
+concurrency:
+  group: juce-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (arm64, .dmg)
+            os: macos-latest
+            pattern: "*.dmg"
+          - name: Windows (x64, installer)
+            os: windows-latest
+            pattern: "*.exe"
+          - name: Linux (x64, AppImage)
+            os: ubuntu-24.04
+            pattern: "*.AppImage"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: worker/uv.lock
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config xvfb file \
+            libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev \
+            libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install Ninja and Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install ninja -y --no-progress
+          if [[ ! -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]]; then
+            choco install innosetup -y --no-progress
+          fi
+
+      - name: MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Use MSVC with Ninja
+        if: runner.os == 'Windows'
+        run: |
+          echo "CC=cl" >> "$GITHUB_ENV"
+          echo "CXX=cl" >> "$GITHUB_ENV"
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: juce-release-${{ matrix.os }}
+          max-size: 2G
+
+      - name: Cache dependency archives
+        uses: actions/cache@v6
+        with:
+          path: build/juce/_downloads
+          key: juce-downloads-${{ hashFiles('app/cmake/Dependencies.cmake') }}
+          enableCrossOsArchive: true
+
+      - name: Packaging script tests
+        run: uv run --no-project --python 3.12 --with pytest python -m pytest -q app/packaging/tests
+
+      - name: Build the package
+        run: scripts/build-juce-app.sh
+
+      - name: Check the package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          uv run --no-project --python 3.12 python scripts/test-release-juce.py "build/juce/package/Guitar Companion.app"
+          # Start the app from the disk image's copy, somewhere else.
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" build/juce/package/*.dmg
+          ditto "$mount/Guitar Companion.app" "$RUNNER_TEMP/moved/Guitar Companion.app"
+          hdiutil detach "$mount"
+          "$RUNNER_TEMP/moved/Guitar Companion.app/Contents/MacOS/Guitar Companion" \
+            --gc-debug-root "$RUNNER_TEMP/gc-root" --gc-worker-check "$RUNNER_TEMP/worker-check.txt"
+          grep -q '^ready protocol=1 backend=mlx' "$RUNNER_TEMP/worker-check.txt"
+
+      - name: Check the package (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          installer="$(ls build/juce/package/*.exe)"
+          dir="$(cygpath -w "$RUNNER_TEMP/gc-install")"
+          MSYS2_ARG_CONV_EXCL='*' "$installer" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER "/DIR=$dir" "/LOG=$(cygpath -w "$RUNNER_TEMP/install.log")"
+          uv run --no-project --python 3.12 python scripts/test-release-juce.py "$RUNNER_TEMP/gc-install"
+          report="$(cygpath -w "$RUNNER_TEMP/worker-check.txt")"
+          powershell -NoProfile -Command "\$p = Start-Process -FilePath '$dir\\Guitar Companion.exe' -ArgumentList '--gc-debug-root','$(cygpath -w "$RUNNER_TEMP/gc-root")','--gc-worker-check','$report' -Wait -PassThru; exit \$p.ExitCode"
+          cat "$RUNNER_TEMP/worker-check.txt"
+          grep -q '^ready protocol=1 backend=torch' "$RUNNER_TEMP/worker-check.txt"
+
+      - name: Check the package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          image="$(ls "$PWD"/build/juce/package/*.AppImage)"
+          (cd "$RUNNER_TEMP" && "$image" --appimage-extract >/dev/null)
+          uv run --no-project --python 3.12 python scripts/test-release-juce.py "$RUNNER_TEMP/squashfs-root"
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$image" \
+            --gc-debug-root "$RUNNER_TEMP/gc-root" --gc-worker-check "$RUNNER_TEMP/worker-check.txt"
+          grep -q '^ready protocol=1 backend=torch' "$RUNNER_TEMP/worker-check.txt"
+
+      - name: Package size
+        if: always()
+        run: |
+          for file in build/juce/package/${{ matrix.pattern }}; do
+            [[ -f "$file" ]] || continue
+            bytes=$(wc -c < "$file")
+            line="$(basename "$file"): $((bytes / 1048576)) MiB ($bytes bytes)"
+            echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+            if (( bytes > 2147483648 )); then
+              echo "::warning::$(basename "$file") exceeds the 2 GiB GitHub release asset limit"
+            fi
+          done
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: guitar-companion-${{ runner.os }}
+          path: build/juce/package/${{ matrix.pattern }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
