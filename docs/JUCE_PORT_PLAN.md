@@ -2184,7 +2184,7 @@ vocals and band6, 38 PNGs each). Status: ✅ same behaviour; ⚠️ differs (why
 | Practice statistics (week, 7 days, streak, top songs) | `domain/PracticeStats`, `StudioController`, `gui/library/Statistics` | `domain/PracticeStatsTests`, `gui/statistics/StatisticsTests`, `StudioControllerTests` + `HostStudioAudioTests` (practice time with and without a device); `6-statistics`, `stats week=17s` | ✅ |
 | Save Takes and Remove… | `library/LibraryManager` backup, `gui/library/SongList` | `library/LibraryManagerTests`, `gui/library/LibraryViewsTests` | ✅ |
 | **Phase 5** self-contained worker (relocatable CPython, locked hashes, empty env) | `scripts/bundle-worker.py`, `WorkerLocator` | `app/packaging/tests`, `scripts/test-release-juce.py`, `juce-release.yml` | ✅ |
-| Packages | `scripts/build-juce-app.sh` (dmg, Inno Setup, AppImage) | `juce-release.yml` | ⚠️ unsigned (ad-hoc on macOS); no Developer ID/notarization path for the JUCE app; Windows installer wizard English only (Inno Setup 6 ships no official Greek translation; the app itself is Greek); Linux needs glibc ≥ 2.39 |
+| Packages | `scripts/build-juce-app.sh` (dmg, Inno Setup, AppImage) | `juce-release.yml` | ⚠️ unsigned (ad-hoc on macOS); no Developer ID/notarization path for the JUCE app; Linux needs glibc ≥ 2.39. Windows installer wizard in English and Greek (closed in the final pass: Inno Setup's unofficial `Greek.isl`, is6 branch, pinned by commit + SHA-256, chosen from the Windows UI language; `app/packaging/tests` checks the pin, the build log lists both language files) |
 | App icon | `juce_add_gui_app` `ICON_BIG` (`app/resources/icon/AppIcon-1024.png`), AppImage icon | `gui/platform/InfoPlistTests` (bundle icon) | ✅ closed in WP21: the build had no icon (the Windows `.exe` showed none; macOS got one only from the packaging script) |
 | User guide en/el | `docs/USER_GUIDE*.md` | – | ⚠️ describes the Swift app; JUCE install steps are in the README |
 | **Optional** web import (yt-dlp, permission, argv only) | `import/URLDownloader`, `app/AppControllerImport`, `gui/library/WebImportDialog` | `import/URLDownloaderTests`, `app/AppControllerImportTests` (incl. the sheet closing after success), `gui/library/RootComponentTests` | ✅ |
@@ -2193,7 +2193,7 @@ vocals and band6, 38 PNGs each). Status: ✅ same behaviour; ⚠️ differs (why
 | Studio Quality | worker `studio.py` | `test_studio.py`, `test_integration_torch.py` | ⚠️ torch: `studio-vocals`, `studio-band4` only (Becruily guitar does not load in audio-separator 0.49.1) |
 | Vocal leveling, steady backing | `audio/{VocalLeveler,BackingStabilizer}`, `AppControllerMix` | `audio/VocalLevelerTests`, `BackingStabilizerTests`, `app/AppControllerMixTests`; `3b-vocal-leveling` | ✅ |
 | Settings (language, appearance, AI engine, models, library, privacy) | `gui/settings/SettingsComponent`, `persist/*Settings` | `gui/settings/SettingsComponentTests`, `persist/AppLanguageTests`, `AppearanceSettingsTests`; `7-settings` | ✅ (plus audio device, engine/processor, GPU support rows) |
-| Shortcuts (Space, ⌘., ←/→, `[ ] \ - = K T B R`, ⇧⌘F, ⇧⌘G, ⌘O, ⇧⌘O, ⌘,) | `gui/CommandRegistry`, `AppControllerCommands` | `gui/CommandRegistryTests`, `app/AppControllerCommandsTests`, shortcut self-test (`all shortcuts passed`) | ✅ |
+| Shortcuts (Space, ⌘., ←/→, `[ ] \ - = K T B R`, ⇧⌘F, ⇧⌘G, ⌘O, ⇧⌘O, ⌘,) | `gui/CommandRegistry`, `AppControllerCommands` | `gui/CommandRegistryTests`, `app/AppControllerCommandsTests`, shortcut self-test (`all shortcuts passed`) | ✅ (final pass: the self-test's intermittent "Cannot focus text field" / Space failures came from racing the OS's asynchronous window activation and the late start of the audio device; keys and typing now wait for the active window and the focused field, the Space checks wait for the playhead to move, and a timeout logs playback/clock/focus state (`gui/DebugAutomationTests`); 16 consecutive alternating vocals/band6 walkthroughs green locally on the final build, CI walkthroughs green) |
 | Swift preferences import, microphone permission, window state | `gui/platform/*` | `gui/platform/*Tests` | ✅ |
 
 ### 7.2 Swift views, menus and app behaviour
@@ -2223,12 +2223,13 @@ named in §7.1 and `gui/{library,detail,practice,mixer,lyrics,chordguide,statist
 | Standard macOS menus (New Window ⌘N, Close ⌘W, View/Window/Help), 1180×680 minimum | File + Playback menus, Settings in the app menu; one window, 800×520 minimum | ⚠️ single-window app; not needed for the features |
 | Return in the web-import sheet triggers Import from any control | only from the address field | ⚠️ minor |
 | Return in the remove-song confirmation | `Dialogs::ask` binds Return to the first button (Remove) | ⚠️ SwiftUI's default for a destructive alert button is unverified |
-| Accessibility: knob titles, tone `isSelected`, LevelMeter/CentsGauge values, take mute/volume labels, lyric rows as buttons, chord guide Now/Next, statistics texts | tooltips only; painted components expose no accessible text (FretDiagram does) | ❌ not closed: needs `setTitle`/`setDescription` on the knobs and take controls and `AccessibilityHandler`s for the painted views (LyricsReader rows, ChordGuideView panels, LevelMeter, CentsGauge, Statistics) |
+| Accessibility: knob titles, tone `isSelected`, LevelMeter/CentsGauge values, take mute/volume labels, lyric rows as buttons, chord guide Now/Next, statistics texts | `gui/Accessibility` (value handlers and invisible `Element`s over painted parts): titled knobs/sliders with their value text, icon-only buttons named by their help, pickers and fields by their labels, song rows, checked tone/goal buttons; handlers for LevelMeter, CentsGauge, FretDiagram, MetronomeLights, WaveformView (+ adjustable loop handles), ChordGuide Now/Next, lyric rows (buttons that seek, sounding one selected) and the statistics tiles/chart/songs (`gui/accessibility/*Tests`, incl. audits of every view in en/el for unnamed controls) | ✅ closed in the final pass (verified through JUCE's handlers in tests, not with VoiceOver/Narrator by hand) |
 
 ### 7.3 Summary
 
-* §7.1: 45 features — 32 ✅, 13 ⚠️, 0 ❌. §7.2: 19 rows — 8 ✅ (all closed in WP21), 10 ⚠️, 1 ❌.
-* Remaining ❌: accessibility of the custom-painted views (see the last row of §7.2).
+* §7.1: 45 features — 32 ✅, 13 ⚠️, 0 ❌. §7.2: 19 rows — 9 ✅ (8 closed in WP21, accessibility in the final pass), 10 ⚠️, 0 ❌.
+* No ❌ remains. Final pass (`feature/juce-port-final`): accessibility, the shortcut self-test race, the Greek
+  Windows installer.
 * Remaining verification on real hardware/systems (ROADMAP Phase 6): audio interface latency and channel
   routing, separate input/output device drift, CUDA install and separation, third-party plug-ins and editors,
   Linux distributions with glibc ≥ 2.39 only, MLX separation through the JUCE app's embedded worker, the

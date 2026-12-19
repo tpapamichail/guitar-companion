@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <typeinfo>
 
 namespace gc::gui
 {
@@ -59,6 +60,8 @@ int ShortcutSelfTest::advance()
             return notReadyWait;
         waitingSince = -1;
         fail (step.timeoutFailure);
+        if (step.timeoutDetail)
+            std::cout << "[shortcuts] " << step.timeoutFailure << ": " << step.timeoutDetail() << std::endl;
         if (step.abortOnTimeout)
         {
             finish();
@@ -151,7 +154,21 @@ void ShortcutSelfTest::waitForActiveWindow()
 
 void ShortcutSelfTest::waitFor (std::function<bool()> condition, std::string failure)
 {
-    steps.push_back ({ std::move (condition), {}, 0, env.stateTimeoutMs, std::move (failure), false });
+    steps.push_back ({ std::move (condition), {}, 0, env.stateTimeoutMs, std::move (failure), false,
+                       [this] { return describeState(); } });
+}
+
+std::string ShortcutSelfTest::describeState() const
+{
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    juce::String focus = "none";
+    if (focused != nullptr)
+        focus = juce::String (typeid (*focused).name()) + " '" + focused->getComponentID() + "'"
+                + (window.isParentOf (focused) || focused == &window ? " in the window" : " elsewhere");
+    return (juce::String ("playing ") + (app.isPlaying() ? "yes" : "no") + ", playhead "
+            + juce::String (playhead(), 3) + " s, clock " + (clockRuns() ? "runs" : "stopped") + ", last key "
+            + (used ? "used" : "unused") + ", window " + (windowIsActive() ? "active" : "inactive") + ", focus " + focus)
+        .toStdString();
 }
 
 void ShortcutSelfTest::step (std::function<void()> action, int waitMs)

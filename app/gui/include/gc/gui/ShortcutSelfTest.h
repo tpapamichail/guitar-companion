@@ -79,6 +79,8 @@ private:
         std::string timeoutFailure;
         /** Whether a timeout ends the test (otherwise it fails and goes on). */
         bool abortOnTimeout = true;
+        /** The state at a timeout, for the log. */
+        std::function<std::string()> timeoutDetail {};
     };
 
     void buildSteps();
@@ -101,6 +103,8 @@ private:
     /** Waits (up to stateTimeoutMs) until `condition` holds; fails with
         `failure` and goes on if it never does. */
     void waitFor (std::function<bool()> condition, std::string failure);
+    /** Playback, playhead, focus and the last key's use: logged with a timeout. */
+    std::string describeState() const;
     /** A step that waits (asking the OS again on every poll) until the window
         is active: real keys only reach the key window, and focus changes
         made while it activates would race the checks. */
