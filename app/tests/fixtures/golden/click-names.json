@@ -1,0 +1,313 @@
+[
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 0.90000000000000002,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 120,
+      "detectedFirstBeat" : 0.5,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/a",
+      "version" : 5
+    },
+    "bpm" : 120,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-af80219a1f3b3a1d.wav",
+    "firstBeat" : 0.5
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 0.90000000000000002,
+      "bpmOverride" : 121,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 120,
+      "detectedFirstBeat" : 0.5,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/a",
+      "version" : 5
+    },
+    "bpm" : 121,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-2aad57d9004dffd2.wav",
+    "firstBeat" : 0.5
+  },
+  {
+    "analysis" : {
+      "barOffset" : 2,
+      "bpmConfidence" : 0.90000000000000002,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 120,
+      "detectedFirstBeat" : 0.5,
+      "firstBeatOverride" : 0,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/a",
+      "version" : 5
+    },
+    "bpm" : 120,
+    "clickDivision" : 1,
+    "clickOffset" : 2,
+    "clickTrackFileName" : "click-f0bd80a7af6fa62a.wav",
+    "firstBeat" : 0
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 0.5,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 97.333333332999999,
+      "detectedFirstBeat" : -0.29999999999999999,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/b",
+      "version" : 5
+    },
+    "bpm" : 97.333333332999999,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-330a858f712e1fa0.wav",
+    "firstBeat" : 0.31643835616649468
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 0.90000000000000002,
+      "chords" : [
+
+      ],
+      "detectedBeats" : [
+        0.25,
+        0.75,
+        1.25,
+        1.7,
+        2.1000000000000001,
+        2.5,
+        2.8999999999999999,
+        3.2999999999999998,
+        3.7000000000000002
+      ],
+      "detectedBPM" : 118.7,
+      "detectedFirstBeat" : 0.25,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/c",
+      "version" : 5
+    },
+    "bpm" : 118.7,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-493458afa5d10f72.wav",
+    "firstBeat" : 0.25
+  },
+  {
+    "analysis" : {
+      "barOffset" : 3,
+      "bpmConfidence" : 0.90000000000000002,
+      "chords" : [
+
+      ],
+      "detectedBeats" : [
+        0.25,
+        0.75,
+        1.25,
+        1.7,
+        2.1000000000000001,
+        2.5,
+        2.8999999999999999,
+        3.2999999999999998,
+        3.7000000000000002
+      ],
+      "detectedBPM" : 118.7,
+      "detectedFirstBeat" : 0.25,
+      "firstBeatOverride" : 0.123456789,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/c",
+      "version" : 5
+    },
+    "bpm" : 118.7,
+    "clickDivision" : 1,
+    "clickOffset" : 3,
+    "clickTrackFileName" : "click-1404ac66dde3f071.wav",
+    "firstBeat" : 0.12345678900000001
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 0.90000000000000002,
+      "bpmOverride" : 90,
+      "chords" : [
+
+      ],
+      "detectedBeats" : [
+        0.25,
+        0.75,
+        1.25,
+        1.7,
+        2.1000000000000001,
+        2.5,
+        2.8999999999999999,
+        3.2999999999999998,
+        3.7000000000000002
+      ],
+      "detectedBPM" : 118.7,
+      "detectedFirstBeat" : 0.25,
+      "keyConfidence" : 0,
+      "stemsFolder" : "stems\/c",
+      "version" : 5
+    },
+    "bpm" : 90,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-9c5bd124a7440d4d.wav",
+    "firstBeat" : 0.25
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 1,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 120,
+      "detectedFirstBeat" : 0,
+      "detectedMeter" : {
+        "confidence" : 0.90000000000000002,
+        "division" : 2,
+        "meter" : "nine2223",
+        "offset" : 1
+      },
+      "keyConfidence" : 0,
+      "stemsFolder" : "test",
+      "version" : 5
+    },
+    "bpm" : 120,
+    "clickDivision" : 2,
+    "clickOffset" : 1,
+    "clickTrackFileName" : "click-6d243d33628a96dd.wav",
+    "firstBeat" : 0
+  },
+  {
+    "analysis" : {
+      "barOffset" : 2,
+      "bpmConfidence" : 1,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 120,
+      "detectedFirstBeat" : 0,
+      "detectedMeter" : {
+        "confidence" : 0.90000000000000002,
+        "division" : 2,
+        "meter" : "nine2223",
+        "offset" : 1
+      },
+      "firstBeatOverride" : 0,
+      "keyConfidence" : 0,
+      "meterOverride" : "nine2232",
+      "stemsFolder" : "test",
+      "version" : 5
+    },
+    "bpm" : 120,
+    "clickDivision" : 2,
+    "clickOffset" : 2,
+    "clickTrackFileName" : "click-b2de13becb3072ca.wav",
+    "firstBeat" : 0
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 1,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 120,
+      "detectedFirstBeat" : 0.10000000000000001,
+      "detectedMeter" : {
+        "confidence" : 0,
+        "division" : 0,
+        "meter" : "sixEight",
+        "offset" : -1
+      },
+      "keyConfidence" : 0,
+      "stemsFolder" : "test",
+      "version" : 5
+    },
+    "bpm" : 120,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-4bb8b294db3c9aa.wav",
+    "firstBeat" : 0.10000000000000001
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 1,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 80,
+      "detectedFirstBeat" : -1.8999999999999999,
+      "detectedMeter" : {
+        "confidence" : 0.80000000000000004,
+        "division" : 3,
+        "meter" : "twelveEight",
+        "offset" : 5
+      },
+      "keyConfidence" : 0,
+      "stemsFolder" : "test",
+      "version" : 5
+    },
+    "bpm" : 80,
+    "clickDivision" : 3,
+    "clickOffset" : 5,
+    "clickTrackFileName" : "click-89d4af948ed32449.wav",
+    "firstBeat" : 0.10000000000000009
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 1,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 143.99999,
+      "detectedFirstBeat" : 12.345649999999999,
+      "keyConfidence" : 0,
+      "meterOverride" : "seven322",
+      "stemsFolder" : "stems\/Τίτλος 🎸 \"x\"",
+      "version" : 5
+    },
+    "bpm" : 143.99999,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-c8bd32632258d6da.wav",
+    "firstBeat" : 12.345649999999999
+  },
+  {
+    "analysis" : {
+      "barOffset" : 0,
+      "bpmConfidence" : 0,
+      "chords" : [
+
+      ],
+      "detectedBPM" : 0,
+      "detectedFirstBeat" : 0.5,
+      "keyConfidence" : 0,
+      "stemsFolder" : "",
+      "version" : 5
+    },
+    "bpm" : 0,
+    "clickDivision" : 1,
+    "clickOffset" : 0,
+    "clickTrackFileName" : "click-4e425ed0b0987370.wav",
+    "firstBeat" : 0.5
+  }
+]
