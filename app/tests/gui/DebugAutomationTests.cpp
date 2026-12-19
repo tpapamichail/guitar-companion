@@ -107,6 +107,7 @@ struct SelfTestFixture
         env.settingsShown = [this] { return settingsShown > 0; };
         env.closeSettings = [this] { settingsShown = 0; };
         env.importRequests = [this] { return importRequests; };
+        env.stateTimeoutMs = 300; // a broken shortcut fails fast here
         return env;
     }
 
@@ -115,9 +116,12 @@ struct SelfTestFixture
     std::vector<std::string> run (gui::ShortcutSelfTest::Environment env)
     {
         gui::ShortcutSelfTest test (fixture.app(), *window, audio, std::move (env));
-        for (int i = 0; i < 2000 && ! test.isFinished(); ++i)
+        // Waiting steps time out in real time: give them a little of it.
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        while (! test.isFinished() && juce::Time::getMillisecondCounterHiRes() - start < 60'000)
         {
-            test.advance();
+            if (test.advance() > 0)
+                juce::Thread::sleep (1);
             fixture.executor.drain();
             fixture.app().dispatchNotifications();
         }
@@ -174,6 +178,25 @@ TEST_CASE ("The shortcut self-test waits until its window is active before keys 
     const auto failures = f.run (env);
     CHECK_THAT (failures, Catch::Matchers::IsEmpty());
     CHECK (asked >= 8); // at least two gates: before Space and before typing
+}
+
+TEST_CASE ("The shortcut self-test waits for a slow audio clock after Space", "[gui][debug]")
+{
+    // A busy machine's audio device starts late: the playhead moves only some
+    // time after Space started playback. The checks wait for it to move.
+    SelfTestFixture f;
+    auto env = f.environment();
+    env.stateTimeoutMs = 5'000;
+    env.clockRuns = [] { return true; };
+    int ticks = 0;
+    double extra = 0;
+    env.playheadTime = [&] {
+        if (f.fixture.app().isPlaying() && ++ticks > 6)
+            extra += 0.05;
+        return f.fixture.app().currentTime() + extra;
+    };
+    const auto failures = f.run (env);
+    CHECK_THAT (failures, Catch::Matchers::IsEmpty());
 }
 
 TEST_CASE ("The shortcut self-test gives up when its window never becomes active", "[gui][debug]")

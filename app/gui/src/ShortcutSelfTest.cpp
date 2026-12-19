@@ -59,7 +59,12 @@ int ShortcutSelfTest::advance()
             return notReadyWait;
         waitingSince = -1;
         fail (step.timeoutFailure);
-        finish();
+        if (step.abortOnTimeout)
+        {
+            finish();
+            return 0;
+        }
+        ++next; // skip its action, go on with the next check
         return 0;
     }
     waitingSince = -1;
@@ -144,6 +149,11 @@ void ShortcutSelfTest::waitForActiveWindow()
                        {}, 0, env.activationTimeoutMs, "The window did not become active" });
 }
 
+void ShortcutSelfTest::waitFor (std::function<bool()> condition, std::string failure)
+{
+    steps.push_back ({ std::move (condition), {}, 0, env.stateTimeoutMs, std::move (failure), false });
+}
+
 void ShortcutSelfTest::step (std::function<void()> action, int waitMs)
 {
     steps.push_back ({ {}, std::move (action), waitMs, 0, {} });
@@ -197,16 +207,15 @@ void ShortcutSelfTest::buildSteps()
                        60'000, "Load or analysis failed" });
     waitForActiveWindow();
 
-    // Space: start, hold (auto-repeat), pause in place, resume.
+    // Space: start, hold (auto-repeat), pause in place, resume. The audio
+    // device starts asynchronously (late on a busy machine): checks that need
+    // the playhead to move wait for it instead of assuming a fixed delay.
     step ([this] {
         app.seek (2);
         used = press (plain (juce::KeyPress::spaceKey, ' '), false);
     }, keyWait);
-    step ([this] {
-        if (! app.isPlaying() || (clockRuns() && app.currentTime() <= 2))
-            fail ("Space did not start playback");
-        repeat (plain (juce::KeyPress::spaceKey, ' '));
-    }, keyWait);
+    waitFor ([this] { return app.isPlaying() && (! clockRuns() || playhead() > 2); }, "Space did not start playback");
+    step ([this] { repeat (plain (juce::KeyPress::spaceKey, ' ')); }, keyWait);
     step ([this] {
         if (! app.isPlaying())
             fail ("Holding Space toggled playback again");
@@ -214,15 +223,12 @@ void ShortcutSelfTest::buildSteps()
         press (plain (juce::KeyPress::spaceKey, ' '));
     }, keyWait);
     step ([this] {
-        paused = app.currentTime();
+        paused = playhead();
         if (app.isPlaying() || (clockRuns() && paused <= 2))
             fail ("Space did not pause in place");
         press (plain (juce::KeyPress::spaceKey, ' '));
     }, keyWait);
-    step ([this] {
-        if (! app.isPlaying() || (clockRuns() && app.currentTime() <= paused))
-            fail ("Space did not resume");
-    });
+    waitFor ([this] { return app.isPlaying() && (! clockRuns() || playhead() > paused); }, "Space did not resume");
     keyStep (command ('.'), [this] {
         if (app.isPlaying() || app.currentTime() != 0)
             fail ("Command-period did not stop");
