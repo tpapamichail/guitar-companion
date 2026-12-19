@@ -1,15 +1,13 @@
 #include "gc/import/AudioDecoders.h"
 
-#include <reproc++/drain.hpp>
-#include <reproc++/reproc.hpp>
+#include "gc/process/ChildProcess.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <utility>
-
-#if ! JUCE_WINDOWS
- #include <sys/resource.h>
-#endif
 
 namespace gc
 {
@@ -83,60 +81,56 @@ struct ToolResult
     std::string errorOutput;
 };
 
-/** JUCE raises RLIMIT_NOFILE to RLIM_INFINITY at start-up; reproc then refuses
-    to fork (it closes every descriptor below the soft limit and caps that at
-    2^20), failing with a stale errno. Bring the soft limit back to a size
-    reproc accepts. Process-wide and idempotent. */
-void keepFileLimitSpawnable()
-{
-#if ! JUCE_WINDOWS
-    constexpr rlim_t spawnableLimit = 65536;
-    rlimit limit {};
-    if (getrlimit (RLIMIT_NOFILE, &limit) == 0 && (limit.rlim_cur == RLIM_INFINITY || limit.rlim_cur > (1 << 20)))
-    {
-        limit.rlim_cur = spawnableLimit;
-        setrlimit (RLIMIT_NOFILE, &limit);
-    }
-#endif
-}
-
-/** Runs a tool from an argv array: no shell, an empty environment (plus the
-    variables Windows needs to load system DLLs), stdin closed.
-    TODO(WP3): route through gc::process::ChildProcess once it exists. */
+/** Runs a tool from an argv array through gc::process (no shell): an empty
+    environment (plus the variables Windows needs to load system DLLs), stdin
+    closed, stdout discarded, stderr captured. A watchdog stops a tool that is
+    still running at `deadline`. */
 ToolResult runTool (const std::vector<std::string>& argv, std::chrono::milliseconds deadline)
 {
-    std::map<std::string, std::string> environment;
+    ToolResult result;
+    if (argv.empty())
+        return result;
+    process::ProcessSpec spec;
+    spec.executable = juce::File (argv.front());
+    spec.arguments.assign (argv.begin() + 1, argv.end());
+    spec.environment = std::map<std::string, std::string>();
 #if JUCE_WINDOWS
     for (const auto* name : { "SYSTEMROOT", "WINDIR" })
         if (const auto value = juce::SystemStats::getEnvironmentVariable (name, {}); value.isNotEmpty())
-            environment[name] = value.toStdString();
+            (*spec.environment)[name] = value.toStdString();
 #endif
-    keepFileLimitSpawnable();
-    reproc::options options;
-    options.env.behavior = reproc::env::empty;
-    options.env.extra = environment;
-    options.redirect.in.type = reproc::redirect::discard;
-    options.redirect.out.type = reproc::redirect::discard;
-    options.redirect.err.type = reproc::redirect::pipe; // the default would be the parent's stderr
-    options.deadline = deadline;
-    // Output is drained (EOF) before stop(): the tool is exiting; the deadline bounds a hang.
-    options.stop = { { reproc::stop::wait, reproc::milliseconds (10000) },
-                     { reproc::stop::terminate, reproc::milliseconds (2000) },
-                     { reproc::stop::kill, reproc::milliseconds (2000) } };
+    spec.standardInput = process::ProcessSpec::Input::none;
+    spec.standardOutput = process::ProcessSpec::Output::discard;
+    spec.standardError = process::ProcessSpec::Errors::pipe;
 
-    ToolResult result;
-    reproc::process process;
-    if (const auto error = process.start (argv, options))
+    const process::CancelToken expired;
+    std::mutex mutex;
+    std::condition_variable finished;
+    bool done = false;
+    std::thread watchdog ([&]
+                          {
+                              std::unique_lock lock (mutex);
+                              if (! finished.wait_for (lock, deadline, [&] { return done; }))
+                                  expired.cancel();
+                          });
+    try
     {
-        result.errorOutput = "cannot start " + (argv.empty() ? std::string() : argv.front()) + ": " + error.message();
-        return result;
+        const auto outcome = process::run (spec, {}, &expired);
+        result.exitCode = outcome.cancelled ? -1 : outcome.exitStatus;
+        result.errorOutput = outcome.errors;
+        if (outcome.cancelled)
+            result.errorOutput += "stopped after the time limit";
     }
-    std::string ignored;
-    reproc::drain (process, reproc::sink::string (ignored), reproc::sink::string (result.errorOutput));
-    const auto [status, error] = process.stop (options.stop);
-    result.exitCode = error ? -1 : status;
-    if (error)
-        result.errorOutput += error.message();
+    catch (const process::ProcessError& error)
+    {
+        result.errorOutput = error.what();
+    }
+    {
+        const std::scoped_lock lock (mutex);
+        done = true;
+    }
+    finished.notify_all();
+    watchdog.join();
     return result;
 }
 

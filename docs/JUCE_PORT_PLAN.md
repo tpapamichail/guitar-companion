@@ -828,7 +828,53 @@ G9  WP21
   * Owns: `app/core/*/library/**` (except AppPaths), `core/*/support/TextFold.*`, `app/tests/library/**`.
   * Size: ~1.8k lines.
 
-- [ ] **WP3 — Child processes and worker client**
+- [x] **WP3 — Child processes and worker client**
+  * Done (branch `feature/juce-port-wp3`). Namespaces `gc::process` (`ChildProcess`, `ProcessSpec`,
+    `run`, `CancelToken`, `ToolLocator`) and `gc::worker` (`WorkerRequest`, `decodeEvent`,
+    `LineBuffer`, `WorkerLaunch`, `WorkerOptions`, `WorkerLocator`, `WorkerClient`, `SeparationJob`,
+    `WorkerClientError`); `gc::ModelSelection`, `gc::PracticeGoal` (`modeFor`, `presetFor`,
+    `availableGoals`). Red/green per behaviour (protocol 18/19 red, ModelSelection 9/9, ChildProcess
+    13/15, ToolLocator 3/5, WorkerLocator crash-red, WorkerClient 11/15; the few early passes were
+    stubs that trivially satisfied negative checks), full suite
+    `All tests passed (3421 assertions in 205 test cases)`, pytest `169 passed`, swift-compat passed.
+  * Backend/device choice: `WorkerOptions {WorkerBackend auto|mlx|torch, WorkerDevice auto|cpu|cuda}`
+    (`toString`/`parse*` = the `workerBackend`/`workerDevice` settings values) →
+    `WorkerLocator::launch(paths, context, options)` appends `--backend`/`--device` only when not
+    `auto` (a default launch equals the Swift one). "Use CPU" = `{automatic, cpu}`. `WorkerInfo`
+    adds `backend`, `devices`, `startupError`; `device` = hello `device`, else `mlx_device`.
+  * **JUCE × reproc finding:** JUCE's static initialiser raises `RLIMIT_NOFILE` to `RLIM_INFINITY`
+    (macOS, where the hard limit is unlimited); reproc's forked child then refuses to exec
+    (`max_fd > 2^20` → EMFILE, reported with a stale errno as "Invalid argument"). `ChildProcess`
+    caps the soft limit at 65536 before every start. WP4's `keepFileLimitSpawnable` can switch to
+    `ChildProcess`/`process::run`.
+  * Windows: the worker gets `-X utf8` (after `-I`, which ignores `PYTHONUTF8`), otherwise stdin
+    and every non-ASCII request path would decode with the ANSI code page. Windows env per §3 #17
+    (`PATH=<python dir>;%SystemRoot%\System32;%SystemRoot%`, `SYSTEMROOT`/`WINDIR` default
+    `C:\Windows`). Every OS also gets `TORCH_HOME=<Models>/torch`. `LineBuffer` drops a trailing `\r`.
+  * Integration test `WorkerIntegrationTests.cpp` (`[integration][python]`): launches the real
+    worker via `WorkerLocator` (minimal env, `-I`, `--backend torch --device cpu`) and checks
+    hello + the torch catalog + ModelSelection. Interpreter: `GC_TEST_WORKER_PYTHON`, else
+    `worker/.venv`; SKIPs without one (C++ CI jobs). `scripts/test-juce.sh` now runs
+    `uv sync --locked --extra $GC_WORKER_BACKEND` before gc_tests (unless `SKIP_PYTHON=1`) so it
+    runs locally (outside WP3's Owns, minimal change). Other child-process tests use any Python 3
+    (`GC_TEST_PYTHON`, fixed paths, then PATH without the Windows Store alias), via
+    `tests/process/TestPython.h`.
+  * Deviations: blocking API instead of async (`hello()`, `listModels()`, `transcribe()` block the
+    caller; `separate()` returns a `SeparationJob` whose `next()` blocks; callers use a thread pool).
+    Transcription cancellation uses `process::CancelToken` (throws `cancelled` at once and sends
+    `cancel`); an unsupported language/capability throws `WorkerClientError::transcriptionUnavailable`
+    (Swift: `TranscriptionError.unavailable`, owned by WP10). `TranscribedWord` and
+    `transcriptionLanguages()` live in `WorkerProtocol.h` (WP10 can alias them). `cancel(jobID)`
+    does not launch a stopped worker (Swift did, harmlessly). Result stem paths must be absolute
+    (else the event is `unknown`). `stub_worker.py` copied to `app/tests/fixtures/` with the
+    transcription path check by file name. `ModelSelection.cpp` was added to
+    `core/src/domain/CMakeLists.txt` (one line); its tests are in `tests/worker/`.
+    `quickMixChoicesRespectAvailableTracks` was already ported by WP1.
+  * For later WPs: `process::run(spec, input, &token)` collects stdout/stderr without deadlock and
+    terminates on cancel (URLDownloader, FFmpeg); `ProcessSpec::Errors::appendToFile` appends
+    (reproc's own path redirect would overwrite). `ToolLocator::ffmpeg()/ytDlp()` use the fixed
+    per-OS directories. `WorkerLocator::currentContext()` reads `GC_WORKER_PYTHON`, the packaged
+    runtime and `worker-python.txt` next to the executable.
   * Goal: argv-only process wrapper and the full worker client.
   * Inputs: §4.4, §4.6; `Worker/*.swift`, `Support/ToolLocator.swift`, `Domain/ModelSelection.swift`, `Fixtures/stub_worker.py`.
   * Deliverables: `core/process/{ChildProcess,ToolLocator}.*` (reproc++; empty env + explicit
@@ -988,7 +1034,41 @@ G9  WP21
   * Owns: `app/core/*/audio/{PlaybackEngineStretch*,ClickTrack*}`, additions to `PlaybackEngine.*` (WP5a must be merged), `app/tests/audio/{Metronome,PracticeTransportRate}Tests.cpp`.
   * Size: ~2k lines.
 
-- [ ] **WP6a — Analysis estimators**
+- [x] **WP6a — Analysis estimators**
+  * Done in one session. `SpectralFrames` (pffft ordered real FFT, magnitudes ×2/N, bin 0 = DC
+    only), `TempoEstimator` (+ `OnsetEnvelope`, `autocorrelation`, `bestPhase`), `BeatTracker`,
+    `Chromagram` (own header, also exposes the circular-mean `tuning`), `KeyEstimator`,
+    `ChordEstimator` (84 templates, Viterbi, slash bass), `MeterEstimator` (+ `subdivide`),
+    `AudioAnalyzer` (`rhythmStems`, `harmonyStems`, `analyze(std::map<StemKind, juce::File>, folder)`,
+    chunked `mono` via `AudioFileIO::openReader`). All are structs with static functions, same
+    constants and float/double precision as Swift; `max(by:)`/`firstIndex` → first maximum;
+    Swift's stable sort → `std::stable_sort`.
+  * Tests: AnalysisTests (tempo, key, chord, source, `AudioAnalyzerFileTests`, plus SpectralFrames
+    scaling, Chromagram tuning, key on silence, `mono`), AdaptiveBeatTests (all 9, including the
+    beat-map model tests WP6b had not ported; those pass on WP6b's code), ChordAccuracyTests (all),
+    MeterEstimatorTests (estimator + audio tests of MeterTests.swift, plus `subdivide`). Shared
+    signal generators in `tests/analysis/AnalysisSignals.h` copy the Swift formulas.
+    Red/green: every estimator test was red against stubs except those asserting "no result"
+    (silence, noise, short input), which pass on any stub by construction. Full suite
+    `All tests passed (12645 assertions in 310 test cases)`, `swift-compat: all checks passed`.
+  * Golden: `swift-compat generate` also writes `golden/analysis-estimates.json` (Swift tempo on two
+    click tracks and a tempo-change stem, key + chords on a pad and on strummed sevenths with and
+    without a grid, a 7/8 stem through `AudioAnalyzer`). `verify` does not byte-check it
+    (Accelerate rounding may differ by CPU). The C++ test matches it with times/BPM ≤ 1e-3 s/0.01 and
+    confidences ≤ 0.01; on macOS arm64 the observed deviation is 0 for times and BPM and 7e-6 for
+    confidences, so no constant needed re-tuning.
+  * Deviations: none in behaviour. `AudioAnalyzer::analyze` takes a `std::map`, so stems are
+    summed in `StemKind` order (Swift: dictionary order; only float summation order differs).
+    `SpectralFrames` needs frame sizes that are powers of two ≥ 32 (pffft). Test `writeTone`
+    rounds the frame count (Swift truncates): at most one sample of difference.
+    Waveform peak decimation is WP7, not here.
+  * Files outside the "Owns" list, kept minimal: `core/src/analysis/CMakeLists.txt`,
+    `tests/analysis/CMakeLists.txt`, `tests/analysis/AnalysisSignals.h`,
+    `app/tools/swift-compat/Sources/swift-compat/main.swift` (analysis golden generator),
+    `tests/fixtures/golden/analysis-estimates.json`.
+  * For later WPs: run analysis off the message thread (it is synchronous and CPU-bound;
+    no cancellation, as in Swift); `AudioAnalyzer::analyze` throws `std::runtime_error` for unreadable stems.
+    Bump `SongAnalysis::currentVersion` only if an algorithm changes.
   * Goal: tempo, beats, key, chords, meter from audio, same algorithms and constants.
   * Inputs: `Analysis/{SpectralFrames,TempoEstimator,BeatTracker,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.swift`; pffft scaling note §1.3.
   * Deliverables: `core/analysis/{SpectralFrames,TempoEstimator,BeatTracker,Chromagram,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.*`.
@@ -1041,7 +1121,57 @@ G9  WP21
   * Owns: the files above, `app/tests/analysis/{SongAnalysis,ChordGuide,ExtendedChord,MeterModel,MetronomeModel}Tests.cpp`.
   * Size: ~2k lines.
 
-- [ ] **WP7 — Offline processing and export**
+- [x] **WP7 — Offline processing and export**
+  * Done (branch `feature/juce-port-wp7`). API: `gc::audio::VocalLeveler::render(in, out)` (float WAV, same
+    rate/channels/length; matches `LibraryManager::VocalRenderer`), `gc::leveledVocals(library, song)`
+    (`library/LeveledVocals.*`, passes `VocalLeveler::render` to WP2's `LibraryManager::leveledVocals`),
+    `gc::audio::BackingStabilizer::{processedStems(stems, cancel*), gains}` (`MismatchedStemsError`,
+    `ProcessingCancelled`), `gc::audio::Waveform::peaks` (files or open readers, e.g. `DecodedAudio::reader()`),
+    `gc::ExportSelection` (`currentMix()/vocalsOnly()/withoutVocals()/stem(kind)`, `mixer`, `fileName`),
+    `gc::ExportFormat` (`export/ExportFormat.h`: `fileExtension`, `needsExternalEncoder`),
+    `gc::MixdownExporter::exportMix(stems, mixer, destination, ExportOptions{format, rate, pitchSemitones,
+    encoder argv prefix, scratchDirectory, cancel*})` → `ExportReport{sourcePeak, normalizationGain}` or
+    `ExportError{kind, detail}` (`what()` = Swift text), `gc::TimePitchRenderer::process` (WP4's
+    `Stretcher::processFile`) and `gc::MultitrackPlayerLimits` (rate 0.5…1.5, pitch ±12; WP5b can reuse them).
+    Red/green: 39 of 44 new cases failed against stubs (the 5 passing were empty-result/negative checks a stub
+    satisfies trivially: short gain curve, no-vocals passthrough, zero bins, an empty "all gains are 1" loop,
+    `ExportSelection` equality defined inline in the header), then green; full suite
+    `test cases: 429 | 428 passed | 1 skipped` / `assertions: 13211 | 13211 passed` (the skip is the Python
+    worker integration test under `SKIP_PYTHON=1`), `swift-compat: all checks passed`.
+  * Export (decision 11): pass 1 measures the stereo mix peak, pass 2 writes with one static gain
+    `min(1, 0.98/peak)`; WAV/FLAC are 24-bit integer; with speed/pitch the mix goes at unity into a float WAV
+    scratch file, is stretched once (clamped to the player's range) and copied with the static gain. MP3
+    (decision 18): 24-bit WAV intermediate → FFmpeg via `process::run` with the Swift argv (`-nostdin -hide_banner
+    -v error -y -i <wav> -codec:a libmp3lame -b:a 320k -f mp3 <out>`), empty environment (+`SYSTEMROOT`/`WINDIR`
+    on Windows); the caller passes `ToolLocator::ffmpeg()` as the argv prefix. Scratch files live in
+    `<temp>/gc-export-<uuid>/` and are always removed.
+  * Deviations: the C++ entry point is `exportMix` (`export` is a keyword). The encoder is an argv prefix (as in
+    WP4's `DecoderOptions`) so tests run a stand-in FFmpeg Python script on every OS; `encoderMissing` keeps the
+    Swift text on macOS and says "Install FFmpeg and try again." elsewhere (decision 0.4). Exports render into a hidden
+    `.<name>.partial-<uuid>` file next to the destination (FFmpeg writes the MP3 there too) and replace the
+    destination atomically (`File::replaceFileIn`: rename on POSIX, `ReplaceFile` on Windows) only on success;
+    a failed or cancelled export removes only that file, so an existing destination stays byte-identical
+    (Swift wrote the destination directly and could leave it half-written). Tested for cancel (plain and
+    stretched) and for failing/unstartable encoders, with no leftovers. New `ExportError::Kind::cancelled` and optional
+    cancel tokens (exporter, stabilizer). The stabilizer throws `MismatchedStemsError` instead of Swift's
+    `PlayerError.mismatchedStems`, checks rate + channel count + length (Swift: `AVAudioFormat` equality) and
+    computes powers in double (vDSP: float). Tests: Swift `writeTone` generators use Float math; the C++ ones use
+    double; the hiss test uses a seeded `std::mt19937`. Extra tests: pan balance law with a mono stem, mismatched
+    lengths/rates, single-stem and backing exports, clamped speed/pitch, the stretched static gain, FLAC bit
+    depth, MP3 argv verbatim (a file name with `; $( ) & '`), failing/unstartable encoders, leveler on silence
+    and unreadable input, waveform of mono/shorter files, a cancelled stabilizer leaves no folder.
+  * WP4's FFmpeg reproc helper in `AudioDecoders.cpp` (`runTool` + `keepFileLimitSpawnable`) now runs through
+    `process::run` (ChildProcess caps the descriptor limit itself); a watchdog thread keeps the 15-minute
+    deadline. One characterization test added (`an FFmpeg that cannot start makes the file unreadable`).
+  * Files outside the "Owns" list, kept minimal: `core/src/{audio,library}/CMakeLists.txt` and
+    `tests/{audio,library}/CMakeLists.txt` (one line each), `tests/library/LeveledVocalsTests.cpp` (the three
+    Swift leveled-vocals tests with the real leveler, plus an unreadable stem), `core/src/import/AudioDecoders.cpp`
+    and `tests/import/AudioDecodersTests.cpp` (the switch above). Test helpers: `tests/export/ExportTestSupport.h`
+    (`audioLevelDB`, `audioPeak(file)`, `fileBytes`, `sine`).
+  * For later WPs: WP13's app controller should call `leveledVocals` and `BackingStabilizer::processedStems` on a
+    worker thread (both block, both cache on disk) and pass `ExportSelection::mixer(current)` to `exportMix`;
+    the playback engine plays `processedStems` when `mixer.stabilizeBacking` and the leveled vocals when
+    `mixer.vocalLeveling`. `Waveform::peaks` on an M4A source needs a `DecodedAudio` reader (Linux/Windows).
   * Goal: vocal leveling, backing stabilizer, waveform, mixdown and export.
   * Inputs: `Audio/{VocalLeveler,BackingStabilizer,Waveform}.swift`, `Export/*.swift`, WP4 Stretcher, WP3 ChildProcess.
   * Deliverables: `core/audio/{VocalLeveler,BackingStabilizer,Waveform}.*`,
@@ -1053,7 +1183,54 @@ G9  WP21
   * Owns: the files above, `app/tests/{export,audio/{VocalLeveler,BackingStabilizer,Waveform}Tests.cpp}`.
   * Size: ~2.2k lines.
 
-- [ ] **WP8 — Studio core: rig DSP, tuner, takes**
+- [x] **WP8 — Studio core: rig DSP, tuner, takes**
+  * Done. API (namespace `gc::studio`): `PitchDetector::detect(samples, count, sr)` →
+    `std::optional<DetectedPitch>`; `TunerReading(frequency, reference)` (`noteName`, `octave`,
+    `nearestStandardString`, `minReference/maxReference` 430/450 + `clampReference`);
+    `TunerStream(sr, window, hop).feed(samples, count)` → `std::vector<Update>` (ring buffer, allocates:
+    run it off the audio thread behind WP9's FIFO). `TakeAlignment{sampleRate, startSample,
+    songTimeAtStart, rate, inputLatencySamples, outputLatencySamples, userCorrectionSeconds}.songStart(firstCaptureSample)`
+    = decision 22 in capture-clock samples. `TakeRecorder(file, sr, fifoFrames = 4 s)`:
+    `append(channels, numChannels, frames, captureSample)` (audio thread: mono mixdown into a
+    `juce::AbstractFifo`, no locks/allocations), writer `std::thread` polls every 10 ms into a float
+    WAV, `finish()` → `RawTake{file, firstCaptureSample, frames, sampleRate, droppedFrames}` or
+    `TakeError(empty)`. `TakeRenderer::render(raw, songStart, rate, semitones, songFrames, songSr, dst)`
+    → `SongRange{start, end}` (Stretcher::processFile(1/rate, −semitones) → mono → windowed-sinc
+    resample with its 100-sample latency removed → place/pad → 24-bit `.<name>.partial` → rename).
+    `TakeError{empty|outsideSong|conversionFailed}` (Swift messages). `RigChain`: `prepare(sr, maxBlock)`,
+    `setSettings` (clamped, lock-free handoff via atomics + version counter, smoothed gains),
+    `process(input, RigBuffers{dry, capture[2], monitor[2]}, frames)` (never locks/allocates; own RBJ
+    biquads instead of `juce::dsp::IIR::Coefficients`, which allocate), `setInsert(RigInsert*)` — the
+    plug-in slot interface for WP9 (`prepare`, in-place stereo `process`, `latencySamples`),
+    `latencySamples()`, `reset()`, `renderOffline(pull, seconds)` test hook. `InputSession` (port of
+    GuitarInputSession) over a `SessionInput` interface (`start/stop/detachCapture/detachTuner`):
+    `beginOpen` → token, `completeOpen(token, prepared)` / `failOpen(token)`, synchronous `open`,
+    `endTake`, `close`.
+    Red/green: every unit was red against stubs first (tuner 6/8 cases failing, alignment 3/3,
+    recorder 4/5, renderer 5/5, rig 13/13 incl. a crash on the stub's empty buffers, input session 5/6);
+    vacuous greens against stubs were only "no pitch" and "stop while waiting" cases. Mutation: without
+    the resampler latency compensation the sample-accuracy test fails by 96 samples. Full suite:
+    `All tests passed (12394 assertions in 300 test cases)`, `swift-compat: all checks passed`;
+    `[studio]` 20× in random order green.
+  * Deviations: `presetTracksEditsAndKeepsInputAndListeningLevel` and `recordingAvailabilityExplainsLoop`
+    were already ported by WP1 (`RigSettingsTests.cpp`, `PracticeSessionStateTests.cpp`); not duplicated.
+    The 75 % / −2 st synthetic-capture test (ROADMAP Phase 4) is new: it measures the onset at half the
+    burst's RMS (0.2) and requires ≤ 3 ms — Signalsmith smears a faint pre-echo ~15 ms ahead of a
+    transient, which the Swift tests' 0.05 RMS threshold picks up (5.7 ms early; the half-amplitude
+    crossing is 0.07 ms from the target). The ported parametrised placement test keeps 0.05 / 20 ms.
+    Extra tests: ±1 cent on the synthetic strings, A4 430/450 references, tuner window too short,
+    output volume vs capture, bass/mid bands, reverb tail, live settings change, clamping, insert slot,
+    recorder FIFO ordering from another thread, appends after finish, renderer 24-bit/partial/replace,
+    second/stale InputSession requests. Rig sound: cubic soft clipper `1.5(u − u³/3)`, `juce::Reverb`
+    (room 0.5, damping 0.5, width 1, gains 1−mix / mix), delay with 6 kHz one-pole on the repeats; the
+    built-in chain is mono up to the reverb. `TakeRenderer` rate/semitones are `double` (Swift `Float`).
+    Swift `onCapture/onDryInput` callbacks became the `RigBuffers` outputs; `GuitarRig.monitoringLatency`
+    / `inputLatency` and device setup stay with WP9.
+  * For WP9: feed `RigChain::process` per device block, pass `capture` to `TakeRecorder::append` with
+    the device sample counter, and `dry` through a FIFO to a `TunerStream` off the audio thread. Swap
+    inserts so the old one outlives the block that last used it. `TakeAlignment.outputLatencySamples`
+    must include the player's stretcher latency. For WP17: `StudioController` combines InputSession,
+    TakeAlignment (latencyNudgeMS/1000 as the user correction) and TakeRenderer like StudioModel.
   * Goal: everything for the guitar studio that needs no device or plug-in.
   * Inputs: `Studio/{GuitarRig(DSP),PitchDetector,Takes,GuitarInputSession}.swift`, decisions 21–23, WP4 Stretcher.
     Alignment math is a pure function here; WP5b's `songTime(atSample:)` and WP9's AudioHost use it.
@@ -1087,7 +1264,41 @@ G9  WP21
   * Owns: `app/hosting/**`, `app/tests/hosting/**`.
   * Size: ~2k lines.
 
-- [ ] **WP10 — Web import, lyrics services, transcription grouping**
+- [x] **WP10 — Web import, lyrics services, transcription grouping**
+  * Done. API: `gc::Lyrics` (`analysis/Lyrics.h`: `Lyrics(source)`, `lines()`, `isSynced()`,
+    `index(time)`, `songbook(chords, duration, transpose)`, `Lyrics::read(file)` → UTF-8 text ≤ 1 MiB
+    or `LyricsReadError`); `gc::transcribedLyrics(words, duration)` (`analysis/Transcription.h`, Swift
+    `Lyrics.transcribed`) throwing `TranscriptionError{unavailable|noWords}`; `gc::TranscribedWord` and
+    `gc::transcriptionLanguages` alias the WP3 `gc::worker` ones. `gc::LyricsSearch(transport, appVersion,
+    clock, jitter)` with `static request(title, artist, version)` → `LyricsRequest{url, headers,
+    timeoutMs}`, `static matches(body, duration)`, `search(...)` throwing `LyricsSearchError{throttled|
+    unavailable}`; `LyricsSearch::httpTransport()` is the JUCE `URL` transport (never used in tests).
+    `gc::URLDownloader(toolArgvPrefix, workDirectory)`: `validate(text)` → `WebAddress{text, scheme,
+    host}` (host for the title fallback), `arguments(address, template)` (Swift argv verbatim),
+    `download(address, DownloadPermission::confirmedByUser, &cancelToken)` → `Download{file, metadata,
+    thumbnail}` via `process::run` (argv only, stdin closed, environment = fixed tool dirs as PATH +
+    HOME=work folder + LANG; Windows adds SYSTEMROOT/WINDIR, USERPROFILE/APPDATA/TEMP=work folder and
+    `PYTHONUTF8=1`).
+  * Deviations: the download API takes an explicit `DownloadPermission` (`notConfirmed` throws
+    `URLDownloadError::notConfirmed` before anything runs; the GUI asks the user, decision 27) and a
+    `CancelToken` (`URLDownloadError::cancelled` instead of `CancellationError`). The reported file must
+    be absolute, a regular file, and strictly inside the work folder after resolving every symlink
+    (`std::filesystem::canonical`); the thumbnail gets the same check (Swift only checked the file).
+    The tool is an argv prefix like WP4's FFmpeg (tests run a Python stand-in via `TestPython.h` on
+    every OS). LRCLIB: transport failures, non-200 statuses and malformed JSON all become
+    `unavailable` (Swift rethrew URLSession/decoding errors); the throttle uses an injected steady
+    clock and jitter; `Retry-After` is capped at one day; the User-Agent version is a constructor
+    argument (`0.1.0` default; the GUI passes `JUCE_APPLICATION_VERSION_STRING`). Lyrics: Swift
+    character-level details are approximated by code points (newline set incl. CR LF as one break,
+    `.whitespaces` = Zs + tab, `isWhitespace` = White_Space); the 42-character phrase limit counts
+    grapheme clusters (utf8proc), like Swift `String.count`.
+  * Tests: LyricsTests (incl. the songbook half of `guideAndLyricsTransposeBothNotes` and the
+    LibraryStore round trip), TranscriptionTests, LyricsSearchTests (fake transport: request
+    building, ranking, throttling, 429/Retry-After, errors), URLDownloaderTests (stand-in, confirmation,
+    minimal environment, `..`/symlink/relative/missing paths, thumbnail symlink, tool error, cancel).
+    Not ported here: `followsSampleRoundedSeeksPlaybackSpeedAndLoopWrap` (needs the multitrack player:
+    playback WP), the worker parts of TranscriptionTests (WP3 `WorkerClientTests`) and
+    `findsTheToolOnlyInStandardLocations` (WP3 `ToolLocatorTests`).
   * Inputs: `Import/{URLDownloader,LyricsSearch}.swift`, `Domain/{Lyrics,Transcription}.swift`.
   * Deliverables: `core/import/{URLDownloader,LyricsSearch}.*`, `core/analysis/{Lyrics,Transcription}.*`.
   * Test spec: URLDownloaderTests (stand-in executable as a Python script with a platform
@@ -1174,7 +1385,64 @@ G9  WP21
     - Integration test: `pytest -m integration_torch` (no `GC_TORCH_INTEGRATION`
       variable; `GC_TEST_MODEL_DIR` reuses a model cache like the MLX test).
 
-- [ ] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
+- [x] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
+  * Done. Red/green per behaviour (stubs first: localisation 26/28 assertions failing, settings
+    10/11 cases, theme 5/5, commands 10/11, shell+snapshot 9/9), then green; full suite
+    `All tests passed (3443 assertions in 166 test cases)`, localisation check and swift-compat pass.
+  * Localisation: `gc::Localization` (`support/Localization.h`; `Localization::shared()` behind
+    `gc::tr (key, args…)`, listeners for live relabelling, `substitute` for `{1}`, `{2}`…).
+    Placeholders are positional `{n}` in key and value; callers format numbers (`%.1f` →
+    `juce::String (x, 1)`, `%+d` → explicit sign). `tr` takes UTF-8 literals (`"Import Audio…"`).
+    `scripts/convert-strings.py` ran once (it refuses to overwrite without `--force`); el.txt is
+    hand-maintained since, with a "JUCE-only" section at the end (`File`, `Quit`, `Settings…`,
+    `Settings`). Plan §0 item 4: the five "Mac" strings became "this computer" /
+    "αυτόν τον υπολογιστή" in en and el together (table `NEUTRAL_WORDING` in the converter).
+    `scripts/check-localization-juce.py` scans `tr (` / `gc::tr (` / `GC_TR_NOOP (` literals
+    (adjacent literals joined, comments ignored) in app/gui and app/core, and placeholder
+    mismatches; `--self-test` runs first in test-juce.sh. The translations are embedded with
+    `juce_add_binary_data` (`gc_resources`, `<GcBinaryData.h>`, namespace `gc_binary`);
+    `gc::gui::loadBundledTranslations`. Components that receive a `Localization&` translate
+    with a member `tr (const char*)` so the check still sees their keys.
+  * Settings: `persist::SettingsStore` = `<root>/settings.json` (one JSON object, atomic write
+    per change; an unparsable file is copied to `settings.invalid.json` and the store starts
+    empty). `LanguageSettings (store, localization, systemLanguage)`: automatic = Greek when the
+    system's primary language is `el`, else English (the Swift bundle rule); applies to the
+    Localization at construction and on change. `AppearanceSettings (store, apply)` is a direct
+    port. Swift raw values and keys (`appLanguage`, `appAppearance`).
+  * GUI (`gc_ui`): `Theme` (palettes from Theme.swift + macOS system colours, custom colour ids
+    `ThemeColourIds`, `Theme::colour (component, id)` falls back to the light palette when no
+    themed LookAndFeel is installed, `stemColour`, `guitarGlyph`, button styles via the
+    `gcStyle` property: `sidebar`, `prominent`), `ThemeController` (owns `GcLookAndFeel`,
+    installs it as default, follows OS dark mode in `system`), `CommandRegistry` (18 commands,
+    `CommandHandler` interface + `CommandState` for enablement and state-dependent names,
+    File/Playback `MenuBarModel`; shortcuts sit in front of the focused component of attached
+    windows via a focus listener; plain keys are not taken while a TextEditor has focus,
+    command-key ones are; Space auto-repeat is detected from key state because JUCE has no
+    repeat flag), `MainWindow` (in-window menu bar off macOS, macOS main menu with Settings… in
+    the app menu), `MainComponent` (sidebar + empty library placeholder for WP14),
+    `SettingsWindow`/`SettingsComponent` (language menu + appearance segments + privacy text;
+    not in the original WP12 file list, the AI engine/library sections come later),
+    `DisplayNames` (StemKind, SeparationMode, QualityTier, PracticePreset; SeparationStage later),
+    `ArtworkComponent`, `DebugFlags` (both spellings, `--flag=value` too, `-appLanguage` /
+    `--app-language` overrides the language for the run only), `Snapshot` (`renderSnapshot` 2×,
+    `writePng`, `writeThemedSnapshots` → `<name>-light.png`/`-dark.png`).
+    `GuitarCompanionApplication` moved into gc_ui (Main.cpp is one line). With
+    `GC_DEBUG_AUTOMATION`, `--gc-debug-snapshot-dir` writes `0-empty-{light,dark}.png` of the main
+    window after 1 s and quits unless an import was requested (WP19 continues there).
+  * Deviations: PlaybackShortcutTests are ported headless as `CommandRegistryTests` (key →
+    command, enablement, text-editor precedence, focus hook) instead of driving the running
+    app; WP19 can still add an end-to-end shortcut walkthrough. The AppLanguageTests chord-name
+    cases were already ported by WP1 (MusicTheoryTests). Extra test files: `tests/gui/{Theme,
+    AppShell}Tests.cpp`, `tests/persist/SettingsStoreTests.cpp`, `tests/support/LocalizationTests.cpp`
+    (each added with its own `target_sources` line at the end of the area CMakeLists.txt).
+    `tests/persist/CMakeLists.txt` defines `GC_RESOURCES_DIR` for gc_tests. `MainComponentTests`
+    (WP0) now builds MainWindow with a CommandRegistry.
+  * For later WPs: implement `gc::gui::CommandHandler` in the AppController glue and call
+    `CommandRegistry::stateChanged()` when `CommandState` changes; WP14 replaces MainComponent's
+    placeholders (keep `onImportAudio`/`onImportFromWeb` or invoke the commands); use
+    `Theme::colour (*this, …)` for app colours and never call `setColour` inside `paint` (relabel
+    in `lookAndFeelChanged`); add new UI strings to el.txt (the check fails otherwise).
+    `GC_SNAPSHOT_DIR=<dir> gc_tests "[snapshot]"` keeps copies of the main-window snapshots.
   * Goal: a running shell that every UI WP plugs into.
   * Deliverables: `gui/{GuitarCompanionApplication,MainWindow,GcLookAndFeel,Theme,CommandRegistry,DisplayNames,ArtworkComponent}.*`,
     `core/support/Localization.*` (`gc::tr`, placeholder substitution, live language switch

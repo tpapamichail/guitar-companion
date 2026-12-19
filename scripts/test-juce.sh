@@ -42,6 +42,18 @@ if command -v cygpath >/dev/null; then
   JUNIT_REPORT="$(cygpath -m "$JUNIT_REPORT")" # native path for the Windows binary
 fi
 
+# The worker venv must exist before gc_tests: the worker integration test
+# ("[integration]") launches the real worker from worker/.venv.
+if [[ "${SKIP_PYTHON:-0}" != "1" ]]; then
+  WORKER_BACKEND="${GC_WORKER_BACKEND:-torch-cpu}"
+  case "$WORKER_BACKEND" in
+    torch-cpu|torch-cuda) ;;
+    *) echo "GC_WORKER_BACKEND must be torch-cpu or torch-cuda." >&2; exit 2 ;;
+  esac
+  echo "Syncing the worker environment ($WORKER_BACKEND)…"
+  (cd worker && uv sync --locked --extra "$WORKER_BACKEND" --quiet)
+fi
+
 echo "Running gc_tests…"
 ${RUN_GUI[@]+"${RUN_GUI[@]}"} "$BUILD_DIR/tests/gc_tests" "$@" \
   --reporter console \
@@ -56,17 +68,13 @@ fi
 
 if [[ -f scripts/check-localization-juce.py ]]; then
   echo "Checking Greek localization coverage (JUCE)…"
+  python3 scripts/check-localization-juce.py --self-test
   python3 scripts/check-localization-juce.py || { echo "Missing Greek strings (above)." >&2; exit 1; }
 else
   echo "Localization check: scripts/check-localization-juce.py not present yet; skipped."
 fi
 
 if [[ "${SKIP_PYTHON:-0}" != "1" ]]; then
-  WORKER_BACKEND="${GC_WORKER_BACKEND:-torch-cpu}"
-  case "$WORKER_BACKEND" in
-    torch-cpu|torch-cuda) ;;
-    *) echo "GC_WORKER_BACKEND must be torch-cpu or torch-cuda." >&2; exit 2 ;;
-  esac
   echo "Running worker pytest ($WORKER_BACKEND)…"
   (cd worker && uv run --locked --extra "$WORKER_BACKEND" pytest -q)
 fi
