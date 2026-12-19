@@ -12,7 +12,12 @@ bool LibraryQuery::isFiltered() const
     return section != LibrarySection::all || artist.has_value() || ! text::trimWhitespace (search).empty();
 }
 
-void LibraryQuery::clearFilters() { *this = LibraryQuery { .sort = sort }; }
+void LibraryQuery::clearFilters()
+{
+    LibraryQuery cleared;
+    cleared.sort = sort;
+    *this = std::move (cleared);
+}
 
 std::vector<std::string> LibraryQuery::artists (const std::vector<Song>& songs)
 {

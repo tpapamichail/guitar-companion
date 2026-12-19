@@ -783,7 +783,37 @@ G9  WP21
   * Owns: `app/core/{include/gc,src}/{domain,persist,support}/**` (except `domain/ModelSelection.*` → WP3, `support/{TextFold,Localization}.*` → WP2/WP12, `persist/{SettingsStore,LanguageSettings,AppearanceSettings}.*` → WP12), `analysis/{MusicTheory,Meter,SongAnalysis.h}`, `studio/RigSettings.*`, `library/AppPaths.*`, `app/tools/swift-compat/**`, `app/tests/{domain,persist}/**`, `app/tests/fixtures/golden/**`.
   * Size: ~2.5k lines.
 
-- [ ] **WP2 — Library: SQLite store, manager, query**
+- [x] **WP2 — Library: SQLite store, manager, query**
+  * Done. `gc::LibraryStore` (`deleteSong` for Swift `delete(id:)`, `LibraryStoreError`),
+    `gc::LibraryManager` (`LibraryError` with a `Kind`), `gc::LibraryQuery`/`LibrarySection`/`LibrarySort`,
+    `gc::TimeFormatting::clock`, `gc::text::{fold,equalsFolded,containsFolded,naturalCompare,trimWhitespace,
+    prefixCharacters}` (utf8proc). Red/green: query+fold+time 17 of 20 `[library]` cases failing (the 3
+    passing were the existing AppPaths ones), store 13/13, manager 15/20 (the 5 passing were "never
+    touches X" guards that a no-op stub satisfies trivially), compat 3/3 (missing fixtures), then green;
+    full suite `All tests passed (3283 assertions in 178 test cases)` and `swift-compat: all checks passed`.
+  * Shared library both ways: `swift-compat generate` also writes `golden/library.sqlite` with the Swift
+    `LibraryStore` (golden full + legacy songs, two practice sessions, one undecodable row inserted with
+    raw SQL); `LibraryCompatTests` reads it in C++ and compares every stored column (schema text in
+    `sqlite_master`, ids, Unix/reference-date reals via `quote()`, favorite, document type, journal mode)
+    with a C++-written library; `GC_UPDATE_GOLDEN=1 gc_tests "[golden]"` writes `golden/cpp/library.sqlite`
+    and `swift-compat verify` opens it with the Swift `LibraryStore` (same songs, sessions and columns).
+    SQLite files are checked by content and columns, not bytes (page layout is not a contract).
+  * Deviations: `LibraryManager` references the store (it must outlive the manager). `leveledVocals` is
+    synchronous and takes a `VocalRenderer` (`(vocals, destination)`; WP7 passes `VocalLeveler::render`),
+    removes the partial file when rendering fails; its three Swift tests are ported with a copying
+    stand-in renderer (WP7 adds the real-leveler versions). Path resolution is stricter than Swift: any
+    `\`, any `:` (drive letters, NTFS streams) and a leading `/` are rejected; `..` that stays inside is
+    normalised like `standardizedFileURL`; symbolic links anywhere on the way must not leave the song
+    folder (`weakly_canonical`). The backup check resolves links on both sides; backup names count 48
+    grapheme clusters and also replace `\` (all OS) and `*?"<>|` (Windows). Text is bound with explicit
+    lengths (Swift stops at NUL). Sorting: folded (NFC, case fold, marks stripped) code-point order with
+    ASCII digit runs by value, ties broken by the exact text (Foundation's collation may differ for
+    punctuation and accented letters, §6 #11). `LibraryManagerTests` builds the imported song directly
+    (AudioImporter is WP4); `TextFoldTests` live in `tests/library`.
+  * Files outside the "Owns" list, kept minimal: `core/src/support/CMakeLists.txt` (adds `TextFold.cpp`),
+    `app/tools/swift-compat/Sources/swift-compat/main.swift` (library generate/verify),
+    `tests/fixtures/golden/{library.sqlite,cpp/library.sqlite}`. Test helpers for later WPs:
+    `tests/library/LibraryTestSupport.h` (`TempDir`, `writeTone` float WAV, `RawDatabase`).
   * Goal: safe library operations on the shared format.
   * Inputs: §4.1, §4.3; `Library/*.swift` (without SeparationService).
   * Deliverables: `core/library/{LibraryStore,LibraryManager,LibraryQuery,TimeFormatting}.*`

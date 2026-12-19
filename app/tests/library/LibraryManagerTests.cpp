@@ -53,7 +53,13 @@ struct Fixture
 
 Take take (const Uuid& id, std::string name, std::string fileName)
 {
-    return Take { id, std::move (name), std::move (fileName), gc::Date::now(), 0, 1, 1 };
+    Take result;
+    result.id = id;
+    result.name = std::move (name);
+    result.fileName = std::move (fileName);
+    result.date = gc::Date::now();
+    result.end = 1;
+    return result;
 }
 
 /** Stand-in for VocalLeveler::render: copies the stem and counts calls. */
