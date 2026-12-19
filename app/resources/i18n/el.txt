@@ -397,3 +397,8 @@ countries: gr cy
 "MLX (Apple Silicon)" = "MLX (Apple Silicon)"
 "NVIDIA GPU (CUDA)" = "GPU NVIDIA (CUDA)"
 "Choose CPU if separation fails on the graphics processor or runs out of its memory. The CPU is slower but always works." = "Επιλέξτε CPU αν ο διαχωρισμός αποτυγχάνει στον επεξεργαστή γραφικών ή εξαντλείται η μνήμη του. Η CPU είναι πιο αργή αλλά λειτουργεί πάντα."
+"Backend" = "Σύστημα υπολογισμού"
+"CPU" = "CPU"
+"PyTorch" = "PyTorch"
+"Separating stems on the CPU…" = "Διαχωρισμός stems στη CPU…"
+"Toggle focus ({1})" = "Εναλλαγή συγκέντρωσης ({1})"

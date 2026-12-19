@@ -1,12 +1,11 @@
 #include "gc/gui/MainWindow.h"
 
 #include "gc/gui/CommandRegistry.h"
-#include "gc/gui/MainComponent.h"
 #include "gc/gui/Theme.h"
 
 namespace gc::gui
 {
-MainWindow::MainWindow (CommandRegistry& registry, std::function<void()> onClose)
+MainWindow::MainWindow (CommandRegistry& registry, std::unique_ptr<juce::Component> content, std::function<void()> onClose)
     : DocumentWindow ("Guitar Companion",
                       juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId),
                       DocumentWindow::allButtons),
@@ -15,10 +14,7 @@ MainWindow::MainWindow (CommandRegistry& registry, std::function<void()> onClose
 {
     setUsingNativeTitleBar (true);
 
-    auto* main = new MainComponent();
-    main->onImportAudio = [this] { commands.commandManager().invokeDirectly (importAudio, true); };
-    main->onImportFromWeb = [this] { commands.commandManager().invokeDirectly (importFromWeb, true); };
-    setContentOwned (main, true);
+    setContentOwned (content.release(), true);
 
 #if ! JUCE_MAC
     setMenuBar (&commands.menuBar());

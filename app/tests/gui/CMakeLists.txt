@@ -15,3 +15,6 @@ add_subdirectory(mixer)
 # WP17: the guitar studio and settings.
 add_subdirectory(studio)
 add_subdirectory(settings)
+target_sources(gc_tests PRIVATE AppWiringTests.cpp)
+add_subdirectory(library)
+add_subdirectory(detail)

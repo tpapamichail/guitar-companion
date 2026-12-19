@@ -1658,7 +1658,52 @@ G9  WP21
   * Owns: `app/core/*/app/AppController*`, `core/*/worker/SeparationService.*`, `app/tests/app/AppController*Tests.cpp`, `app/tests/worker/SeparationServiceTests.cpp`.
   * Size: ~2.8k lines.
 
-- [ ] **WP14 — UI: library, sidebar, song detail, separation, export**
+- [x] **WP14 — UI: library, sidebar, song detail, separation, export**
+  * Done (branch `feature/juce-port-wp14`), together with the app-shell wiring. Views in `gui/library/`
+    (`LibraryViews.h`: WorkerStatusBadge, Sidebar, SongList with search/sort/sections/context menu, EmptyLibrary,
+    `confirmRemoval`; `RootComponent.h`: RootComponent, SheetOverlay, WebImportDialog; `Dialogs.h`: the `Dialogs`
+    seam for file/folder choosers and alerts, `NativeDialogs` in the app, `FakeDialogs` in tests) and
+    `gui/detail/` (`DetailViews.h`: EngineChoice, SeparationSetup, SeparationProgress, ExportMenu,
+    SongInfoDialog, SongDetail; `ViewSlots.h`). Every view talks to `AppController` only.
+  * Mount points for later WPs: `gc::gui::ViewSlots` (`detail/ViewSlots.h`) — `practiceDisplay`, `practice`,
+    `mixer`, `takes`, `lyricsEditor` (`SongView`: `(AppController&, const Uuid&) -> unique_ptr<Component>`),
+    `transportBar`, `statistics` (`AppView`: `(AppController&)`), `showGuitarWindow`, `showSettings`. An empty
+    slot shows a dashed `SlotPlaceholder`. Contract: the mounted component sets its own height (`setSize` or
+    `setBounds` height), the host sets the width and relayouts when the child is resized. SongDetail stacks the
+    practice body as setup (when separating again) → practiceDisplay → practice → mixer → takes; the transport bar
+    sits under the detail column while a song is loaded; statistics replaces the detail. The app fills the slots
+    in `makeViewSlots()` (`GuitarCompanionApplication.cpp`).
+  * App shell: `GuitarCompanionApplication` owns paths/settings/theme, `ThreadPoolExecutor`, `PlaybackEngine`,
+    WP9 `AudioHost` (created after the engine, destroyed first; opened from settings `audioDevice`, its
+    `stateXml()` saved back), `AudioHostOutput` (`AppWiring.h`: sets the host's sample rate at `songLoaded`),
+    `AppController` with `makeWorkerFactory(paths)` (`WorkerLocator::launch` → `ClientConnection`),
+    `AppControllerCommands` attached to the registry, `NativeDialogs`, `RootComponent` in `MainWindow` (which now
+    takes its content), and one 30 Hz UI timer (`dispatchNotifications()`, `AudioHost::pollTuner()` → a tuner
+    sink for WP17). Plug-in scan child mode runs before any window; `moreThanOneInstanceAllowed()` is true with
+    `--gc-scan-plugin` or debug flags (`allowsAnotherInstance`). `DebugWalkthrough` (debug builds) runs the WP12
+    flags: empty → import → edit info → rename → setup → separating → loaded → statistics, writing
+    `0-empty`, `1-imported`, `1b-edit-info`, `1c-renamed`, `1d-setup`, `2-separating`, `3-loaded`, `6-statistics`.
+  * Red/green: 37/37 new cases red against stubs (one crashed), then green; the later visual fixes each started
+    red (theme-switched text colour, progress Cancel size, label line count). Full suite
+    `test cases: 779 | 778 passed | 1 skipped` (`SKIP_PYTHON=1`), swift-compat and the localisation check pass.
+    The real app ran the walkthrough on an 8 s fixture with the torch backend on the CPU (exit 0, stems
+    vocals/instrumental). A hidden `[snapshot-tour]` test renders every view state in light/dark, en/el
+    (`GC_SNAPSHOT_DIR=<dir> gc_tests "[snapshot-tour]"`).
+  * Deviations: `MainComponent` (WP12 placeholder) is replaced by `RootComponent`; `MainWindow` takes its content
+    component. Sheets (song info, web import, lyrics editor slot) are in-window overlays, alerts go through
+    `Dialogs::ask`. The separation setup also shows the AI engine choice (backend: Automatic/PyTorch, MLX on macOS
+    only, device: Automatic/CPU, CUDA off macOS) so the CPU can be chosen where separation starts, and the stage
+    text says "Separating stems on the CPU…" when the worker runs on the CPU (new strings in `el.txt`). The focus
+    button tooltip shows the per-OS shortcut (⇧⌘F on macOS, Ctrl+Shift+F elsewhere).
+  * Files outside the "Owns" list: the shell files (`GuitarCompanionApplication.*`, `MainWindow.*`, deleted
+    `MainComponent.*`, new `AppWiring.*`, `DebugWalkthrough.*`), `DisplayNames.*` (stage with device),
+    `gui/CMakeLists.txt`, `resources/i18n/el.txt`, and the WP12 shell tests (`MainComponentTests`,
+    `AppShellTests`, `SnapshotTests`, new `AppWiringTests`) that used `MainComponent`.
+  * For later WPs: WP15/WP16/WP17 fill `makeViewSlots()` in `GuitarCompanionApplication.cpp` (comments mark each
+    slot); WP16's PracticeDisplay goes into `practiceDisplay`, StatisticsView into `statistics`, and the focus
+    button/`detailMaxWidth` live in SongDetail's header (930 px, 1250 in focus mode). WP17 sets
+    `showGuitarWindow`/`showSettings` and replaces the tuner sink. WP19 extends `DebugWalkthrough` from
+    `3-loaded` (mixer, lyrics, songbook, focus).
   * Deliverables: `gui/library/*`, `gui/detail/*` (RootComponent, Sidebar with sections/artists/
     statistics, WorkerStatusBadge, SongList/SongRow with artwork and stem count, EmptyLibrary,
     drag & drop, SongInfoDialog, SeparationSetup (goals, quality, unavailable reasons,

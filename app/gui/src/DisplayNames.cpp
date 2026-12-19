@@ -55,4 +55,17 @@ juce::String displayName (PracticePreset preset)
     }
     return {};
 }
+juce::String displayName (worker::SeparationStage stage, const std::string& device)
+{
+    switch (stage)
+    {
+        case worker::SeparationStage::downloadingModel: return gc::tr ("Downloading model…");
+        case worker::SeparationStage::loadingModel: return gc::tr ("Loading model…");
+        case worker::SeparationStage::separating:
+            return juce::String (device).equalsIgnoreCase ("cpu") ? gc::tr ("Separating stems on the CPU…")
+                                                                  : gc::tr ("Separating stems on the GPU…");
+        case worker::SeparationStage::finalizing: return gc::tr ("Writing stems…");
+    }
+    return {};
+}
 } // namespace gc::gui

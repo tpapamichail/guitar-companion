@@ -5,7 +5,8 @@
 #include "gc/gui/ArtworkComponent.h"
 #include "gc/gui/GcLookAndFeel.h"
 #include "gc/gui/CommandRegistry.h"
-#include "gc/gui/MainComponent.h"
+#include "gc/gui/library/RootComponent.h"
+#include "library/GuiTestSupport.h"
 #include "gc/gui/MainWindow.h"
 #include "gc/gui/Snapshot.h"
 #include "gc/gui/Theme.h"
@@ -83,7 +84,9 @@ TEST_CASE ("The main window renders headless in light and dark", "[gui][snapshot
     gc::gui::ThemeController theme ([] { return false; });
     NoCommands handler;
     gc::gui::CommandRegistry commands (handler);
-    gc::gui::MainWindow window (commands, [] {});
+    gc::test::AppFixture fixture;
+    gc::test::FakeDialogs dialogs;
+    gc::gui::MainWindow window (commands, std::make_unique<gc::gui::RootComponent> (fixture.app(), dialogs), [] {});
     window.setSize (1100, 720);
     auto& content = *window.getContentComponent();
 

@@ -6,7 +6,6 @@ target_link_libraries(gc_ui PUBLIC gc_hosting)
 target_compile_definitions(gc_ui PUBLIC GC_DEBUG_AUTOMATION=$<BOOL:${GC_DEBUG_AUTOMATION}>)
 target_sources(gc_ui PRIVATE
     src/GuitarCompanionApplication.cpp
-    src/MainComponent.cpp
     src/MainWindow.cpp
     src/SettingsWindow.cpp
     src/Theme.cpp
@@ -16,7 +15,12 @@ target_sources(gc_ui PRIVATE
     src/ArtworkComponent.cpp
     src/DebugFlags.cpp
     src/Snapshot.cpp
-    src/AppControllerCommands.cpp)
+    src/AppControllerCommands.cpp
+    src/AppWiring.cpp
+    src/DebugWalkthrough.cpp)
+# Library and song detail views (WP14).
+add_subdirectory(src/library)
+add_subdirectory(src/detail)
 target_compile_definitions(gc_ui PRIVATE GC_APP_VERSION="${PROJECT_VERSION}")
 
 # Translations (and later other resources) embedded in the app.
