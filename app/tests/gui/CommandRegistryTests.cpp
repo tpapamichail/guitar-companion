@@ -148,6 +148,10 @@ TEST_CASE ("Typing in a text editor is not intercepted", "[gui][commands]")
     CHECK_FALSE (f.press (key (juce::KeyPress::leftKey), &editor));
     CHECK (f.handler.performed.empty());
 
+    // Menu shortcuts with the command key still work while typing, like menu key equivalents.
+    CHECK (f.press (key ('.', juce::ModifierKeys::commandModifier), &editor));
+    CHECK (f.handler.performed == std::vector<juce::CommandID> { stop });
+
     // Focus moving into the editor never hooks the shortcut listener onto it.
     f.registry.attachTo (f.window);
     f.registry.focusChanged (&editor);

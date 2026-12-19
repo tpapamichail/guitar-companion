@@ -2,6 +2,8 @@
 
 #include "gc/gui/Theme.h"
 
+#include <iterator>
+
 namespace gc::gui
 {
 namespace

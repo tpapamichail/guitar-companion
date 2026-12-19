@@ -1,6 +1,7 @@
 #include "gc/gui/CommandRegistry.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace gc::gui
 {
@@ -150,7 +151,10 @@ bool CommandRegistry::isAttachedWindow (const juce::Component* component) const
 
 bool CommandRegistry::keyPressed (const juce::KeyPress& key, juce::Component* origin)
 {
-    if (isInsideTextEditor (origin) || isInsideTextEditor (juce::Component::getCurrentlyFocusedComponent()))
+    // While typing only command-key shortcuts act (like menu key equivalents);
+    // plain keys belong to the text.
+    const auto typing = isInsideTextEditor (origin) || isInsideTextEditor (juce::Component::getCurrentlyFocusedComponent());
+    if (typing && ! key.getModifiers().isCommandDown())
         return false;
 
     if (isPlainSpace (key))
