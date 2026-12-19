@@ -124,8 +124,8 @@ TEST_CASE ("Accessibility: every control of the main window has a name", "[gui][
         f.executor.drain();
         INFO ("focus mode");
         requireAllNamed (*root);
-        root.reset();
-        runtime.reset();
+        // Leaving the scope takes the root off the desktop, then deletes it
+        // before the studio runtime (declaration order).
     }
 }
 
