@@ -1047,7 +1047,7 @@ G9  WP21
     Red/green: 39 of 44 new cases failed against stubs (the 5 passing were empty-result/negative checks a stub
     satisfies trivially: short gain curve, no-vocals passthrough, zero bins, an empty "all gains are 1" loop,
     `ExportSelection` equality defined inline in the header), then green; full suite
-    `test cases: 426 | 425 passed | 1 skipped` / `assertions: 13193 | 13193 passed` (the skip is the Python
+    `test cases: 429 | 428 passed | 1 skipped` / `assertions: 13211 | 13211 passed` (the skip is the Python
     worker integration test under `SKIP_PYTHON=1`), `swift-compat: all checks passed`.
   * Export (decision 11): pass 1 measures the stereo mix peak, pass 2 writes with one static gain
     `min(1, 0.98/peak)`; WAV/FLAC are 24-bit integer; with speed/pitch the mix goes at unity into a float WAV
@@ -1058,8 +1058,12 @@ G9  WP21
     `<temp>/gc-export-<uuid>/` and are always removed.
   * Deviations: the C++ entry point is `exportMix` (`export` is a keyword). The encoder is an argv prefix (as in
     WP4's `DecoderOptions`) so tests run a stand-in FFmpeg Python script on every OS; `encoderMissing` keeps the
-    Swift text on macOS and says "Install FFmpeg and try again." elsewhere (decision 0.4). Failed or cancelled
-    exports remove the destination (Swift left a partial file). New `ExportError::Kind::cancelled` and optional
+    Swift text on macOS and says "Install FFmpeg and try again." elsewhere (decision 0.4). Exports render into a hidden
+    `.<name>.partial-<uuid>` file next to the destination (FFmpeg writes the MP3 there too) and replace the
+    destination atomically (`File::replaceFileIn`: rename on POSIX, `ReplaceFile` on Windows) only on success;
+    a failed or cancelled export removes only that file, so an existing destination stays byte-identical
+    (Swift wrote the destination directly and could leave it half-written). Tested for cancel (plain and
+    stretched) and for failing/unstartable encoders, with no leftovers. New `ExportError::Kind::cancelled` and optional
     cancel tokens (exporter, stabilizer). The stabilizer throws `MismatchedStemsError` instead of Swift's
     `PlayerError.mismatchedStems`, checks rate + channel count + length (Swift: `AVAudioFormat` equality) and
     computes powers in double (vDSP: float). Tests: Swift `writeTone` generators use Float math; the C++ ones use

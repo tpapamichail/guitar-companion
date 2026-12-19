@@ -173,6 +173,19 @@ TEST_CASE ("MixdownExporter: exports a single stem and the backing track", "[exp
     CHECK (std::abs (one.buffer.getSample (1, 4321) - v.buffer.getSample (1, 4321)) < 1e-4f);
 }
 
+namespace
+{
+/** Everything in `directory` (hidden files included), sorted. */
+juce::StringArray allNames (const juce::File& directory)
+{
+    juce::StringArray names;
+    for (const auto& file : directory.findChildFiles (juce::File::findFilesAndDirectories, false, "*"))
+        names.add (file.getFileName());
+    names.sort (false);
+    return names;
+}
+} // namespace
+
 TEST_CASE ("MixdownExporter: a cancelled export leaves no file", "[export][mixdown]")
 {
     TempDirectory dir;
@@ -184,4 +197,37 @@ TEST_CASE ("MixdownExporter: a cancelled export leaves no file", "[export][mixdo
     CHECK (exportErrorOf ([&] { MixdownExporter::exportMix (s, twoStems(), dir / "x.wav", options); })
            == ExportError::Kind::cancelled);
     CHECK_FALSE ((dir / "x.wav").exists());
+}
+
+TEST_CASE ("MixdownExporter: a cancelled export keeps an existing destination byte-identical", "[export][mixdown]")
+{
+    TempDirectory dir;
+    const auto s = stems (dir);
+    const auto out = dir / "export.wav";
+    out.replaceWithText ("the user's previous export");
+    const auto before = gc::test::fileBytes (out);
+    for (const auto stretched : { false, true })
+    {
+        INFO ("stretched: " << stretched);
+        gc::process::CancelToken cancel;
+        cancel.cancel();
+        ExportOptions options;
+        options.cancel = &cancel;
+        options.rate = stretched ? 0.8f : 1.0f;
+        CHECK (exportErrorOf ([&] { MixdownExporter::exportMix (s, twoStems(), out, options); })
+               == ExportError::Kind::cancelled);
+        CHECK (gc::test::fileBytes (out) == before);
+        CHECK (allNames (dir.file()) == juce::StringArray { "export.wav", "instrumental.wav", "vocals.wav" });
+    }
+}
+
+TEST_CASE ("MixdownExporter: a successful export replaces an existing destination", "[export][mixdown]")
+{
+    TempDirectory dir;
+    const auto s = stems (dir);
+    const auto out = dir / "export.wav";
+    out.replaceWithText ("the user's previous export");
+    MixdownExporter::exportMix (s, twoStems(), out);
+    CHECK (gc::test::readAll (out).buffer.getNumSamples() == static_cast<int> (1.2 * 44100));
+    CHECK (allNames (dir.file()) == juce::StringArray { "export.wav", "instrumental.wav", "vocals.wav" });
 }

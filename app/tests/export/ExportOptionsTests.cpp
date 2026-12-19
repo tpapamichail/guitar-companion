@@ -192,7 +192,11 @@ TEST_CASE ("ExportOptions: MP3 export runs the encoder with an argument array", 
     REQUIRE (received.size() == 14);
     CHECK (received.joinIntoString (" ").startsWith ("-nostdin -hide_banner -v error -y -i "));
     CHECK (received.joinIntoString (" ").contains (" -codec:a libmp3lame -b:a 320k -f mp3 "));
-    CHECK (received[13] == out.getFullPathName()); // verbatim, never through a shell
+    // FFmpeg writes a hidden partial file next to the export, which then replaces it.
+    const juce::File encoded (received[13]);
+    CHECK (encoded.getParentDirectory() == dir.file());
+    CHECK (encoded.getFileName().startsWith ("." + out.getFileName() + ".partial-")); // verbatim, never through a shell
+    CHECK_FALSE (encoded.exists());
     const juce::File intermediate (received[6]);
     CHECK_FALSE (intermediate.getParentDirectory() == dir.file());
     CHECK_FALSE (intermediate.exists()); // the scratch files are removed
@@ -255,4 +259,30 @@ TEST_CASE ("ExportOptions: MP3 export uses the external encoder", "[export][opti
     CHECK (std::abs (seconds (b) - 2.0) < 0.1);
     // No temporary files are left next to the export.
     CHECK (contents (dir.file()) == juce::StringArray { "guitar.wav", "mix.mp3" });
+}
+
+TEST_CASE ("ExportOptions: a failed MP3 export keeps an existing destination byte-identical", "[export][options][mp3]")
+{
+    TempDirectory dir, tools;
+    const auto out = dir / "mix.mp3";
+    out.replaceWithText ("the user's previous export");
+    const auto before = gc::test::fileBytes (out);
+    const auto stems = tone (dir);
+    for (const auto unstartable : { false, true })
+    {
+        INFO ("unstartable: " << unstartable);
+        ExportOptions options;
+        options.format = ExportFormat::mp3;
+        options.encoder = unstartable ? std::vector { (tools / "no-such-ffmpeg").getFullPathName().toStdString() }
+                                      : standInFFmpeg (tools.file(), true);
+        const auto error = exportErrorOf ([&] { MixdownExporter::exportMix (stems, guitar(), out, options); });
+        REQUIRE (error.has_value());
+        CHECK (error->kind() == ExportError::Kind::encoderFailed);
+        CHECK (gc::test::fileBytes (out) == before);
+        juce::StringArray names;
+        for (const auto& file : dir.file().findChildFiles (juce::File::findFilesAndDirectories, false, "*"))
+            names.add (file.getFileName()); // hidden files included
+        names.sort (false);
+        CHECK (names == juce::StringArray { "guitar.wav", "mix.mp3" });
+    }
 }

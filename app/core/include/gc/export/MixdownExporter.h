@@ -59,7 +59,7 @@ struct ExportOptions
     /** Where intermediate files go; a fresh folder in the system temp folder when unset.
         Never next to the export. */
     juce::File scratchDirectory;
-    /** Optional: stops the export (ExportError::cancelled); a partial output is removed. */
+    /** Optional: stops the export (ExportError::cancelled). */
     const process::CancelToken* cancel = nullptr;
 };
 
@@ -75,7 +75,10 @@ public:
     static constexpr float ceiling = 0.98f; // ≈ −0.18 dBFS
     static constexpr int chunkFrames = 32768;
 
-    /** @throws ExportError, or std::runtime_error when a file cannot be read or written. */
+    /** Renders into a hidden `.<name>.partial-<uuid>` file next to `destination` and
+        replaces `destination` with it atomically on success; on failure or cancellation only
+        that file is removed and an existing destination stays untouched.
+        @throws ExportError, or std::runtime_error when a file cannot be read or written. */
     static ExportReport exportMix (const std::map<StemKind, juce::File>& stems, const MixerState& mixer,
                                    const juce::File& destination, const ExportOptions& options = {});
 };

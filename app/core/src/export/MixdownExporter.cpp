@@ -252,17 +252,23 @@ ExportReport MixdownExporter::exportMix (const std::map<StemKind, juce::File>& s
 
     const ScratchFolder scratch (options.scratchDirectory);
     const auto encodes = needsExternalEncoder (options.format);
-    const auto pcm = encodes ? scratch.file ("mix.wav") : destination;
+    // Write next to the destination and replace it atomically only on success, so a
+    // failed or cancelled export never touches a file the user chose to overwrite.
+    const auto partial = destination.getSiblingFile ("." + destination.getFileName() + ".partial-" + juce::Uuid().toString());
+    const auto pcm = encodes ? scratch.file ("mix.wav") : partial;
     try
     {
         const auto report = mixdown (readers, mixer, pcm, specFor (options.format), options, scratch);
         if (encodes)
-            encodeMP3 (pcm, destination, options);
+            encodeMP3 (pcm, partial, options);
+        checkCancelled (options.cancel);
+        if (! partial.replaceFileIn (destination))
+            throw std::runtime_error ("cannot write " + destination.getFullPathName().toStdString());
         return report;
     }
     catch (...)
     {
-        destination.deleteFile(); // never leave a partial export behind
+        partial.deleteFile();
         throw;
     }
 }
