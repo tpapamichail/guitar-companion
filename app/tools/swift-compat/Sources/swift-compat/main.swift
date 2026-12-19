@@ -5,9 +5,14 @@
 //   swift-compat verify <golden dir>     fails (exit 1) when a golden file is stale or
 //                                        a C++-written file in <golden dir>/cpp does not
 //                                        decode to the expected Swift value
+//
+// It also writes golden/library.sqlite with the Swift LibraryStore and checks that the
+// C++-written golden/cpp/library.sqlite opens in the Swift app with the same content
+// and the same stored columns.
 import AVFoundation
 import Foundation
 import GuitarCompanionCore
+import SQLite3
 
 // MARK: - Reference values
 
@@ -206,6 +211,119 @@ func goldenFiles() throws -> [(name: String, data: Data)] {
     ]
 }
 
+
+// MARK: - Library database (plan §4.1)
+
+/// Practice sessions of the golden library (kept in sync with LibraryCompatTests.cpp).
+func goldenSessions() -> [PracticeSession] {
+    [
+        PracticeSession(id: UUID(uuidString: "DDDDDDDD-0000-4000-8000-000000000002")!, songID: nil,
+                        start: Date(timeIntervalSinceReferenceDate: 699_999_000.5), seconds: 12),
+        PracticeSession(id: UUID(uuidString: "DDDDDDDD-0000-4000-8000-000000000001")!,
+                        songID: UUID(uuidString: "11111111-2222-4333-8444-555555555555")!,
+                        start: Date(timeIntervalSinceReferenceDate: 700_000_500.25), seconds: 95.5),
+    ]
+}
+
+/// A row whose document does not decode: both apps must skip it (same SQL as the C++ test).
+let brokenRowSQL = """
+    INSERT INTO songs (id, title, artist, date_imported, last_practiced, favorite, document) \
+    VALUES ('DEADBEEF-0000-4000-8000-000000000000', 'Broken', '', 2000000000, NULL, 0, \
+    CAST('{"id":"broken"}' AS BLOB));
+    """
+
+func goldenSongs() throws -> [Song] {
+    [try fullSong(), try decode(Song.self, Data(legacyMinimalSource.utf8), "legacy minimal song")]
+}
+
+/// Runs `body` on a raw connection to `url`.
+func withDatabase<T>(_ url: URL, _ body: (OpaquePointer?) throws -> T) throws -> T {
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+        sqlite3_close(db)
+        throw Failure(description: "cannot open \(url.lastPathComponent)")
+    }
+    defer { sqlite3_close(db) }
+    return try body(db)
+}
+
+/// Every row of `sql`, each column as text ("NULL" for SQL NULL).
+func rows(_ url: URL, _ sql: String) throws -> [[String]] {
+    try withDatabase(url) { db in
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw Failure(description: String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var result: [[String]] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            result.append((0..<sqlite3_column_count(statement)).map { column in
+                sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "NULL"
+            })
+        }
+        return result
+    }
+}
+
+/// What both apps must store identically, except the JSON documents (key order may differ).
+func storedColumns(_ url: URL) throws -> [[String]] {
+    try rows(url, "SELECT type, name, sql FROM sqlite_master ORDER BY rowid")
+        + rows(url, "SELECT id, title, artist, quote(date_imported), quote(last_practiced), favorite, typeof(document) FROM songs ORDER BY id")
+        + rows(url, "SELECT id, quote(song_id), quote(start), quote(seconds) FROM practice_sessions ORDER BY id")
+        + rows(url, "PRAGMA journal_mode").prefix(1)
+}
+
+func makeTemporaryDirectory() throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("swift-compat-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+/// The golden library written by the Swift LibraryStore, as a single file (the store
+/// is closed, so SQLite has checkpointed and removed the WAL).
+func swiftLibrary() throws -> Data {
+    let dir = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("library.sqlite")
+    do {
+        let store = try LibraryStore(databaseURL: url)
+        for song in try goldenSongs() { try store.upsert(song) }
+        for session in goldenSessions() { try store.record(session) }
+    }
+    try withDatabase(url) { db in
+        guard sqlite3_exec(db, brokenRowSQL, nil, nil, nil) == SQLITE_OK else {
+            throw Failure(description: String(cString: sqlite3_errmsg(db)))
+        }
+    }
+    return try Data(contentsOf: url)
+}
+
+/// Opens a copy of `file` with the Swift LibraryStore and checks its content.
+func checkLibrary(_ file: URL, storedLike reference: URL? = nil) throws -> Bool {
+    let dir = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let copy = dir.appendingPathComponent("library.sqlite")
+    try FileManager.default.copyItem(at: file, to: copy)
+    if let reference {
+        let referenceCopy = dir.appendingPathComponent("reference.sqlite")
+        try FileManager.default.copyItem(at: reference, to: referenceCopy)
+        let (mine, theirs) = (try storedColumns(copy), try storedColumns(referenceCopy))
+        guard mine == theirs else {
+            throw Failure(description: "stored columns differ:\n\(mine)\nexpected:\n\(theirs)")
+        }
+    }
+    let store = try LibraryStore(databaseURL: copy)
+    let songs = try store.allSongs()
+    guard songs == (try goldenSongs()) else {
+        throw Failure(description: "songs differ: \(songs.map(\.title))")
+    }
+    guard try store.sessions() == goldenSessions(),
+          try store.sessions(since: Date(timeIntervalSinceReferenceDate: 700_000_000)) == [goldenSessions()[1]] else {
+        throw Failure(description: "practice sessions differ: \(try store.sessions())")
+    }
+    return true
+}
+
 // MARK: - Commands
 
 func generate(_ dir: URL) throws {
@@ -214,6 +332,8 @@ func generate(_ dir: URL) throws {
         try file.data.write(to: dir.appendingPathComponent(file.name))
         print("wrote \(file.name)")
     }
+    try swiftLibrary().write(to: dir.appendingPathComponent("library.sqlite"))
+    print("wrote library.sqlite")
 }
 
 func verify(_ dir: URL) throws -> [String] {
@@ -231,6 +351,7 @@ func verify(_ dir: URL) throws -> [String] {
         }
     }
     let cpp = dir.appendingPathComponent("cpp")
+    func golden(_ name: String) -> URL { dir.appendingPathComponent(name) }
     func read(_ name: String) throws -> Data { try Data(contentsOf: cpp.appendingPathComponent(name)) }
     check("cpp/song-full.json decodes to the reference song") {
         try decode(Song.self, try read("song-full.json"), "cpp/song-full.json") == (try fullSong())
@@ -244,6 +365,18 @@ func verify(_ dir: URL) throws -> [String] {
     }
     check("cpp/rig-full.json decodes to the full rig (JUCE-only keys ignored)") {
         try decode(RigSettings.self, try read("rig-full.json"), "cpp/rig-full.json") == fullRig()
+    }
+    // A SQLite file is not byte-reproducible across SQLite versions, so the Swift
+    // library is checked by content and stored columns instead of bytes.
+    check("golden library.sqlite stores what the Swift LibraryStore writes and reads back (run.sh generate if not)") {
+        let dir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fresh = dir.appendingPathComponent("fresh.sqlite")
+        try swiftLibrary().write(to: fresh)
+        return try checkLibrary(fresh) && checkLibrary(golden("library.sqlite"), storedLike: fresh)
+    }
+    check("cpp/library.sqlite opens in the Swift app with the same content and columns") {
+        try checkLibrary(cpp.appendingPathComponent("library.sqlite"), storedLike: golden("library.sqlite"))
     }
     return failures
 }
