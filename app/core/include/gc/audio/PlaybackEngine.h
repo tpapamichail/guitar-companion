@@ -1,0 +1,276 @@
+#pragma once
+
+#include "gc/audio/Lane.h"
+#include "gc/audio/Limiter.h"
+#include "gc/audio/StemMeter.h"
+#include "gc/domain/LoopRegion.h"
+#include "gc/domain/MixerState.h"
+#include "gc/domain/StemKind.h"
+#include "gc/support/Warnings.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace gc::audio
+{
+/** Errors of PlaybackEngine (port of PlayerError). what() is the Swift errorDescription. */
+class PlayerError : public std::runtime_error
+{
+public:
+    enum class Kind
+    {
+        noStems,
+        mismatchedStems,
+        unreadable ///< new: AVAudioFile threw its own error for this
+    };
+
+    PlayerError (Kind kind, const std::string& detail = {});
+
+    Kind kind() const noexcept { return errorKind; }
+    const std::string& detail() const noexcept { return errorDetail; }
+
+private:
+    Kind errorKind;
+    std::string errorDetail;
+};
+
+GC_BEGIN_EXACT_FLOAT_COMPARE
+namespace detail
+{
+    struct Graph;
+    struct GraphLane;
+
+    /** A linear gain change over a fixed number of frames (render thread). */
+    struct Ramp
+    {
+        float current = 1, target = 1, step = 0;
+        int remaining = 0;
+
+        void jumpTo (float value) noexcept
+        {
+            current = target = value;
+            remaining = 0;
+        }
+
+        void setTarget (float value, int frames) noexcept
+        {
+            if (value == target)
+                return;
+            target = value;
+            remaining = frames > 0 ? frames : 1;
+            step = (target - current) / static_cast<float> (remaining);
+        }
+
+        float next() noexcept
+        {
+            if (remaining > 0 && --remaining == 0)
+                current = target;
+            else if (remaining > 0)
+                current += step;
+            return current;
+        }
+
+        bool isSteady() const noexcept { return remaining == 0; }
+    };
+} // namespace detail
+GC_END_EXACT_FLOAT_COMPARE
+
+/** Sample-accurate multitrack playback (port of MultitrackPlayer, without
+    speed/pitch, click, count-in and takes, which WP5b adds).
+
+    Chain, all inside one render callback: every lane is read at one shared
+    frame index → gain/pan → submix → master volume → [WP5b: the single
+    Stretcher] → Limiter → output. Lanes cannot drift apart: they are never
+    started, paused or scheduled individually (ARCHITECTURE decision 9). A loop
+    wraps the shared index from B to A inside the callback, with a precomputed
+    15 ms equal-power tail per lane (decision 14). The position advances only
+    through rendered frames and survives a device restart (decision 16).
+
+    Threads. Every method not marked "render thread" belongs to the message
+    thread, including prepareToPlay() and releaseResources() (JUCE's
+    AudioDeviceManager calls audioDeviceAboutToStart/Stopped there). The render
+    thread never allocates, locks or frees: the message thread publishes an
+    immutable lane graph plus the wanted transport state through a seqlock, the
+    render thread adopts the newest one at the start of a block and publishes its
+    position back the same way; graphs are freed on the message thread once the
+    render thread has moved past them. While the engine is not prepared, the
+    message thread applies its own requests. */
+class PlaybackEngine
+{
+public:
+    /** Block size of renderOffline() (AVAudioEngine manual rendering in the Swift tests). */
+    static constexpr int offlineBlockFrames = 4096;
+    /** Length of a gain change (fader, mute, solo, pan, master). */
+    static constexpr double gainRampSeconds = 0.005;
+
+    PlaybackEngine();
+    ~PlaybackEngine();
+    PlaybackEngine (const PlaybackEngine&) = delete;
+    PlaybackEngine& operator= (const PlaybackEngine&) = delete;
+
+    // MARK: Loading
+
+    /** All stems must share the sample rate and length. Stops playback and resets the
+        position, the mixer (unity, centre) and keeps the loop setting.
+        @throws PlayerError (the engine keeps its previous stems then). */
+    void load (const std::map<StemKind, juce::File>& stems);
+    void unload();
+    bool isLoaded() const noexcept;
+
+    /** Plays `file` for a loaded stem from now on, keeping the position and alignment. */
+    void replaceStem (StemKind kind, const juce::File& file);
+    /** Validates every file first (loaded stem, same length, rate and channel count),
+        then swaps them all at once. @throws PlayerError. */
+    void replaceStems (const std::map<StemKind, juce::File>& stems);
+
+    std::vector<StemKind> stems() const;
+    double duration() const noexcept;
+    double sampleRate() const noexcept;
+    /** Length of the stems in frames. */
+    juce::int64 length() const noexcept;
+
+    // MARK: Mixer
+
+    void apply (const MixerState& state);
+    const MixerState& mixer() const noexcept { return mixerState; }
+    /** Peak of the stem after its fader, before master volume and limiting; 0 when stopped. */
+    float meterLevel (StemKind kind) const;
+
+    // MARK: Transport
+
+    void play();
+    void pause();
+    void stop();
+    void seek (double seconds);
+
+    /** The A–B loop. Changing it while playing restarts from the playhead, which jumps
+        to A when it is outside the new loop. */
+    void setLoop (const std::optional<LoopRegion>& loop);
+    const std::optional<LoopRegion>& loop() const noexcept { return loopRegion; }
+
+    bool isPlaying() const;
+    /** True while an A–B loop is being played. */
+    bool isLooping() const;
+    double currentTime() const;
+    /** The song frame the next rendered block starts from (wrapped into the loop). */
+    juce::int64 currentFrame() const;
+
+    /** Called from dispatchNotifications() when playback reached the end of the song. */
+    std::function<void()> onPlaybackFinished;
+    /** Delivers notifications from the render thread (call from a message-thread timer). */
+    void dispatchNotifications();
+
+    // MARK: Device
+
+    /** Allocates the render buffers. The transport is kept: after a device restart
+        playback resumes from the same frame. Message thread. */
+    void prepareToPlay (double deviceSampleRate, int maximumBlockFrames);
+    /** The device stopped. Keeps the transport. Message thread. */
+    void releaseResources();
+    bool isPrepared() const noexcept { return prepared; }
+
+    /** Render thread: fills channels 0 and 1 of `output` (mono outputs get the average,
+        extra channels silence). Any block size works; long blocks are split internally. */
+    void render (juce::AudioBuffer<float>& output, int startSample, int numSamples) noexcept;
+
+    /** Frames from rendering a song frame to it leaving render() (the limiter look-ahead). */
+    int latencyFrames() const noexcept;
+
+    /** Test hook (renderOffline in Swift): renders trunc(seconds · rate) frames at the
+        song's rate in blocks of offlineBlockFrames, preparing the engine if needed. */
+    juce::AudioBuffer<float> renderOffline (double seconds);
+
+private:
+    struct TransportState
+    {
+        bool playing = false;
+        juce::int64 frame = 0;
+    };
+
+    /** What the message thread wants; `fromCurrent` continues from the render thread's frame. */
+    struct TransportIntent
+    {
+        bool playing = false;
+        bool fromCurrent = false;
+        juce::int64 frame = 0;
+    };
+
+    struct Request
+    {
+        std::uint64_t seq = 0;
+        detail::Graph* graph = nullptr;
+        TransportIntent intent;
+    };
+
+    struct Published
+    {
+        std::uint64_t appliedSeq = 0;
+        std::uint64_t finishedSeq = 0;
+        std::uint64_t finishedCount = 0;
+        juce::int64 frame = 0;
+        bool playing = false;
+    };
+
+    template <typename T>
+    class SeqLock;
+
+    static TransportState resolve (const detail::Graph* graph, TransportState current, const TransportIntent& intent);
+
+    // Message thread
+    Published readPublished() const;
+    TransportState expectedTransport() const;
+    TransportIntent continuing (bool playing) const;
+    void publish (std::unique_ptr<detail::Graph> graph, const TransportIntent& intent);
+    void publish (const TransportIntent& intent);
+    std::unique_ptr<detail::Graph> makeGraph (const std::map<LaneId, std::shared_ptr<const LaneSource>>& sources) const;
+    void collectGarbage();
+
+    // Render thread (or the message thread while not prepared)
+    void adoptPendingRequest() noexcept;
+    void renderBlock (int numFrames) noexcept;
+    void renderSong (int numFrames) noexcept;
+    void renderLane (detail::GraphLane& lane, juce::int64 frame, int count, int offset) noexcept;
+    void publishState() noexcept;
+
+    // Message-thread state
+    std::map<LaneId, std::shared_ptr<const LaneSource>> laneSources;
+    std::map<LaneId, std::shared_ptr<LaneMix>> laneMixes;
+    std::map<StemKind, std::shared_ptr<StemMeter>> meters;
+    MixerState mixerState;
+    std::optional<LoopRegion> loopRegion;
+    double songRate = 44100;
+    juce::int64 songLength = 0;
+    std::unique_ptr<detail::Graph> latestGraph;
+    struct Retired;
+    std::vector<Retired> retired;
+    Request lastRequest;
+    std::uint64_t seenFinishedCount = 0;
+    bool prepared = false;
+    double preparedRate = 0;
+    int maxBlockFrames = 0;
+
+    // Shared
+    std::unique_ptr<SeqLock<Request>> requests;
+    std::unique_ptr<SeqLock<Published>> published;
+    std::atomic<float> masterGain { 1.0f };
+
+    // Render-thread state
+    detail::Graph* graph = nullptr;
+    std::uint64_t appliedSeq = 0;
+    TransportState transport;
+    std::uint64_t finishedCount = 0, finishedSeq = 0;
+    detail::Ramp masterRamp;
+    int rampFrames = 1;
+    juce::AudioBuffer<float> submix, laneScratch;
+    Limiter limiter;
+};
+} // namespace gc::audio
