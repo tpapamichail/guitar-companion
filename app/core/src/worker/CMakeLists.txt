@@ -3,4 +3,5 @@ target_sources(gc_core PRIVATE
     WorkerProtocol.cpp
     WorkerLaunch.cpp
     WorkerLocator.cpp
-    WorkerClient.cpp)
+    WorkerClient.cpp
+    SeparationService.cpp)
