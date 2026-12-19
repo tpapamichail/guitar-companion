@@ -177,7 +177,7 @@ void DisclosureButton::paintButton (juce::Graphics& g, bool isMouseOver, bool)
     g.setColour (Theme::colour (*this, secondaryTextColourId));
     g.strokePath (chevron, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setColour (text);
-    g.setFont (juce::FontOptions (height, height > 15.0f ? juce::Font::bold : juce::Font::plain));
+    g.setFont (Typography::font (height, height >= 15.0f ? FontWeight::semibold : FontWeight::regular)); // points
     g.drawText (getButtonText(), area.withTrimmedLeft (4), juce::Justification::centredLeft, true);
 }
 

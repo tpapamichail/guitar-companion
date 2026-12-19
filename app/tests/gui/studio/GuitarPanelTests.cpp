@@ -322,3 +322,15 @@ TEST_CASE ("GuitarPanel: the card icons are the SF Symbols outlines", "[gui][stu
     REQUIRE (fork.count > 0);
     CHECK (fork.box.getWidth() >= fork.box.getHeight() * 7 / 10);
 }
+
+TEST_CASE ("TunerView uses the Swift point sizes", "[gui][studio][tuner]")
+{
+    gc::test::StudioFixture f;
+    gc::gui::TunerView tuner (*f.studio);
+    // Text(note).font(.system(size: 60, weight: .semibold)); Text(octave).font(.title3);
+    // the readings and A4 caption .font(.caption); the hint in the body style.
+    CHECK (child<juce::Label> (tuner, "note").getFont().getHeightInPoints() == Approx (60.0f).margin (0.5f));
+    CHECK (child<juce::Label> (tuner, "octave").getFont().getHeightInPoints() == Approx (15.0f).margin (0.5f));
+    CHECK (child<juce::Label> (tuner, "reference").getFont().getHeightInPoints() == Approx (10.0f).margin (0.5f));
+    CHECK (child<juce::Label> (tuner, "tunerMessage").getFont().getHeightInPoints() == Approx (13.0f).margin (0.5f));
+}

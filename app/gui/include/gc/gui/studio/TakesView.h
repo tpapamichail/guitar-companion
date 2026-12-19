@@ -84,7 +84,7 @@ private:
     bool expanded = false;
     std::size_t lastCount = 0;
 
-    DisclosureButton header { 17.0f };
+    DisclosureButton header { 15.0f }; // .font(.title3.weight(.semibold))
     juce::Label count, savingLabel, emptyLabel;
     RecordButton recordButton;
     std::vector<std::unique_ptr<Row>> rows;

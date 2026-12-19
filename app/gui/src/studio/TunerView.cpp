@@ -1,4 +1,5 @@
 #include "gc/gui/studio/TunerView.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/StudioFormat.h"
@@ -42,18 +43,18 @@ TunerView::TunerView (app::StudioController& controller) : studio (controller)
     message.setComponentID ("tunerMessage");
     referenceLabel.setComponentID ("reference");
 
-    note.setFont (juce::FontOptions (60.0f, juce::Font::bold));
+    note.setFont (Typography::font (60.0f, FontWeight::semibold));
     note.setJustificationType (juce::Justification::centredRight);
-    octave.setFont (juce::FontOptions (20.0f));
+    octave.setFont (Typography::font (TextStyle::title3));
     octave.setJustificationType (juce::Justification::bottomLeft);
     for (auto* l : { &centsLabel, &frequencyLabel, &stringLabel, &referenceLabel })
-        l->setFont (juce::FontOptions (11.5f));
+        l->setFont (Typography::font (TextStyle::caption));
     centsLabel.setJustificationType (juce::Justification::centredLeft);
     frequencyLabel.setJustificationType (juce::Justification::centred);
     stringLabel.setJustificationType (juce::Justification::centredRight);
     referenceLabel.setJustificationType (juce::Justification::centredRight);
     referenceLabel.setBorderSize ({});
-    message.setFont (juce::FontOptions (13.5f));
+    message.setFont (Typography::font (TextStyle::body));
     message.setJustificationType (juce::Justification::centredTop);
     for (auto* l : { &note, &octave, &centsLabel, &frequencyLabel, &stringLabel, &message, &referenceLabel })
     {
