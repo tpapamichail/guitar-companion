@@ -8,6 +8,7 @@ import pytest
 from gc_worker.engine import EngineError, SeparationEngine
 from gc_worker.progress import CancelToken, JobCancelled
 from gc_worker.protocol import ProtocolError, decode_request
+from gc_worker.backends import BackendStatus
 from gc_worker.server import Server
 
 REQUEST = {"type": "transcribe", "input": "/music/vocals.wav", "id": "t1", "language": "el"}
@@ -30,7 +31,9 @@ def test_server_routes_transcription_without_a_separation(tmp_path):
             return [{"word": "Hello", "start": 2.5, "end": 3.0}]
 
     out = io.StringIO()
-    server = Server(Engine(), tmp_path, out)
+    status = BackendStatus(name="mlx", available=True, device="gpu:0",
+                           capabilities=frozenset({"transcription"}))
+    server = Server(Engine(), tmp_path, out, status=status)
     server.handle_line(json.dumps({"type": "hello", "id": "h"}))
     server.handle_line(json.dumps(REQUEST))
     assert server.wait_idle(3)

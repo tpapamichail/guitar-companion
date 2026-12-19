@@ -1,7 +1,8 @@
 """Adapter around mlx_audio_separator.Separator (verified against 0.1.20).
 
 This is the only module that touches the third-party library, so a library
-upgrade or replacement is contained here.
+upgrade or replacement is contained here. The library is imported lazily
+(in ``probe`` and ``load``), so importing this module never needs MLX.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Callable
 
 import numpy as np
 
+from .backends import BackendStatus
 from .catalog import BECRUILY, KIM, SW_STRIDE_SECONDS
 from .progress import CancelToken, ProgressCallback, make_progress_class
 
@@ -33,9 +35,52 @@ PROGRESS_MODULES = (
 )
 
 
-def mlx_device_name() -> str:
+NAME = "mlx"
+
+
+def mlx_device_name(device=None) -> str:
     import mlx.core as mx
-    return str(mx.default_device()).replace("Device(", "").replace(")", "").replace(", ", ":")
+    device = mx.default_device() if device is None else device
+    return str(device).replace("Device(", "").replace(")", "").replace(", ", ":")
+
+
+def _transcription_available() -> bool:
+    """Transcription (``transcription.py``) needs mlx-audio's STT and the hub client."""
+    try:
+        import importlib.util
+        return all(importlib.util.find_spec(name) is not None for name in ("mlx_audio", "huggingface_hub"))
+    except (ImportError, ValueError):
+        return False
+
+
+def probe(device: str) -> BackendStatus:
+    """Checks that the separator imports and resolves ``auto``/``cpu``/``cuda``."""
+    try:
+        import mlx_audio_separator  # noqa: F401
+        import mlx.core as mx
+        from importlib.metadata import version
+        separator_version = version("mlx-audio-separator")
+    except Exception as exc:  # reported in hello; the app shows diagnostics
+        return BackendStatus.unavailable(NAME, repr(exc))
+    if device == "cuda":
+        return BackendStatus.unavailable(NAME, "MLX cannot use a cuda device")
+    cpu = mlx_device_name(mx.Device(mx.cpu, 0))
+    devices = ((mlx_device_name(mx.Device(mx.gpu, 0)),) if mx.metal.is_available() else ()) + (cpu,)
+    return BackendStatus(
+        name=NAME, available=True,
+        device=cpu if device == "cpu" else mlx_device_name(),
+        devices=devices,
+        capabilities=frozenset({"transcription"}) if _transcription_available() else frozenset(),
+        separator_version=separator_version,
+    )
+
+
+def create(model_dir: Path, status: BackendStatus) -> MLXBackend:
+    if status.device.startswith("cpu"):
+        import mlx.core as mx
+        # The default device is process-wide, so the job thread inherits it.
+        mx.set_default_device(mx.cpu)
+    return MLXBackend(model_dir, device=status.device, capabilities=status.capabilities)
 
 
 # The pinned library does not list the guitar model. Resolve both Studio
@@ -85,7 +130,12 @@ def studio_model_files(model_dir: Path, filename: str, download: Callable[[str, 
 
 
 class MLXBackend:
-    def __init__(self, model_dir: Path) -> None:
+    name = NAME
+
+    def __init__(self, model_dir: Path, device: str = "gpu:0",
+                 capabilities: frozenset[str] = frozenset()) -> None:
+        self.device = device
+        self.capabilities = capabilities
         self.model_dir = Path(model_dir)
         self.model_dir.mkdir(parents=True, exist_ok=True)
         self._separator = None

@@ -59,3 +59,75 @@ def test_studio_guitar_uses_cached_safetensors_offline(tmp_path):
         raise AssertionError("Unexpected download")
     name, kind, _, model_path, yaml = studio_model_files(tmp_path, "becruily_guitar.ckpt", offline)
     assert (name, kind, model_path, yaml) == ("becruily_guitar.ckpt", "MDXC", str(weights), str(config))
+
+
+def test_probe_reports_mlx_unavailable_when_the_separator_cannot_be_imported(monkeypatch):
+    import sys
+    from gc_worker import mlx_backend
+
+    monkeypatch.setitem(sys.modules, "mlx_audio_separator", None)
+    status = mlx_backend.probe("auto")
+    assert status.name == "mlx" and not status.available
+    assert status.device == "unavailable" and status.devices == ()
+    assert "mlx_audio_separator" in status.error
+    assert status.capabilities == frozenset()
+
+
+def test_probe_rejects_cuda_for_mlx():
+    import pytest
+    from gc_worker import mlx_backend
+
+    pytest.importorskip("mlx_audio_separator")
+    status = mlx_backend.probe("cuda")
+    assert not status.available and "cuda" in status.error
+
+
+def test_probe_reports_device_version_and_transcription_capability():
+    import pytest
+    from gc_worker import mlx_backend
+
+    pytest.importorskip("mlx_audio_separator")
+    status = mlx_backend.probe("auto")
+    assert status.available and status.name == "mlx"
+    assert status.device == mlx_backend.mlx_device_name()
+    assert "cpu:0" in status.devices and status.device in status.devices
+    assert status.separator_version == "0.1.20"
+    assert "transcription" in status.capabilities
+    assert mlx_backend.probe("cpu").device == "cpu:0"
+
+
+def test_transcription_capability_needs_the_stt_library(monkeypatch):
+    import sys
+    import pytest
+    from gc_worker import mlx_backend
+
+    pytest.importorskip("mlx_audio_separator")
+    monkeypatch.setitem(sys.modules, "mlx_audio", None)
+    assert "transcription" not in mlx_backend.probe("auto").capabilities
+
+
+def test_create_on_cpu_makes_cpu_the_default_mlx_device(tmp_path):
+    import pytest
+    from gc_worker import mlx_backend
+
+    mx = pytest.importorskip("mlx.core")
+    pytest.importorskip("mlx_audio_separator")
+    original = mx.default_device()
+    try:
+        status = mlx_backend.probe("cpu")
+        backend = mlx_backend.create(tmp_path, status)
+        assert (backend.name, backend.device) == ("mlx", "cpu:0")
+        assert backend.capabilities == status.capabilities
+        assert mlx_backend.mlx_device_name() == "cpu:0"
+    finally:
+        mx.set_default_device(original)
+
+
+def test_create_with_auto_keeps_the_default_device(tmp_path):
+    import pytest
+    from gc_worker import mlx_backend
+
+    pytest.importorskip("mlx_audio_separator")
+    before = mlx_backend.mlx_device_name()
+    backend = mlx_backend.create(tmp_path, mlx_backend.probe("auto"))
+    assert backend.device == before == mlx_backend.mlx_device_name()

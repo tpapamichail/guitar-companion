@@ -23,6 +23,12 @@ class EngineError(Exception):
 
 
 class Backend(Protocol):
+    """An ML library adapter (``<name>_backend.py``, built by ``backends.select``)."""
+
+    name: str                       # catalog key: "mlx" | "torch"
+    device: str                     # e.g. "gpu:0", "cpu", "cuda:0"
+    capabilities: frozenset[str]    # e.g. {"transcription"}
+
     def decode_mix(self, path: str) -> np.ndarray: ...
     def load(self, filename: str, on_progress: ProgressCallback, token: CancelToken) -> None: ...
     def unload(self) -> None: ...
@@ -49,7 +55,10 @@ class SeparationEngine:
             self.backend.unload()
             self._loaded = None
         try:
-            from .transcription import transcribe
+            backend_transcribe = getattr(self.backend, "transcribe", None)
+            if backend_transcribe is not None:
+                return backend_transcribe(input_path, language, token)
+            from .transcription import transcribe  # MLX (mlx-audio)
             return transcribe(self.model_dir, input_path, language, token)
         except JobCancelled:
             raise
@@ -58,7 +67,7 @@ class SeparationEngine:
 
     def separate(self, input_path: str, output_dir: str, model_id: str,
                  emit: Emit, token: CancelToken) -> dict[str, str]:
-        spec = find_model(model_id)
+        spec = find_model(model_id, self.backend.name)
         if spec is None:
             raise EngineError("unknown_model", f"Unknown model: {model_id}")
         if not is_available(spec, self.model_dir, self.has_converter):

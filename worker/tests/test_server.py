@@ -2,6 +2,7 @@ import io
 import json
 import threading
 
+from gc_worker.backends import BackendStatus
 from gc_worker.engine import EngineError
 from gc_worker.progress import JobCancelled
 from gc_worker.server import Server
@@ -25,9 +26,14 @@ class FakeEngine:
         return {"vocals": output_dir + "/vocals.wav"}
 
 
-def make(engine=None, tmp_path=None):
+MLX = BackendStatus(name="mlx", available=True, device="gpu:0", devices=("gpu:0", "cpu:0"),
+                    capabilities=frozenset({"transcription"}), separator_version="0.1.20")
+TORCH = BackendStatus(name="torch", available=True, device="cpu", devices=("cpu",))
+
+
+def make(engine=None, tmp_path=None, status=MLX):
     out = io.StringIO()
-    server = Server(engine or FakeEngine(), model_dir=tmp_path, out=out)
+    server = Server(engine or FakeEngine(), model_dir=tmp_path, out=out, status=status)
     return server, out
 
 
@@ -144,8 +150,58 @@ def test_worker_is_idle_by_the_time_it_reports_a_terminal_event(tmp_path):
 
     for engine in (FakeEngine(), FakeEngine("error")):
         out = Probe()
-        server = Server(engine, model_dir=tmp_path, out=out)
+        server = Server(engine, model_dir=tmp_path, out=out, status=MLX)
         out.server = server
         server.handle_line(SEP)
         assert server.wait_idle(2)
     assert Probe.idle_at_terminal == [True, True]
+
+
+def test_hello_reports_backend_device_and_capabilities(tmp_path):
+    server, out = make(tmp_path=tmp_path)
+    server.handle_line(json.dumps({"type": "hello", "id": "h"}))
+    assert events(out)[0] == {"type": "hello", "id": "h", "protocol": 1, "worker_version": "0.1.0",
+                              "backend": "mlx", "device": "gpu:0", "devices": ["gpu:0", "cpu:0"],
+                              "mlx_device": "gpu:0", "transcription": True, "separator_version": "0.1.20"}
+
+
+def test_hello_reports_transcription_truthfully(tmp_path):
+    server, out = make(tmp_path=tmp_path, status=TORCH)
+    server.handle_line(json.dumps({"type": "hello", "id": "h"}))
+    ev = events(out)[0]
+    assert ev["backend"] == "torch" and ev["device"] == "cpu" and ev["devices"] == ["cpu"]
+    assert ev["transcription"] is False and ev["mlx_device"] == "unavailable"
+
+
+def test_hello_of_a_worker_without_backend_reports_why(tmp_path):
+    status = BackendStatus.unavailable("torch", "torch: No module named 'torch'")
+    server, out = make(tmp_path=tmp_path, status=status)
+    server.handle_line(json.dumps({"type": "hello", "id": "h"}))
+    ev = events(out)[0]
+    assert ev["device"] == "unavailable" and ev["startup_error"] == "torch: No module named 'torch'"
+
+
+def test_list_models_uses_the_backend_catalog(tmp_path):
+    from gc_worker.catalog import CATALOGS
+    server, out = make(tmp_path=tmp_path, status=TORCH)
+    server.handle_line(json.dumps({"type": "list_models", "id": "l"}))
+    assert [m["id"] for m in events(out)[0]["models"]] == [m.id for m in CATALOGS["torch"]]
+
+
+def test_list_models_of_an_unavailable_backend_marks_every_model_unavailable(tmp_path):
+    server, out = make(tmp_path=tmp_path, status=BackendStatus.unavailable("mlx", "missing"))
+    server.handle_line(json.dumps({"type": "list_models", "id": "l"}))
+    models = events(out)[0]["models"]
+    assert models and not any(m["available"] for m in models)
+
+
+def test_transcribe_is_refused_without_the_capability(tmp_path):
+    class Engine(FakeEngine):
+        def transcribe(self, *args):
+            raise AssertionError("must not run")
+
+    server, out = make(Engine(), tmp_path, status=TORCH)
+    server.handle_line(json.dumps({"type": "transcribe", "id": "t", "input": "/v.wav", "language": "en"}))
+    assert server.wait_idle(2)
+    assert events(out) == [{"type": "error", "id": "t", "code": "transcription_unsupported",
+                            "message": "The torch backend cannot transcribe"}]

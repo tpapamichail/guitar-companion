@@ -896,7 +896,7 @@ G9  WP21
   * Owns: the files above, `app/tests/{import/{URLDownloader,LyricsSearch}Tests.cpp,analysis/{Lyrics,Transcription}Tests.cpp}`.
   * Size: ~1.5k lines.
 
-- [ ] **WP11a — Worker: backend abstraction, per-backend catalog, protocol fields**
+- [x] **WP11a — Worker: backend abstraction, per-backend catalog, protocol fields**
   * Goal: make the worker start and answer `hello`/`list_models` on all OSes without MLX.
   * Deliverables: `gc_worker/backends.py` (select by flag/platform), `catalog.py` per backend,
     `server.py`/`__main__.py` changes of §2.3, MLX import probe moved into `mlx_backend.py`,
@@ -909,8 +909,29 @@ G9  WP21
     (import blocker fixture). Swift WorkerProtocolTests remain valid (fields are additive).
   * Owns: `worker/gc_worker/{__main__,server,catalog,backends,engine}.py`, `worker/tests/**`, `AGENTS.md` (one rule).
   * Size: ~800 lines.
+  * Done (branch `feature/juce-port-wp11a`). Backend module contract for WP11b:
+    `gc_worker/<name>_backend.py` exposes `probe(device) -> BackendStatus` (never raises; reports
+    `devices`, chosen `device`, `capabilities`, `separator_version`, `error`) and
+    `create(model_dir, status) -> Backend` (`name`, `device`, `capabilities`, `load`, `unload`,
+    `separate`, `decode_mix`). `backends.select()` imports modules lazily; a missing module
+    (`torch_backend.py` today) is reported as unavailable. Deviations:
+    - AGENTS.md rule **not added** (AGENTS.md was owned by a concurrent agent); the orchestrator
+      adds the proposed wording.
+    - `TORCH_CATALOG` in `catalog.py` holds provisional twins (`bs-roformer-sw`,
+      `bs-roformer-sw-vocals`, `htdemucs`, `htdemucs-ft`) whose filenames and `installed_globs`
+      are **unverified**; WP11b must verify and edit them in `catalog.py` (add it to WP11b's Owns).
+      A test enforces that a shared id has identical stems/mode/mixdowns.
+    - New error code `transcription_unsupported` (server refuses `transcribe` without the
+      capability, no `accepted`). With no available backend, `hello` reports the preferred
+      backend with `device: unavailable` + `startup_error`, all models `available: false`.
+    - MLX device names stay MLX's own (`gpu:0`, `cpu:0`); `--device cpu` on MLX sets the
+      process-wide default device. `mlx_device` is `unavailable` on non-MLX backends.
+    - No shared fake-backend module: tests use per-file fakes plus the production
+      `UnavailableBackend`; "start without MLX" is tested with a subprocess import blocker.
+    - `pyproject.toml` untouched (WP11b): `mlx-audio*` are still unconditional deps, so
+      `uv sync` on Windows/Linux needs WP11b's markers.
 
-- [ ] **WP11b — Worker: torch backend (python-audio-separator, CPU/CUDA)**
+- [x] **WP11b — Worker: torch backend (python-audio-separator, CPU/CUDA)**
   * Goal: separation on Windows/Linux (and optionally macOS CPU) with the same contract.
   * First step: install python-audio-separator into `worker/.venv` (extra `torch-cpu`) and
     verify against it: `Separator` constructor arguments (model dir, output dir,
@@ -928,6 +949,30 @@ G9  WP21
     job (`GC_TORCH_INTEGRATION=1`, cached models).
   * Owns: `worker/gc_worker/torch_backend.py`, `worker/pyproject.toml`, `worker/uv.lock`, `scripts/setup-worker.*`, `worker/tests/test_*torch*.py`.
   * Size: ~1k lines + verification notes.
+  * Done (branch `feature/juce-port-wp11b`). Verified in `worker/.venv` against
+    audio-separator 0.49.1 / torch 2.16.0 / transformers 5.27.1; details in
+    `docs/WORKER_PROTOCOL.md` → "PyTorch backend". Deviations:
+    - `scripts/setup-worker.sh`/`.ps1` **not changed** (outside this WP's allowed files);
+      the commands are `uv sync --locked --extra torch-cpu|torch-cuda`. WP20 (or the
+      orchestrator) wires them in.
+    - Extras `torch-cpu` and `torch-cuda` (conflicting) resolve in one universal lock;
+      CUDA wheels come from the **cu132** index (cu128 stops at torch 2.11, audio-separator
+      needs ≥ 2.13 on macOS). torchvision (pulled in by onnx2torch) is pinned to the same
+      PyTorch index; audio-separator's undeclared `audioread` import is a direct dep.
+    - The worker decodes input with librosa and calls `Separator.separate_numpy`, then
+      writes stems itself: torch outputs are always stereo 44.1 kHz float32 WAV (MLX
+      non-Studio outputs keep the source sample format). FFmpeg is only needed for inputs
+      libsndfile cannot decode (M4A/AAC); MP3 decodes without it (checked).
+    - Catalog: ZFTurbo vocals v1 and `studio-band6` are **not** offered on torch (ZFTurbo
+      is not in the library list; Becruily guitar fails to load because 0.49.1's MelBand
+      mask estimator ignores `mlp_expansion_factor`). `studio-vocals` and `studio-band4`
+      are offered and were run for real on CPU (reconstruction error 1.5e-11).
+    - Transcription: `openai/whisper-small` (pinned revision) through the transformers
+      ASR pipeline (`whisper_transcription.py`, capability `transcription` when
+      transformers is installed). Same word contract as MLX; Greek quality is lower than
+      Cohere's.
+    - Integration test: `pytest -m integration_torch` (no `GC_TORCH_INTEGRATION`
+      variable; `GC_TEST_MODEL_DIR` reuses a model cache like the MLX test).
 
 - [ ] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
   * Goal: a running shell that every UI WP plugs into.

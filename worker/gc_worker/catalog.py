@@ -6,11 +6,15 @@ separation mode the model cannot deliver. Models shipped as PyTorch
 checkpoints are converted once to MLX safetensors (needs the optional
 ``convert`` extra) and are reported unavailable when neither the converter
 nor converted weights are present.
+
+Each backend has its own catalog (``CATALOGS``). An id shared between
+backends always produces the same stems, so a stored ``modelID`` keeps its
+meaning whichever backend ran it. Only MLX models need conversion.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +25,7 @@ SW_STRIDE_SECONDS = 3.1
 @dataclass(frozen=True)
 class ModelSpec:
     id: str
-    filename: str          # identifier understood by mlx_audio_separator
+    filename: str          # identifier understood by the backend's separator library
     display_name: str
     architecture: str
     mode: str              # "vocals" | "band4" | "band6"
@@ -160,8 +164,49 @@ def _studio(mode: str) -> ModelSpec:
 CATALOG = _SINGLE_MODELS + tuple(_studio(mode) for mode in ("vocals", "band4", "band6"))
 
 
-def find_model(model_id: str) -> ModelSpec | None:
-    return next((m for m in CATALOG if m.id == model_id), None)
+def _torch_twin(model_id: str, installed_globs: tuple[str, ...], license_note: str) -> ModelSpec:
+    """A python-audio-separator model producing the same stems as the MLX entry."""
+    twin = next(m for m in _SINGLE_MODELS if m.id == model_id)
+    return replace(twin, installed_globs=installed_globs, requires_conversion=False,
+                   license_note=license_note)
+
+
+# Verified against audio-separator 0.49.1: ``filename`` is the identifier its
+# ``Separator.load_model`` accepts and ``installed_globs`` are the files it
+# downloads flat into the model dir (the same files the MLX backend keeps
+# before conversion, so a shared model dir serves both backends).
+# Not on torch: ZFTurbo vocals v1 (not in the library's model list) and the
+# six-stem Studio recipe, because Becruily guitar fails to load in 0.49.1
+# (its MelBand mask estimator ignores ``mlp_expansion_factor``).
+_UVR = "Checkpoint by jarredou via the UVR model repository"
+_DEMUCS = "Meta Demucs v4 weights (MIT)"
+_FT_WEIGHTS = ("f7e0c4bc-ba3fe64a.th", "d12395a8-e57c48e6.th", "92cfc3b6-ef3bcb9c.th", "04573f0d-f3cf25b2.th")
+_TORCH_SINGLE: tuple[ModelSpec, ...] = (
+    _torch_twin("bs-roformer-sw-vocals", ("BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml"), _UVR),
+    _torch_twin("bs-roformer-sw", ("BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml"), _UVR),
+    _torch_twin("htdemucs", ("htdemucs.yaml", "955717e8-8726e21a.th"), _DEMUCS),
+    _torch_twin("htdemucs-ft", ("htdemucs_ft.yaml",) + _FT_WEIGHTS, _DEMUCS),
+)
+TORCH_KIM = replace(KIM, installed_globs=("vocals_mel_band_roformer.ckpt", "vocals_mel_band_roformer.yaml"),
+                    requires_conversion=False)
+
+
+def _torch_studio(mode: str) -> ModelSpec:
+    twins = {m.id: m for m in _TORCH_SINGLE} | {KIM.id: TORCH_KIM}
+    spec = _studio(mode)
+    passes = tuple(twins[p.id] for p in spec.passes)
+    return replace(spec, passes=passes, requires_conversion=False,
+                   license_note=" · ".join(m.license_note for m in passes),
+                   installed_globs=tuple(pattern for m in passes for pattern in m.installed_globs))
+
+
+TORCH_CATALOG: tuple[ModelSpec, ...] = _TORCH_SINGLE + tuple(_torch_studio(mode) for mode in ("vocals", "band4"))
+
+CATALOGS: dict[str, tuple[ModelSpec, ...]] = {"mlx": CATALOG, "torch": TORCH_CATALOG}
+
+
+def find_model(model_id: str, backend: str = "mlx") -> ModelSpec | None:
+    return next((m for m in CATALOGS.get(backend, ()) if m.id == model_id), None)
 
 
 def is_installed(spec: ModelSpec, model_dir: Path) -> bool:
@@ -177,7 +222,8 @@ def is_available(spec: ModelSpec, model_dir: Path, has_converter: bool) -> bool:
     return not spec.requires_conversion or has_converter or is_installed(spec, model_dir)
 
 
-def model_entries(model_dir: Path, converter_available: bool | None = None) -> list[dict[str, Any]]:
+def model_entries(model_dir: Path, converter_available: bool | None = None, backend: str = "mlx",
+                  backend_available: bool = True) -> list[dict[str, Any]]:
     has_converter = globals()["converter_available"]() if converter_available is None else converter_available
     return [
         {
@@ -192,7 +238,7 @@ def model_entries(model_dir: Path, converter_available: bool | None = None) -> l
             "license_note": m.license_note,
             "installed": is_installed(m, model_dir),
             "requires_conversion": m.requires_conversion,
-            "available": is_available(m, model_dir, has_converter),
+            "available": backend_available and is_available(m, model_dir, has_converter),
         }
-        for m in CATALOG
+        for m in CATALOGS[backend]
     ]
