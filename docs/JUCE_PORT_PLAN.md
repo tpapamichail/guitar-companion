@@ -1078,7 +1078,41 @@ G9  WP21
   * Owns: `app/hosting/**`, `app/tests/hosting/**`.
   * Size: ~2k lines.
 
-- [ ] **WP10 — Web import, lyrics services, transcription grouping**
+- [x] **WP10 — Web import, lyrics services, transcription grouping**
+  * Done. API: `gc::Lyrics` (`analysis/Lyrics.h`: `Lyrics(source)`, `lines()`, `isSynced()`,
+    `index(time)`, `songbook(chords, duration, transpose)`, `Lyrics::read(file)` → UTF-8 text ≤ 1 MiB
+    or `LyricsReadError`); `gc::transcribedLyrics(words, duration)` (`analysis/Transcription.h`, Swift
+    `Lyrics.transcribed`) throwing `TranscriptionError{unavailable|noWords}`; `gc::TranscribedWord` and
+    `gc::transcriptionLanguages` alias the WP3 `gc::worker` ones. `gc::LyricsSearch(transport, appVersion,
+    clock, jitter)` with `static request(title, artist, version)` → `LyricsRequest{url, headers,
+    timeoutMs}`, `static matches(body, duration)`, `search(...)` throwing `LyricsSearchError{throttled|
+    unavailable}`; `LyricsSearch::httpTransport()` is the JUCE `URL` transport (never used in tests).
+    `gc::URLDownloader(toolArgvPrefix, workDirectory)`: `validate(text)` → `WebAddress{text, scheme,
+    host}` (host for the title fallback), `arguments(address, template)` (Swift argv verbatim),
+    `download(address, DownloadPermission::confirmedByUser, &cancelToken)` → `Download{file, metadata,
+    thumbnail}` via `process::run` (argv only, stdin closed, environment = fixed tool dirs as PATH +
+    HOME=work folder + LANG; Windows adds SYSTEMROOT/WINDIR, USERPROFILE/APPDATA/TEMP=work folder and
+    `PYTHONUTF8=1`).
+  * Deviations: the download API takes an explicit `DownloadPermission` (`notConfirmed` throws
+    `URLDownloadError::notConfirmed` before anything runs; the GUI asks the user, decision 27) and a
+    `CancelToken` (`URLDownloadError::cancelled` instead of `CancellationError`). The reported file must
+    be absolute, a regular file, and strictly inside the work folder after resolving every symlink
+    (`std::filesystem::canonical`); the thumbnail gets the same check (Swift only checked the file).
+    The tool is an argv prefix like WP4's FFmpeg (tests run a Python stand-in via `TestPython.h` on
+    every OS). LRCLIB: transport failures, non-200 statuses and malformed JSON all become
+    `unavailable` (Swift rethrew URLSession/decoding errors); the throttle uses an injected steady
+    clock and jitter; `Retry-After` is capped at one day; the User-Agent version is a constructor
+    argument (`0.1.0` default; the GUI passes `JUCE_APPLICATION_VERSION_STRING`). Lyrics: Swift
+    character-level details are approximated by code points (newline set incl. CR LF as one break,
+    `.whitespaces` = Zs + tab, `isWhitespace` = White_Space); the 42-character phrase limit counts
+    grapheme clusters (utf8proc), like Swift `String.count`.
+  * Tests: LyricsTests (incl. the songbook half of `guideAndLyricsTransposeBothNotes` and the
+    LibraryStore round trip), TranscriptionTests, LyricsSearchTests (fake transport: request
+    building, ranking, throttling, 429/Retry-After, errors), URLDownloaderTests (stand-in, confirmation,
+    minimal environment, `..`/symlink/relative/missing paths, thumbnail symlink, tool error, cancel).
+    Not ported here: `followsSampleRoundedSeeksPlaybackSpeedAndLoopWrap` (needs the multitrack player:
+    playback WP), the worker parts of TranscriptionTests (WP3 `WorkerClientTests`) and
+    `findsTheToolOnlyInStandardLocations` (WP3 `ToolLocatorTests`).
   * Inputs: `Import/{URLDownloader,LyricsSearch}.swift`, `Domain/{Lyrics,Transcription}.swift`.
   * Deliverables: `core/import/{URLDownloader,LyricsSearch}.*`, `core/analysis/{Lyrics,Transcription}.*`.
   * Test spec: URLDownloaderTests (stand-in executable as a Python script with a platform
