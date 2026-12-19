@@ -73,6 +73,13 @@ void prepare (LoadedSongFixture& f)
     f.app().seek (2.4);
 }
 
+/** Switches the shared language for a scope (restored even when a check fails). */
+struct LanguageScope
+{
+    explicit LanguageScope (const juce::String& code) { gc::Localization::shared().setLanguage (code); }
+    ~LanguageScope() { gc::Localization::shared().setLanguage ("en"); }
+};
+
 void render (juce::Component& component, gc::gui::ThemeController& theme, const juce::String& name)
 {
     const auto files = gc::gui::writeThemedSnapshots (component, theme, snapshotDirectory(), name);
@@ -103,15 +110,16 @@ TEST_CASE ("Practice view, mixer and transport render in light and dark, English
     const auto panel = light.getPixelAt (column.practice.getX() + 4, column.practice.getY() + 40);
     CHECK (panel == gc::gui::Palette::light().panel);
 
-    gc::Localization::shared().setLanguage ("el");
-    column.setSize (930, column.heightFor (930));
-    column.resized();
-    render (column, theme, "wp15-practice-el");
+    {
+        const LanguageScope greek ("el");
+        column.setSize (930, column.heightFor (930));
+        column.resized();
+        render (column, theme, "wp15-practice-el");
 
-    column.setSize (560, column.heightFor (560));
-    column.resized();
-    render (column, theme, "wp15-practice-el-narrow");
-    gc::Localization::shared().setLanguage ("en");
+        column.setSize (560, column.heightFor (560));
+        column.resized();
+        render (column, theme, "wp15-practice-el-narrow");
+    }
 
     column.setSize (560, column.heightFor (560));
     column.resized();
