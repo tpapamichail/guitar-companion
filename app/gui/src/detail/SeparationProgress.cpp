@@ -29,11 +29,15 @@ SeparationProgress::SeparationProgress (app::AppController& controller) : app (c
 {
     setName ("SeparationProgress");
     title.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
-    for (auto* label : { &modelName, &stage, &timing })
-        label->setFont (Typography::font (TextStyle::body));
+    modelName.setFont (Typography::font (TextStyle::body));
+    for (auto* label : { &stage, &timing }) // .font(.callout)
+        label->setFont (Typography::font (TextStyle::callout));
+    for (auto* label : { &title, &modelName, &stage, &timing })
+        label->setBorderSize ({}); // text flush with the card's leading edge, like the VStack
     timing.setJustificationType (juce::Justification::centredRight);
     cancel.setComponentID ("progress.cancel");
     cancel.onClick = [this] { app.cancelSeparation(); };
+    bar.setComponentID ("progress.bar");
     bar.setPercentageDisplay (false);
     for (auto* child : std::initializer_list<juce::Component*> { &title, &modelName, &bar, &stage, &timing, &cancel })
         addAndMakeVisible (child);
@@ -101,18 +105,21 @@ void SeparationProgress::lookAndFeelChanged()
 
 void SeparationProgress::resized()
 {
+    // VStack(alignment: .leading, spacing: 14) with .padding(20).
+    constexpr int spacing = 14;
     auto bounds = getLocalBounds().reduced (20);
-    title.setBounds (bounds.removeFromTop (28).withTrimmedLeft (26));
-    bounds.removeFromTop (6);
-    modelName.setBounds (bounds.removeFromTop (20));
-    bounds.removeFromTop (10);
-    bar.setBounds (bounds.removeFromTop (8));
-    bounds.removeFromTop (8);
-    auto line = bounds.removeFromTop (20);
+    title.setBounds (bounds.removeFromTop (26).withTrimmedLeft (29));
+    bounds.removeFromTop (spacing);
+    modelName.setBounds (bounds.removeFromTop (17));
+    bounds.removeFromTop (spacing);
+    bar.setBounds (bounds.removeFromTop (6));
+    bounds.removeFromTop (spacing);
+    auto line = bounds.removeFromTop (17);
     timing.setBounds (line.removeFromRight (line.getWidth() / 2));
     stage.setBounds (line);
-    bounds.removeFromTop (10);
-    const auto cancelWidth = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body), cancel.getButtonText()) + 40;
-    cancel.setBounds (bounds.removeFromTop (32).withWidth (juce::jmax (110, cancelWidth)));
+    bounds.removeFromTop (spacing);
+    // A regular-size bordered button, as wide as its label.
+    const auto cancelWidth = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body), cancel.getButtonText()) + 20;
+    cancel.setBounds (bounds.removeFromTop (22).withWidth (cancelWidth));
 }
 } // namespace gc::gui

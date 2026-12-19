@@ -2,6 +2,7 @@
 // and progress, the engine choice, export menu and song info sheet.
 #include "../library/GuiTestSupport.h"
 #include "gc/gui/DisplayNames.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/detail/DetailViews.h"
 #include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/gui/focus/FocusMode.h"
@@ -247,10 +248,17 @@ TEST_CASE ("The progress view tracks the job and cancels it", "[gui][detail]")
     CHECK (progress.stageText().isNotEmpty());
     auto* cancel = findChild<juce::Button> (progress, "progress.cancel");
     REQUIRE (cancel != nullptr);
-    // A full-size button like the setup's Separate button, wide enough for its label.
-    CHECK (cancel->getHeight() >= 32);
+    // SeparationProgressView: a regular-size bordered Cancel (22 pt, as wide as its label
+    // plus the bezel), under a 6 pt linear progress bar, with 14 pt between the rows.
+    CHECK (cancel->getHeight() == 22);
     CHECK (cancel->getBottom() <= progress.getHeight() - 16);
-    CHECK (cancel->getWidth() >= juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (14.0f), cancel->getButtonText()) + 28);
+    const auto label = juce::GlyphArrangement::getStringWidthInt (gui::Typography::font (gui::TextStyle::body), cancel->getButtonText());
+    CHECK (cancel->getWidth() >= label + 16);
+    CHECK (cancel->getWidth() <= label + 28);
+    auto* bar = findChild<juce::ProgressBar> (progress, "progress.bar");
+    REQUIRE (bar != nullptr);
+    CHECK (bar->getHeight() == 6);
+    CHECK (cancel->getY() - bar->getBottom() > 28);
     cancel->onClick();
     fixture.executor.drain();
     CHECK_FALSE (fixture.app().job().has_value());

@@ -2,6 +2,7 @@
 // (LyricsView.swift `LyricsReader`).
 #include <catch2/catch_test_macros.hpp>
 
+#include "gc/gui/Theme.h"
 #include "gc/gui/lyrics/LyricsReader.h"
 #include "gui/lyrics/PracticeFixture.h"
 
@@ -76,6 +77,10 @@ TEST_CASE ("The reader's hint and auto-scroll toggle depend on sync and songbook
     CHECK (reader.followToggle().isVisible());
     CHECK (reader.follows());
     CHECK (reader.followToggle().getButtonText() == "Auto-scroll");
+    // LyricsView: Toggle(...).toggleStyle(.switch).controlSize(.small)
+    CHECK (reader.followToggle().getProperties()[Theme::styleProperty].toString() == Theme::switchStyle);
+    reader.setSize (600, reader.preferredHeight());
+    CHECK (reader.followToggle().getHeight() == 18);
 
     const auto rows = lyrics.songbook (f.app().analysis()->chords, f.app().engine().duration(), 0);
     LyricsReader songbook (f.app(), rows, true, true);

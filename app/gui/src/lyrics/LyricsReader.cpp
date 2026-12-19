@@ -267,6 +267,7 @@ LyricsReader::LyricsReader (app::AppController& c, std::vector<Lyrics::Line> r, 
     addAndMakeVisible (scroller);
 
     followButton.setComponentID ("autoScroll");
+    Theme::setStyle (followButton, Theme::switchStyle); // .toggleStyle(.switch).controlSize(.small)
     followButton.setToggleState (true, juce::dontSendNotification);
     followButton.onClick = [this] {
         if (follows())
@@ -389,8 +390,8 @@ void LyricsReader::resized()
     {
         const auto width = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body),
                                                                      followButton.getButtonText())
-                           + 34;
-        followButton.setBounds (header.removeFromRight (width).withSizeKeepingCentre (width, 22));
+                           + 40;
+        followButton.setBounds (header.removeFromRight (width).withSizeKeepingCentre (width, 18));
     }
     scroller.setBounds (area);
     content->layoutRows (std::max (1, scroller.getMaximumVisibleWidth()));

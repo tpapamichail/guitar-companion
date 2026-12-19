@@ -62,6 +62,10 @@ public:
     juce::Rectangle<int> getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos,
                                            juce::Rectangle<int> parentArea) override;
     void drawTooltip (juce::Graphics&, const juce::String& text, int width, int height) override;
+    /** macOS linear ProgressView: a capsule track with the tint fill (circular bars keep JUCE's look). */
+    void drawProgressBar (juce::Graphics&, juce::ProgressBar&, int width, int height, double progress,
+                          const juce::String& textToShow) override;
+    bool isProgressBarOpaque (juce::ProgressBar&) override { return false; }
 
 private:
     Palette currentPalette;
