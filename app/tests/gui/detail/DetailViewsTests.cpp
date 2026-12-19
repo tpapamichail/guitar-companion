@@ -344,6 +344,12 @@ TEST_CASE ("The song info sheet saves trimmed values and needs a title", "[gui][
     REQUIRE (save != nullptr);
     CHECK (title->getText() == "Old Title");
     CHECK (findChild<juce::Label> (dialog, "info.path")->getText() == juce::String (song.originalPath));
+    // SongInfoSheet: a Form of regular (22 pt) fields 7 pt apart, natural-width buttons.
+    CHECK (title->getHeight() == 22);
+    CHECK (artist->getY() - title->getBottom() == 7);
+    CHECK (save->getHeight() == 22);
+    CHECK (save->getWidth() < 70);
+    CHECK (dialog.getHeight() == 228);
 
     type (*title, "   ");
     CHECK_FALSE (save->isEnabled());

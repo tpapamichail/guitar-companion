@@ -20,7 +20,7 @@ SongInfoDialog::SongInfoDialog (app::AppController& controller, const Song& edit
     {
         field->setComponentID (id);
         field->setFont (Typography::font (TextStyle::body));
-        field->setIndents (8, 6);
+        field->setIndents (5, 3);
         field->onTextChange = [this] { update(); };
         field->onReturnKey = [this] {
             if (save.isEnabled())
@@ -62,7 +62,7 @@ SongInfoDialog::SongInfoDialog (app::AppController& controller, const Song& edit
     lookAndFeelChanged();
     update();
     gc::Localization::shared().addListener (this);
-    setSize (440, path.isVisible() ? 262 : 236);
+    setSize (440, path.isVisible() ? 228 : 198);
 }
 
 SongInfoDialog::~SongInfoDialog() { gc::Localization::shared().removeListener (this); }
@@ -102,27 +102,32 @@ void SongInfoDialog::lookAndFeelChanged()
 
 void SongInfoDialog::resized()
 {
+    // VStack(alignment: .leading, spacing: 16) { title; Form; path; buttons }.padding(22)
     auto bounds = getLocalBounds().reduced (22);
-    title.setBounds (bounds.removeFromTop (30));
-    bounds.removeFromTop (12);
+    title.setBounds (bounds.removeFromTop (20));
+    bounds.removeFromTop (16);
     for (auto [label, field] : { std::pair<juce::Label*, juce::TextEditor*> { &titleLabel, &titleField },
                                  { &artistLabel, &artistField },
                                  { &albumLabel, &albumField } })
     {
-        auto row = bounds.removeFromTop (28);
-        label->setBounds (row.removeFromLeft (70));
+        auto row = bounds.removeFromTop (22);
+        label->setBounds (row.removeFromLeft (60));
         row.removeFromLeft (8);
         field->setBounds (row);
-        bounds.removeFromTop (8);
+        bounds.removeFromTop (7);
     }
+    bounds.removeFromTop (16 - 7);
     if (path.isVisible())
     {
-        path.setBounds (bounds.removeFromTop (20));
-        bounds.removeFromTop (6);
+        path.setBounds (bounds.removeFromTop (14));
+        bounds.removeFromTop (16);
     }
-    auto buttons = bounds.removeFromBottom (30);
-    save.setBounds (buttons.removeFromRight (90));
-    buttons.removeFromRight (10);
-    cancel.setBounds (buttons.removeFromRight (90));
+    auto buttons = bounds.removeFromBottom (22);
+    const auto width = [] (const juce::Button& b) {
+        return juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body), b.getButtonText()) + 24;
+    };
+    save.setBounds (buttons.removeFromRight (width (save)));
+    buttons.removeFromRight (8);
+    cancel.setBounds (buttons.removeFromRight (width (cancel)));
 }
 } // namespace gc::gui

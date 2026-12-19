@@ -31,7 +31,7 @@ juce::String languageName (const std::string& code)
     return utf8 (code);
 }
 
-constexpr int padding = 22, spacing = 12, rowHeight = 26, resultHeight = 28, resultSpacing = 3;
+constexpr int padding = 22, spacing = 12, rowHeight = 22, resultHeight = 28, resultSpacing = 3;
 } // namespace
 
 //==============================================================================
@@ -167,11 +167,13 @@ LyricsEditor::LyricsEditor (app::AppController& c, Song s) : controller (c), son
     transcribeSpinner = std::make_unique<Spinner>();
 
     heading.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
-    duration.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
+    duration.setFont (Typography::font (TextStyle::body)); // .monospacedDigit(): SF digits are tabular
     duration.setJustificationType (juce::Justification::centredRight);
     duration.setText (utf8 (TimeFormatting::clock (song.durationSeconds)), juce::dontSendNotification);
-    for (auto* label : { &privacyNote, &messageLabel, &hintLabel, &kindLabel, &transcriptionNote, &transcriptionStatus })
+    for (auto* label : { &messageLabel, &hintLabel, &kindLabel, &transcriptionStatus })
         label->setFont (Typography::font (TextStyle::body));
+    for (auto* label : { &privacyNote, &transcriptionNote }) // .font(.callout)
+        label->setFont (Typography::font (TextStyle::callout));
     transcriptionTitle.setFont (Typography::font (TextStyle::title3, FontWeight::semibold));
     transcriptionTitle.setText (juce::String::fromUTF8 ("Cohere Transcribe 2 Nano"), juce::dontSendNotification);
     transcriptionNote.setJustificationType (juce::Justification::topLeft);
@@ -186,7 +188,7 @@ LyricsEditor::LyricsEditor (app::AppController& c, Song s) : controller (c), son
     for (auto* field : { &titleField, &artistField })
     {
         field->setFont (Typography::font (TextStyle::body));
-        field->setIndents (6, 4);
+        field->setIndents (5, 3);
         field->onTextChange = [this] { update(); };
         field->onReturnKey = [this] { search(); };
         addAndMakeVisible (*field);
@@ -198,7 +200,8 @@ LyricsEditor::LyricsEditor (app::AppController& c, Song s) : controller (c), son
     editor.setMultiLine (true, true);
     editor.setReturnKeyStartsNewLine (true);
     editor.setScrollbarsShown (true);
-    editor.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
+    editor.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain))
+                        .withPointHeight (13.0f)); // .font(.body.monospaced())
     editor.setIndents (8, 6);
     editor.setText (utf8 (song.lyrics.value_or (std::string())), false);
     editor.onTextChange = [this] { update(); };
@@ -210,7 +213,8 @@ LyricsEditor::LyricsEditor (app::AppController& c, Song s) : controller (c), son
     importButton.onClick = [this] { chooseImportFile(); };
     cancelButton.onClick = [this] { cancel(); };
     saveButton.onClick = [this] { save(); };
-    Theme::setStyle (saveButton, Theme::prominentStyle);
+    saveButton.setComponentID ("lyrics.save");
+    cancelButton.setComponentID ("lyrics.cancel");
     for (auto* button : { &searchButton, &transcribeButton, &stopButton, &importButton, &cancelButton, &saveButton })
         addAndMakeVisible (*button);
 
@@ -664,7 +668,7 @@ void LyricsEditor::resized()
         area.removeFromTop (spacing);
         // The note wraps (two lines in Greek): size the box to it.
         juce::AttributedString noteText;
-        noteText.append (transcriptionNote.getText(), Typography::font (TextStyle::body));
+        noteText.append (transcriptionNote.getText(), Typography::font (TextStyle::callout));
         juce::TextLayout noteLayout;
         noteLayout.createLayout (noteText, (float) (area.getWidth() - 20 - 40));
         const auto noteHeight = (int) std::ceil (noteLayout.getHeight()) + 4;

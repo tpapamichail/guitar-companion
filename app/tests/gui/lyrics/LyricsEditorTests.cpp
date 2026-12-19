@@ -1,7 +1,9 @@
 // LyricsEditor flows: LRCLIB search, transcription, import, save/remove
 // (Views/LyricsEditor.swift).
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "gc/gui/Theme.h"
 #include "gc/gui/lyrics/LyricsEditor.h"
 #include "gui/lyrics/PracticeFixture.h"
 
@@ -230,4 +232,27 @@ TEST_CASE ("Importing an LRC file fills the draft; a bad file explains the limit
     REQUIRE (empty.replaceWithText (""));
     editor.importFile (empty);
     CHECK (*editor.message() == "Choose a nonempty UTF-8 lyrics file up to 1 MB.");
+}
+
+TEST_CASE ("The lyrics sheet uses the macOS control sizes and text styles of LyricsEditor.swift", "[gui][lyrics]")
+{
+    ScopedLanguage english ("en");
+    PracticeFixture f;
+    LyricsEditor editor (f.app(), current (f));
+    editor.setSize (LyricsEditor::defaultWidth, LyricsEditor::defaultHeight);
+    auto* title = dynamic_cast<juce::TextEditor*> (editor.findChildWithID ("title"));
+    auto* lyrics = dynamic_cast<juce::TextEditor*> (editor.findChildWithID ("lyrics"));
+    auto* save = dynamic_cast<juce::Button*> (editor.findChildWithID ("lyrics.save"));
+    auto* cancel = dynamic_cast<juce::Button*> (editor.findChildWithID ("lyrics.cancel"));
+    REQUIRE (title != nullptr);
+    REQUIRE (lyrics != nullptr);
+    REQUIRE (save != nullptr);
+    REQUIRE (cancel != nullptr);
+    CHECK (title->getHeight() == 22); // regular TextField
+    CHECK (save->getHeight() == 22);  // regular push buttons
+    CHECK (cancel->getHeight() == 22);
+    // A plain Save button (no .borderedProminent).
+    CHECK (save->getProperties()[Theme::styleProperty].toString().isEmpty());
+    // .font(.body.monospaced()): 13 pt.
+    CHECK (lyrics->getFont().getHeightInPoints() == Catch::Approx (13.0f).margin (0.5f));
 }
