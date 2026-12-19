@@ -8,22 +8,11 @@
 #include "gc/gui/MainComponent.h"
 #include "gc/gui/SettingsWindow.h"
 #include "gc/gui/Theme.h"
+#include "support/ScopedLanguage.h"
 
 namespace
 {
 juce::String utf8 (const char* text) { return juce::String::fromUTF8 (text); }
-
-/** Switches the shared Localization for one test and restores it. */
-struct SharedLanguage
-{
-    juce::String previous = gc::Localization::shared().language();
-    explicit SharedLanguage (const juce::String& code)
-    {
-        gc::gui::loadBundledTranslations (gc::Localization::shared());
-        gc::Localization::shared().setLanguage (code);
-    }
-    ~SharedLanguage() { gc::Localization::shared().setLanguage (previous); }
-};
 
 struct TempDirectory
 {
@@ -62,7 +51,7 @@ TEST_CASE ("Display names are translated", "[gui][shell]")
     CHECK (gui::displayName (QualityTier::max) == "Maximum quality");
     CHECK (gui::displayName (PracticePreset::guitarPractice) == "Guitar Practice (No Guitar)");
 
-    SharedLanguage greek ("el");
+    gc::test::ScopedLanguage greek ("el");
     CHECK (gui::displayName (StemKind::vocals) == utf8 ("Φωνή"));
     CHECK (gui::displayName (StemKind::other) == utf8 ("Άλλα"));
     CHECK (gui::displayName (SeparationMode::vocals) == utf8 ("Φωνή / Ορχηστρικό"));
@@ -148,12 +137,12 @@ TEST_CASE ("The main component relabels when the language changes", "[gui][shell
     REQUIRE (allSongs != nullptr);
     REQUIRE (import != nullptr);
     {
-        SharedLanguage english ("en");
+        gc::test::ScopedLanguage english ("en");
         CHECK (allSongs->getButtonText() == "All Songs");
         CHECK (import->getButtonText() == utf8 ("Import Audio…"));
     }
     {
-        SharedLanguage greek ("el");
+        gc::test::ScopedLanguage greek ("el");
         CHECK (allSongs->getButtonText() == utf8 ("Όλα τα τραγούδια"));
         CHECK (import->getButtonText() == utf8 ("Εισαγωγή ήχου…"));
     }

@@ -13,7 +13,7 @@ using Display = gc::app::PracticeDisplay;
 
 TEST_CASE ("Practice display switches between the chord guide, lyrics and songbook", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     PracticeDisplay display (f.app());
     display.presentEditor = [] (bool) {};
@@ -47,7 +47,7 @@ TEST_CASE ("Practice display switches between the chord guide, lyrics and songbo
 
 TEST_CASE ("The reader is rebuilt only when what it shows changes", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     PracticeDisplay display (f.app());
     display.presentEditor = [] (bool) {};
@@ -66,7 +66,7 @@ TEST_CASE ("The reader is rebuilt only when what it shows changes", "[gui][lyric
 
 TEST_CASE ("Without lyrics the display offers to add them and opens the editor", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f (false);
     std::vector<bool> presented;
     PracticeDisplay display (f.app());
@@ -89,7 +89,7 @@ TEST_CASE ("Without lyrics the display offers to add them and opens the editor",
 
 TEST_CASE ("Saving lyrics in the editor window shows them in the reader", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f (false);
     PracticeDisplay display (f.app());
     display.setSize (900, display.preferredHeight (900));
@@ -106,7 +106,7 @@ TEST_CASE ("Saving lyrics in the editor window shows them in the reader", "[gui]
 
 TEST_CASE ("Focus mode makes the lyrics area taller", "[gui][lyrics][focus]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     PracticeDisplay display (f.app());
     display.presentEditor = [] (bool) {};

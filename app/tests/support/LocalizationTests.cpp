@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "gc/support/Localization.h"
+#include "support/ScopedLanguage.h"
 
 namespace
 {
@@ -73,7 +74,8 @@ TEST_CASE ("Placeholders are positional and substituted once", "[localization]")
 TEST_CASE ("gc::tr uses the shared localization and formats arguments", "[localization]")
 {
     auto& shared = gc::Localization::shared();
-    const auto previous = shared.language();
+    // Replaces the shared Greek table: the guard restores the bundled one.
+    const gc::test::ScopedLanguage restore ("en");
     shared.addTranslations ("el", juce::String::fromUTF8 (greekFile));
 
     shared.setLanguage ("el");
@@ -86,8 +88,6 @@ TEST_CASE ("gc::tr uses the shared localization and formats arguments", "[locali
     shared.setLanguage ("en");
     CHECK (gc::tr ("{1} h {2} min", 2, 15) == "2 h 15 min");
     CHECK (gc::tr ("Mute {1}", std::string ("Drums")) == "Mute Drums");
-
-    shared.setLanguage (previous);
 }
 
 TEST_CASE ("Language codes are reduced to the primary language", "[localization]")

@@ -6,21 +6,10 @@
 #include "app/AppControllerTestSupport.h"
 #include "gc/gui/GuitarCompanionApplication.h"
 #include "gc/support/Localization.h"
+#include "support/ScopedLanguage.h"
 
 namespace gc::test
 {
-/** Sets the shared UI language for one test and restores it. */
-struct LanguageScope
-{
-    explicit LanguageScope (const juce::String& code)
-    {
-        if (! Localization::shared().hasTranslations ("el"))
-            gui::loadBundledTranslations (Localization::shared());
-        Localization::shared().setLanguage (code);
-    }
-    ~LanguageScope() { Localization::shared().setLanguage (previous); }
-    juce::String previous = Localization::shared().language();
-};
 
 inline const char* fixtureLyrics()
 {

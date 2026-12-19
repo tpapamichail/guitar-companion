@@ -28,7 +28,7 @@ Song current (PracticeFixture& f) { return *f.app().song (f.song.id); }
 
 TEST_CASE ("Lyrics editor starts from the song and saves the edited lyrics", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     int closed = 0;
     LyricsEditor editor (f.app(), current (f));
@@ -49,7 +49,7 @@ TEST_CASE ("Lyrics editor starts from the song and saves the edited lyrics", "[g
 
 TEST_CASE ("An empty draft removes the lyrics, or cannot be saved without lyrics", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     {
         LyricsEditor editor (f.app(), current (f));
@@ -68,7 +68,7 @@ TEST_CASE ("An empty draft removes the lyrics, or cannot be saved without lyrics
 
 TEST_CASE ("Cancel and Escape close without saving; the default close ends editing", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     f.app().setEditingLyrics (true);
     LyricsEditor editor (f.app(), current (f));
@@ -80,7 +80,7 @@ TEST_CASE ("Cancel and Escape close without saving; the default close ends editi
 
 TEST_CASE ("LRCLIB search lists matches and a match fills the draft", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     int requests = 0;
     AppFixture g ([&] (app::AppController::Options& o) { o.lyricsTransport = transport (lrclibBody, &requests); });
     auto song = g.addSeparatedSong ({ StemKind::vocals, StemKind::instrumental }, "Funk Practice", 6);
@@ -109,7 +109,7 @@ TEST_CASE ("LRCLIB search lists matches and a match fills the draft", "[gui][lyr
 
 TEST_CASE ("LRCLIB search reports no matches and failures", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     bool fail = false, throttle = false;
     AppFixture f ([&] (app::AppController::Options& o) {
         o.lyricsTransport = [&] (const LyricsRequest&) -> LyricsResponse {
@@ -155,7 +155,7 @@ TEST_CASE ("LRCLIB search reports no matches and failures", "[gui][lyrics]")
 
 TEST_CASE ("Transcription fills an empty draft with the vocals' words", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f (false);
     f.worker->words = { { "Hello", 1.0, 1.5 }, { "world", 1.6, 2.0 } };
     LyricsEditor editor (f.app(), current (f));
@@ -176,7 +176,7 @@ TEST_CASE ("Transcription fills an empty draft with the vocals' words", "[gui][l
 
 TEST_CASE ("Transcription errors become messages and Stop drops the result", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f (false);
     LyricsEditor editor (f.app(), current (f));
 
@@ -206,7 +206,7 @@ TEST_CASE ("Transcription errors become messages and Stop drops the result", "[g
 
 TEST_CASE ("Transcription is offered only when the worker reports the capability", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     AppFixture f ({}, false); // no worker
     const auto song = f.addSeparatedSong();
     LyricsEditor editor (f.app(), song);
@@ -215,7 +215,7 @@ TEST_CASE ("Transcription is offered only when the worker reports the capability
 
 TEST_CASE ("Importing an LRC file fills the draft; a bad file explains the limits", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f (false);
     LyricsEditor editor (f.app(), current (f));
     const auto file = f.root.child ("song.lrc");

@@ -9,6 +9,7 @@
 #include "gc/gui/GuitarCompanionApplication.h"
 #include "gc/gui/studio/GuitarPanel.h"
 #include "gc/gui/studio/TunerView.h"
+#include "support/ScopedLanguage.h"
 
 using Catch::Approx;
 using gc::test::child;
@@ -211,14 +212,11 @@ TEST_CASE ("GuitarPanel: the latency correction steps by 1 ms within ±200 ms", 
 TEST_CASE ("GuitarPanel: labels follow the app language", "[gui][studio][panel]")
 {
     PanelFixture f;
-    auto& strings = gc::Localization::shared();
-    if (! strings.hasTranslations ("el"))
-        gc::gui::loadBundledTranslations (strings);
-    const auto previous = strings.language();
-    strings.setLanguage ("el");
-    CHECK (f.get<juce::ToggleButton> ("guitarInput").getButtonText() == juce::String::fromUTF8 ("Είσοδος κιθάρας"));
-    CHECK (f.get<juce::TextButton> ("tone.clean").getButtonText() == juce::String::fromUTF8 ("\xe2\x9c\x93 Καθαρός"));
-    strings.setLanguage (previous);
+    {
+        const gc::test::ScopedLanguage greek ("el");
+        CHECK (f.get<juce::ToggleButton> ("guitarInput").getButtonText() == juce::String::fromUTF8 ("Είσοδος κιθάρας"));
+        CHECK (f.get<juce::TextButton> ("tone.clean").getButtonText() == juce::String::fromUTF8 ("\xe2\x9c\x93 Καθαρός"));
+    }
     CHECK (f.get<juce::ToggleButton> ("guitarInput").getButtonText() == "Guitar Input");
 }
 

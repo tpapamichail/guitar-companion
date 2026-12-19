@@ -24,7 +24,7 @@ PracticeStats statsWithDays (std::vector<double> seconds)
 
 TEST_CASE ("Practice durations and streaks read like the Swift app", "[gui][statistics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     CHECK (formatPracticeDuration (12) == "12 sec");
     CHECK (formatPracticeDuration (0.4) == "1 sec");
     CHECK (formatPracticeDuration (0) == "0 min");
@@ -32,7 +32,7 @@ TEST_CASE ("Practice durations and streaks read like the Swift app", "[gui][stat
     CHECK (formatPracticeDuration (3900) == "1 h 5 min");
     CHECK (formatStreak (1) == "1 day");
     CHECK (formatStreak (4) == "4 days");
-    LanguageScope greek ("el");
+    ScopedLanguage greek ("el");
     CHECK (formatPracticeDuration (300) == juce::String::fromUTF8 ("5 λεπ."));
     CHECK (formatStreak (1) == juce::String::fromUTF8 ("1 ημέρα"));
 }
@@ -42,19 +42,19 @@ TEST_CASE ("Weekday labels follow the calendar's time zone and the app language"
     const auto utc = Calendar::fixedOffset (0, 2);
     const auto monday = utc.date (2026, 12, 14, 12);
     {
-        LanguageScope english ("en");
+        ScopedLanguage english ("en");
         CHECK (weekdayAbbreviation (monday, utc) == "Mon");
         CHECK (weekdayAbbreviation (utc.addingDays (monday, 6), utc) == "Sun");
     }
     // 23:30 UTC on Monday is already Tuesday at UTC+2.
     const auto late = utc.date (2026, 12, 14, 23, 30);
-    LanguageScope greek ("el");
+    ScopedLanguage greek ("el");
     CHECK (weekdayAbbreviation (late, Calendar::fixedOffset (7200, 2)) == juce::String::fromUTF8 ("Τρί"));
 }
 
 TEST_CASE ("The chart uses seconds for short practice and nice minute ticks otherwise", "[gui][statistics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     const auto shortDays = PracticeChartScale::make (statsWithDays ({ 0, 0, 0, 0, 0, 0, 45 }));
     CHECK (shortDays.useSeconds);
     CHECK (shortDays.unit == "Seconds");
@@ -69,7 +69,7 @@ TEST_CASE ("The chart uses seconds for short practice and nice minute ticks othe
     CHECK (longer.decimals == 1);
     CHECK (longer.value (PracticeStats::Day { {}, 90 }) == 1.5);
     {
-        LanguageScope greek ("el");
+        ScopedLanguage greek ("el");
         CHECK (longer.label (0.5) == "0,5");
     }
 
@@ -81,7 +81,7 @@ TEST_CASE ("The chart uses seconds for short practice and nice minute ticks othe
 
 TEST_CASE ("The statistics view reads the library's practice sessions", "[gui][statistics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     f.recordSessions();
     StatisticsView view (f.app());
@@ -101,7 +101,7 @@ TEST_CASE ("The statistics view reads the library's practice sessions", "[gui][s
 
 TEST_CASE ("Deleted songs keep their practice time under a placeholder title", "[gui][statistics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const auto gone = Uuid::random();
     StatisticsView view (f.app(), [&] {
@@ -114,7 +114,7 @@ TEST_CASE ("Deleted songs keep their practice time under a placeholder title", "
 
 TEST_CASE ("The statistics refresh when the view is shown and while selected", "[gui][statistics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     int reads = 0;
     StatisticsView view (f.app(), [&] {
