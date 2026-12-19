@@ -178,7 +178,7 @@ app is removed. They are synthetic and smaller than 1 MB.
 | nlohmann/json | v3.12.0 | MIT | FetchContent | Song documents, settings, worker protocol, LRCLIB, yt-dlp JSON |
 | reproc / reproc++ | v14.2.7 (verified: `REPROC_ENV_EMPTY` + extra env; Windows uses `CreateProcessW` with UTF-8→UTF-16 conversion) | MIT | FetchContent | worker, yt-dlp, FFmpeg child processes with stdin/stdout pipes |
 | TagLib | v2.3.2 | LGPL-2.1 / MPL-1.1 | FetchContent (static) | title/artist/album/artwork from MP3/M4A/FLAC/WAV/AIFF |
-| utf8proc | latest 2.x tag (pin in WP0) | MIT | FetchContent | case and diacritic folding for search, artist grouping and natural sort |
+| utf8proc | v2.12.0 (pinned in WP0) | MIT | FetchContent | case and diacritic folding for search, artist grouping and natural sort |
 
 Choices:
 
@@ -686,7 +686,15 @@ G9  WP21
 
 ---
 
-- [ ] **WP0 — Scaffold, dependencies, CI**
+- [x] **WP0 — Scaffold, dependencies, CI**
+  * Done. Deviations: deps are commit archives + SHA256 (SQLite: SHA3-256) cached in
+    `build/juce/_downloads` (FetchContent extracts per build tree; CI caches that dir, not
+    `_deps`); utfcpp v4.2.0 added (TagLib submodule); TagLib `WITH_ZLIB=OFF`; no
+    `Packaging.cmake` yet (packaging WP); `gc_tests` keeps one `ScopedJuceInitialiser_GUI`
+    via a Catch2 listener; Linux GUI tests run under Xvfb + openbox (JUCE windows need WM
+    atoms); CI runs pytest on macOS only (worker is MLX-only until WP11a).
+    JUCE 8.0.18-security builds with CLT clang 21 + macOS 27.2 SDK (Metal deprecation
+    warnings only).
   * Goal: an empty but complete build on three OSes; proves the toolchain choices.
   * Inputs: §1; `scripts/test.sh` (behaviour to mirror).
   * Deliverables: `app/CMakeLists.txt`, `CMakePresets.json`, `app/cmake/*.cmake` (all pins

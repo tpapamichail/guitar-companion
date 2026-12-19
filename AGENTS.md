@@ -7,6 +7,10 @@
   without asking.
 * Run tests with `scripts/test.sh` (not bare `swift test`; see ARCHITECTURE →
   Toolchain notes). Real GPU tests are opt-in (README → Tests).
+* JUCE port (`app/`, AGPL-3.0): run `scripts/test-juce.sh` (configure, build,
+  CTest checks, Catch2 `gc_tests`, worker pytest; args are Catch2 test specs,
+  `SKIP_PYTHON=1` skips pytest). Add tests via `app/tests/<area>/CMakeLists.txt`
+  (see `app/README.md`). Plan: `docs/JUCE_PORT_PLAN.md`.
 * Do not use the `@State` macro (Xcode-only plugin); use
   `private let fooState = State(initialValue: …)` with a computed accessor.
 * Keep domain logic in `GuitarCompanionCore` (tested); the SwiftUI target only
