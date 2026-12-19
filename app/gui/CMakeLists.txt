@@ -15,7 +15,8 @@ target_sources(gc_ui PRIVATE
     src/DisplayNames.cpp
     src/ArtworkComponent.cpp
     src/DebugFlags.cpp
-    src/Snapshot.cpp)
+    src/Snapshot.cpp
+    src/AppControllerCommands.cpp)
 target_compile_definitions(gc_ui PRIVATE GC_APP_VERSION="${PROJECT_VERSION}")
 
 # Translations (and later other resources) embedded in the app.
