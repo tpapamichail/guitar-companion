@@ -166,7 +166,11 @@ TEST_CASE ("AudioDecoders: data that no decoder accepts is unreadable", "[import
 TEST_CASE ("AudioDecoders: the FFmpeg fallback passes paths verbatim and cleans up", "[import][decoders]")
 {
     TempDirectory dir;
+#if JUCE_WINDOWS
+    const auto source = dir.file().getChildFile ("my song; it's (live) & $loud.m4a"); // no '"' in Windows names
+#else
     const auto source = dir.file().getChildFile ("my song; it's \"live\" & $loud.m4a");
+#endif
     REQUIRE (fixture ("tagged.m4a").copyFileTo (source));
     const auto scratch = dir / "scratch";
     REQUIRE (scratch.createDirectory());

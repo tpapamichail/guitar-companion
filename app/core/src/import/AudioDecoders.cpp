@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <map>
+#include <utility>
 
 #if ! JUCE_WINDOWS
  #include <sys/resource.h>
