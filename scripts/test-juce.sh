@@ -8,6 +8,9 @@
 # Environment:
 #   GC_PRESET=debug|release   CMake preset (default: debug)
 #   SKIP_PYTHON=1             skip the worker pytest suite
+#   GC_WORKER_BACKEND=torch-cpu|torch-cuda
+#                             worker extra for pytest (default: torch-cpu,
+#                             as in scripts/setup-worker.sh)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -51,5 +54,11 @@ else
 fi
 
 if [[ "${SKIP_PYTHON:-0}" != "1" ]]; then
-  (cd worker && uv run pytest -q)
+  WORKER_BACKEND="${GC_WORKER_BACKEND:-torch-cpu}"
+  case "$WORKER_BACKEND" in
+    torch-cpu|torch-cuda) ;;
+    *) echo "GC_WORKER_BACKEND must be torch-cpu or torch-cuda." >&2; exit 2 ;;
+  esac
+  echo "Running worker pytest ($WORKER_BACKEND)…"
+  (cd worker && uv run --locked --extra "$WORKER_BACKEND" pytest -q)
 fi
