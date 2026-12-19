@@ -16,6 +16,20 @@ The persistence shapes in §4 were also confirmed by running the Swift
 throw-away SwiftPM package outside the repository (see WP1). Statements
 marked **(unverified)** still need checking in the named work package.
 
+## 0. Resolved open questions (orchestrator, 2026-12-19)
+
+1. **CUDA**: packages ship torch-cpu; GPU support is an optional in-app
+   download ("Install GPU support") into the worker runtime. Not required for
+   "done" beyond a documented, tested install path.
+2. **Lyrics transcription off MLX**: WP11b adds a torch transcription path
+   (Whisper via a torch library verified in the venv) if it fits; otherwise the
+   feature is hidden on backends without it, with the capability reported by
+   the worker (never hard-coded per OS).
+3. **Licence**: `app/` is AGPL-3.0 (JUCE); the rest of the repo stays MIT.
+4. **"Mac" wording**: neutral or per-OS wording is approved; update en and el
+   together.
+5. **JUCE version**: stay on JUCE 8 (pinned tag in WP0).
+
 ---
 
 ## 1. Target architecture
