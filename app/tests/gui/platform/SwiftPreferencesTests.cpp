@@ -8,6 +8,12 @@
 #include "gc/studio/RigSettings.h"
 #include "gc/support/Warnings.h"
 
+#include <limits>
+
+#if JUCE_MAC
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
+
 GC_BEGIN_EXACT_FLOAT_COMPARE
 using gc::gui::platform::SwiftPreferences;
 using Catch::Matchers::WithinAbs;
@@ -103,6 +109,43 @@ TEST_CASE ("An unknown preferences domain reads as nothing", "[platform][swift-i
 {
     CHECK_FALSE (gc::gui::platform::readSwiftPreferencesDomain ("app.guitarcompanion.tests.missing-" + juce::Uuid().toString())
                      .has_value());
+}
+
+TEST_CASE ("Swift preferences are read from a live preferences domain", "[platform][swift-import]")
+{
+    // A throwaway domain written through CFPreferences, like UserDefaults does.
+    const auto domain = "app.guitarcompanion.tests.import-" + juce::Uuid().toString();
+    const auto cf = [] (const juce::String& text) { return text.toCFString(); };
+    const auto app = cf (domain);
+    const auto language = cf ("appLanguage"), tuner = cf ("tunerReference"), rig = cf ("rigSettings");
+    const double reference = 436;
+    const auto number = CFNumberCreate (kCFAllocatorDefault, kCFNumberDoubleType, &reference);
+    const std::string json = R"({"drive":0.5})";
+    const auto data = CFDataCreate (kCFAllocatorDefault, reinterpret_cast<const UInt8*> (json.data()),
+                                    static_cast<CFIndex> (json.size()));
+    const auto el = cf ("el");
+    CFPreferencesSetAppValue (language, el, app);
+    CFPreferencesSetAppValue (tuner, number, app);
+    CFPreferencesSetAppValue (rig, data, app);
+    CFPreferencesAppSynchronize (app);
+
+    const auto prefs = gc::gui::platform::readSwiftPreferencesDomain (domain);
+
+    for (auto key : { language, tuner, rig })
+        CFPreferencesSetAppValue (key, nullptr, app);
+    CFPreferencesAppSynchronize (app);
+    juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+        .getChildFile ("Library/Preferences/" + domain + ".plist")
+        .deleteFile();
+    for (CFTypeRef ref : { (CFTypeRef) app, (CFTypeRef) language, (CFTypeRef) tuner, (CFTypeRef) rig,
+                           (CFTypeRef) number, (CFTypeRef) data, (CFTypeRef) el })
+        CFRelease (ref);
+
+    REQUIRE (prefs.has_value());
+    CHECK (prefs->appLanguage == "el");
+    CHECK_FALSE (prefs->appAppearance.has_value());
+    CHECK (prefs->tunerReference == 436.0);
+    CHECK (prefs->rigSettings == json);
 }
 
 TEST_CASE ("The fixture plist imports into settings.json", "[platform][swift-import]")

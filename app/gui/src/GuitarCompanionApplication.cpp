@@ -11,6 +11,10 @@
 #include "gc/gui/SettingsWindow.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/library/RootComponent.h"
+#include "gc/gui/platform/LegacyPlugin.h"
+#include "gc/gui/platform/MicrophonePermission.h"
+#include "gc/gui/platform/SwiftPreferences.h"
+#include "gc/gui/platform/WindowStateKeeper.h"
 #include "gc/gui/studio/StudioRuntime.h"
 #include "gc/hosting/PluginScanProcess.h"
 #include "gc/import/AudioImporter.h"
@@ -65,6 +69,7 @@ struct GuitarCompanionApplication::State
     std::unique_ptr<NativeDialogs> dialogs;
     RootComponent* root = nullptr; // owned by the main window
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<platform::WindowStateKeeper> mainWindowState; // destroyed before the window
     std::unique_ptr<SettingsWindow> settingsWindow;
     std::unique_ptr<DebugWalkthrough> walkthrough;
     UiTimer timer;
@@ -143,6 +148,22 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     }
 
     s.settings = std::make_unique<gc::persist::SettingsStore> (s.paths->root().getChildFile ("settings.json"));
+    // First launch on macOS: take over the Swift app's preferences (read only,
+    // once). Debug runs with their own root start clean.
+    platform::SwiftImportResult swiftImport;
+#if JUCE_MAC
+    if (! s.flags.root)
+    {
+        try
+        {
+            swiftImport = platform::importSwiftPreferences (*s.settings, platform::readSwiftPreferencesDomain());
+        }
+        catch (const std::exception& error)
+        {
+            DBG ("Swift preferences import: " << error.what());
+        }
+    }
+#endif
     auto& strings = gc::Localization::shared();
     loadBundledTranslations (strings);
     s.language = std::make_unique<gc::persist::LanguageSettings> (*s.settings, strings,
@@ -188,7 +209,14 @@ void GuitarCompanionApplication::initialise (const juce::String&)
 
     // The guitar studio: the audio host (opened from the saved device, the
     // app's audio output), plug-ins, the studio hooks and the guitar window.
-    s.studio = std::make_unique<StudioRuntime> (*s.controller, *s.settings, *s.executor, s.commands.get());
+    StudioRuntimeOptions studioOptions;
+    studioOptions.studio.requestMicrophone = [] (std::function<void (bool)> done) {
+        platform::requestMicrophoneAccess (std::move (done));
+    };
+    s.studio = std::make_unique<StudioRuntime> (*s.controller, *s.settings, *s.executor, s.commands.get(),
+                                                std::move (studioOptions));
+    if (swiftImport.legacyPlugin)
+        platform::adoptLegacyPlugin (*swiftImport.legacyPlugin, *s.studio); // the Swift app's Audio Unit
     if (s.studio->deviceError().isNotEmpty())
         DBG ("Audio device: " << s.studio->deviceError());
 
@@ -201,6 +229,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     auto root = std::make_unique<RootComponent> (*s.controller, *s.dialogs, s.makeViewSlots());
     s.root = root.get();
     s.mainWindow = std::make_unique<MainWindow> (*s.commands, std::move (root), [] { quit(); });
+    s.mainWindowState = std::make_unique<platform::WindowStateKeeper> (*s.mainWindow, *s.settings, "mainWindow");
     s.mainWindow->setVisible (true);
 
     s.timer.tick = [this] { state->tick(); };
@@ -237,6 +266,7 @@ void GuitarCompanionApplication::shutdown()
     juce::MenuBarModel::setMacMainMenu (nullptr);
 #endif
     s.settingsWindow.reset();
+    s.mainWindowState.reset(); // saves the window's place
     s.mainWindow.reset();
     s.root = nullptr;
     s.studio.reset(); // ends a take, saves and closes the audio device, leaves the controller
