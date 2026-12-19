@@ -214,6 +214,26 @@ TEST_CASE ("AudioDecoders: a failing FFmpeg makes the file unreadable and leaves
     CHECK (scratch.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty());
 }
 
+TEST_CASE ("AudioDecoders: an FFmpeg that cannot start makes the file unreadable", "[import][decoders]")
+{
+    TempDirectory dir;
+    DecoderOptions options;
+    options.systemDecoders = false;
+    options.ffmpeg = { (dir / "no-such-ffmpeg").getFullPathName().toStdString() };
+    options.scratchDirectory = dir.file();
+    try
+    {
+        AudioDecoders::open (fixture ("tagged.m4a"), AudioContainer::mpeg4, options);
+        FAIL ("expected an error");
+    }
+    catch (const DecodeError& error)
+    {
+        CHECK (error.kind == DecodeError::Kind::unreadable);
+        CHECK (juce::String (error.what()).contains ("no-such-ffmpeg"));
+    }
+    CHECK (dir.file().findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty());
+}
+
 TEST_CASE ("AudioDecoders: a real FFmpeg decodes M4A and ADTS", "[import][decoders]")
 {
     const auto ffmpeg = installedFFmpeg();

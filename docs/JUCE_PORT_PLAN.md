@@ -1066,7 +1066,57 @@ G9  WP21
   * Owns: the files above, `app/tests/analysis/{SongAnalysis,ChordGuide,ExtendedChord,MeterModel,MetronomeModel}Tests.cpp`.
   * Size: ~2k lines.
 
-- [ ] **WP7 — Offline processing and export**
+- [x] **WP7 — Offline processing and export**
+  * Done (branch `feature/juce-port-wp7`). API: `gc::audio::VocalLeveler::render(in, out)` (float WAV, same
+    rate/channels/length; matches `LibraryManager::VocalRenderer`), `gc::leveledVocals(library, song)`
+    (`library/LeveledVocals.*`, passes `VocalLeveler::render` to WP2's `LibraryManager::leveledVocals`),
+    `gc::audio::BackingStabilizer::{processedStems(stems, cancel*), gains}` (`MismatchedStemsError`,
+    `ProcessingCancelled`), `gc::audio::Waveform::peaks` (files or open readers, e.g. `DecodedAudio::reader()`),
+    `gc::ExportSelection` (`currentMix()/vocalsOnly()/withoutVocals()/stem(kind)`, `mixer`, `fileName`),
+    `gc::ExportFormat` (`export/ExportFormat.h`: `fileExtension`, `needsExternalEncoder`),
+    `gc::MixdownExporter::exportMix(stems, mixer, destination, ExportOptions{format, rate, pitchSemitones,
+    encoder argv prefix, scratchDirectory, cancel*})` → `ExportReport{sourcePeak, normalizationGain}` or
+    `ExportError{kind, detail}` (`what()` = Swift text), `gc::TimePitchRenderer::process` (WP4's
+    `Stretcher::processFile`) and `gc::MultitrackPlayerLimits` (rate 0.5…1.5, pitch ±12; WP5b can reuse them).
+    Red/green: 39 of 44 new cases failed against stubs (the 5 passing were empty-result/negative checks a stub
+    satisfies trivially: short gain curve, no-vocals passthrough, zero bins, an empty "all gains are 1" loop,
+    `ExportSelection` equality defined inline in the header), then green; full suite
+    `test cases: 429 | 428 passed | 1 skipped` / `assertions: 13211 | 13211 passed` (the skip is the Python
+    worker integration test under `SKIP_PYTHON=1`), `swift-compat: all checks passed`.
+  * Export (decision 11): pass 1 measures the stereo mix peak, pass 2 writes with one static gain
+    `min(1, 0.98/peak)`; WAV/FLAC are 24-bit integer; with speed/pitch the mix goes at unity into a float WAV
+    scratch file, is stretched once (clamped to the player's range) and copied with the static gain. MP3
+    (decision 18): 24-bit WAV intermediate → FFmpeg via `process::run` with the Swift argv (`-nostdin -hide_banner
+    -v error -y -i <wav> -codec:a libmp3lame -b:a 320k -f mp3 <out>`), empty environment (+`SYSTEMROOT`/`WINDIR`
+    on Windows); the caller passes `ToolLocator::ffmpeg()` as the argv prefix. Scratch files live in
+    `<temp>/gc-export-<uuid>/` and are always removed.
+  * Deviations: the C++ entry point is `exportMix` (`export` is a keyword). The encoder is an argv prefix (as in
+    WP4's `DecoderOptions`) so tests run a stand-in FFmpeg Python script on every OS; `encoderMissing` keeps the
+    Swift text on macOS and says "Install FFmpeg and try again." elsewhere (decision 0.4). Exports render into a hidden
+    `.<name>.partial-<uuid>` file next to the destination (FFmpeg writes the MP3 there too) and replace the
+    destination atomically (`File::replaceFileIn`: rename on POSIX, `ReplaceFile` on Windows) only on success;
+    a failed or cancelled export removes only that file, so an existing destination stays byte-identical
+    (Swift wrote the destination directly and could leave it half-written). Tested for cancel (plain and
+    stretched) and for failing/unstartable encoders, with no leftovers. New `ExportError::Kind::cancelled` and optional
+    cancel tokens (exporter, stabilizer). The stabilizer throws `MismatchedStemsError` instead of Swift's
+    `PlayerError.mismatchedStems`, checks rate + channel count + length (Swift: `AVAudioFormat` equality) and
+    computes powers in double (vDSP: float). Tests: Swift `writeTone` generators use Float math; the C++ ones use
+    double; the hiss test uses a seeded `std::mt19937`. Extra tests: pan balance law with a mono stem, mismatched
+    lengths/rates, single-stem and backing exports, clamped speed/pitch, the stretched static gain, FLAC bit
+    depth, MP3 argv verbatim (a file name with `; $( ) & '`), failing/unstartable encoders, leveler on silence
+    and unreadable input, waveform of mono/shorter files, a cancelled stabilizer leaves no folder.
+  * WP4's FFmpeg reproc helper in `AudioDecoders.cpp` (`runTool` + `keepFileLimitSpawnable`) now runs through
+    `process::run` (ChildProcess caps the descriptor limit itself); a watchdog thread keeps the 15-minute
+    deadline. One characterization test added (`an FFmpeg that cannot start makes the file unreadable`).
+  * Files outside the "Owns" list, kept minimal: `core/src/{audio,library}/CMakeLists.txt` and
+    `tests/{audio,library}/CMakeLists.txt` (one line each), `tests/library/LeveledVocalsTests.cpp` (the three
+    Swift leveled-vocals tests with the real leveler, plus an unreadable stem), `core/src/import/AudioDecoders.cpp`
+    and `tests/import/AudioDecodersTests.cpp` (the switch above). Test helpers: `tests/export/ExportTestSupport.h`
+    (`audioLevelDB`, `audioPeak(file)`, `fileBytes`, `sine`).
+  * For later WPs: WP13's app controller should call `leveledVocals` and `BackingStabilizer::processedStems` on a
+    worker thread (both block, both cache on disk) and pass `ExportSelection::mixer(current)` to `exportMix`;
+    the playback engine plays `processedStems` when `mixer.stabilizeBacking` and the leveled vocals when
+    `mixer.vocalLeveling`. `Waveform::peaks` on an M4A source needs a `DecodedAudio` reader (Linux/Windows).
   * Goal: vocal leveling, backing stabilizer, waveform, mixdown and export.
   * Inputs: `Audio/{VocalLeveler,BackingStabilizer,Waveform}.swift`, `Export/*.swift`, WP4 Stretcher, WP3 ChildProcess.
   * Deliverables: `core/audio/{VocalLeveler,BackingStabilizer,Waveform}.*`,
