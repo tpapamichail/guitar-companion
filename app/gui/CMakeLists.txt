@@ -47,4 +47,8 @@ target_sources(gc_ui PRIVATE
     src/practice/FretDiagram.cpp
     src/practice/ChordGuide.cpp
     src/lyrics/LocalizedNumber.cpp
+    src/lyrics/WordFlowLayout.cpp
+    src/lyrics/LyricsReader.cpp
+    src/lyrics/LyricsEditor.cpp
+    src/lyrics/PracticeDisplay.cpp
     src/focus/FocusMode.cpp)
