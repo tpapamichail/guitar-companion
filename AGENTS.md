@@ -26,5 +26,12 @@
 * Never delete or modify a user's original audio; library deletes are limited
   to `Songs/<uuid>/`.
 * Debug UI walkthrough with snapshots (debug builds only):
-  `CONFIG=debug scripts/build-app.sh` then run the binary with
+  Swift app: `CONFIG=debug scripts/build-app.sh` then run the binary with
   `-GCDebugRoot <tmp> -GCDebugImport <audio> -GCDebugSnapshotDir <dir>`.
+  JUCE app (`app/`): build the `debug` preset, then
+  `app/tools/walkthrough/run.sh <out-dir> [-- --app-language en]` runs the
+  shortcut self-test and the walkthrough (lyrics included) on a synthetic song
+  with a stub worker and fails on any `FAIL`; or run the app with
+  `--gc-debug-root <tmp> --gc-debug-import <audio> --gc-debug-snapshot-dir <dir>`
+  (`--gc-debug-shortcut-test <audio>` writes `<root>/shortcuts.txt`).
+  LOOK at the PNGs.

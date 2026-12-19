@@ -140,3 +140,76 @@ jobs:
       - name: Worker unit tests
         working-directory: worker
         run: uv run --locked --extra torch-cpu pytest -q
+
+  # WP19: the debug automation on the real app (debug build, GC_DEBUG_AUTOMATION):
+  # the shortcut self-test and the UI walkthrough with lyrics, on a synthetic
+  # song with the stub worker (no GPU, no models). Linux runs under Xvfb +
+  # openbox (app/tools/walkthrough/run.sh). Fails on any FAIL line, a failed
+  # shortcut or a missing snapshot; the snapshots are uploaded either way.
+  walkthrough:
+    name: Walkthrough (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            os: macos-latest
+          - name: Linux x64
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config xvfb openbox \
+            libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev \
+            libfreetype-dev libfontconfig1-dev fonts-dejavu-core \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: juce-walkthrough-${{ matrix.os }}
+          max-size: 2G
+
+      - name: Cache dependency archives
+        uses: actions/cache@v6
+        with:
+          path: build/juce/_downloads
+          key: juce-downloads-${{ hashFiles('app/cmake/Dependencies.cmake') }}
+          enableCrossOsArchive: true
+
+      - name: Build the debug app
+        working-directory: app
+        run: |
+          cmake --preset debug -DGC_BUILD_TESTS=OFF
+          cmake --build --preset debug --target GuitarCompanion
+
+      - name: Shortcut self-test and walkthrough
+        run: app/tools/walkthrough/run.sh "$RUNNER_TEMP/walkthrough" -- --app-language en
+
+      - name: Upload snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: walkthrough-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/walkthrough/snapshots
+            ${{ runner.temp }}/walkthrough/*.log
+            ${{ runner.temp }}/walkthrough/shortcuts.txt
+            ${{ runner.temp }}/walkthrough/lib-*/Logs
+          if-no-files-found: warn
