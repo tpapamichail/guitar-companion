@@ -212,9 +212,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     // The guitar studio: the audio host (opened from the saved device, the
     // app's audio output), plug-ins, the studio hooks and the guitar window.
     StudioRuntimeOptions studioOptions;
-    studioOptions.studio.requestMicrophone = [] (std::function<void (bool)> done) {
-        platform::requestMicrophoneAccess (std::move (done));
-    };
+    studioOptions.studio.requestMicrophone = makeMicrophoneRequest (s.flags);
     s.studio = std::make_unique<StudioRuntime> (*s.controller, *s.settings, *s.executor, s.commands.get(),
                                                 std::move (studioOptions));
     if (swiftImport.legacyPlugin)

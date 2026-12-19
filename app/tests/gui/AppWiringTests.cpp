@@ -6,6 +6,8 @@
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/AppWiring.h"
 #include "gc/gui/CommandRegistry.h"
+#include "gc/gui/DebugFlags.h"
+#include "gc/gui/platform/MicrophonePermission.h"
 #include "gc/gui/library/Statistics.h"
 #include "gc/gui/lyrics/LyricsEditor.h"
 #include "gc/gui/lyrics/PracticeDisplay.h"
@@ -17,6 +19,8 @@
 #include "gc/hosting/PluginScanProcess.h"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <optional>
 
 TEST_CASE ("Scan children and debug runs may start next to the running app", "[gui][wiring]")
 {
@@ -153,3 +157,36 @@ TEST_CASE ("Without the studio there is no takes slot (the shell shows a placeho
     CHECK (slots.practice);
     CHECK_FALSE (slots.showGuitarWindow);
 }
+
+#if GC_DEBUG_AUTOMATION
+TEST_CASE ("Unattended debug runs never raise the microphone prompt", "[gui][wiring][microphone]")
+{
+    // The system prompt takes the key window from the shortcut self-test and
+    // the walkthrough: every later shortcut then misses the app.
+    using gc::gui::platform::MicrophoneAuthorization;
+    int prompts = 0;
+    gc::gui::platform::MicrophoneAccessSystem system {
+        [] { return MicrophoneAuthorization::notDetermined; },
+        [&prompts] (std::function<void (bool)>) { ++prompts; },
+        [] (std::function<void()> work) { work(); },
+    };
+    const auto flagsFor = [] (const juce::StringArray& arguments) {
+        return gc::gui::DebugFlags::parse (arguments, juce::File::getSpecialLocation (juce::File::tempDirectory));
+    };
+
+    for (const auto& arguments : { juce::StringArray { "--gc-debug-root", "lib", "--gc-debug-shortcut-test", "a.wav" },
+                                   juce::StringArray { "--gc-debug-root", "lib", "--gc-debug-import", "a.wav" },
+                                   juce::StringArray { "--gc-debug-root", "lib", "--gc-debug-snapshot-dir", "shots" } })
+    {
+        std::optional<bool> answer;
+        gc::gui::makeMicrophoneRequest (flagsFor (arguments), system) ([&] (bool granted) { answer = granted; });
+        CHECK (answer == true);
+        CHECK (prompts == 0);
+    }
+
+    std::optional<bool> answer;
+    gc::gui::makeMicrophoneRequest (flagsFor ({}), system) ([&] (bool granted) { answer = granted; });
+    CHECK_FALSE (answer.has_value());
+    CHECK (prompts == 1);
+}
+#endif
