@@ -1,0 +1,121 @@
+#include "gc/gui/Theme.h"
+#include "gc/gui/detail/DetailViews.h"
+
+namespace gc::gui
+{
+SongInfoDialog::SongInfoDialog (app::AppController& controller, const Song& edited) : app (controller), song (edited)
+{
+    setName ("SongInfoDialog");
+    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+    path.setComponentID ("info.path");
+    path.setFont (juce::FontOptions (11.5f));
+    path.setMinimumHorizontalScale (1.0f);
+    path.setText (juce::String::fromUTF8 (song.originalPath.c_str()), juce::dontSendNotification);
+    path.setTooltip (path.getText());
+    const std::pair<juce::TextEditor*, const char*> fields[] = { { &titleField, "info.title" },
+                                                                 { &artistField, "info.artist" },
+                                                                 { &albumField, "info.album" } };
+    for (auto [field, id] : fields)
+    {
+        field->setComponentID (id);
+        field->setFont (juce::FontOptions (13.0f));
+        field->setIndents (8, 6);
+        field->onTextChange = [this] { update(); };
+        field->onReturnKey = [this] {
+            if (save.isEnabled())
+                save.onClick();
+        };
+        field->onEscapeKey = [this] { cancel.onClick(); };
+        addAndMakeVisible (*field);
+    }
+    titleField.setText (juce::String::fromUTF8 (song.title.c_str()), false);
+    artistField.setText (juce::String::fromUTF8 (song.artist.c_str()), false);
+    albumField.setText (juce::String::fromUTF8 (song.album.c_str()), false);
+
+    for (auto* label : { &title, &titleLabel, &artistLabel, &albumLabel })
+        addAndMakeVisible (*label);
+    for (auto* label : { &titleLabel, &artistLabel, &albumLabel })
+    {
+        label->setFont (juce::FontOptions (13.0f));
+        label->setJustificationType (juce::Justification::centredRight);
+    }
+    path.setVisible (! song.originalPath.empty());
+    addChildComponent (path);
+
+    cancel.setComponentID ("info.cancel");
+    save.setComponentID ("info.save");
+    Theme::setStyle (save, Theme::prominentStyle);
+    cancel.onClick = [this] { app.setEditingInfoID (std::nullopt); };
+    save.onClick = [this] {
+        if (titleField.getText().trim().isEmpty())
+            return;
+        const auto titleText = titleField.getText().toStdString(), artistText = artistField.getText().toStdString(),
+                   albumText = albumField.getText().toStdString();
+        app.updateInfo (song, titleText, artistText, albumText);
+        app.setEditingInfoID (std::nullopt);
+    };
+    addAndMakeVisible (cancel);
+    addAndMakeVisible (save);
+
+    relabel();
+    lookAndFeelChanged();
+    update();
+    gc::Localization::shared().addListener (this);
+    setSize (440, path.isVisible() ? 262 : 236);
+}
+
+SongInfoDialog::~SongInfoDialog() { gc::Localization::shared().removeListener (this); }
+
+void SongInfoDialog::languageChanged() { relabel(); }
+
+void SongInfoDialog::relabel()
+{
+    title.setText (gc::tr ("Song Info"), juce::dontSendNotification);
+    titleLabel.setText (gc::tr ("Title"), juce::dontSendNotification);
+    artistLabel.setText (gc::tr ("Artist"), juce::dontSendNotification);
+    albumLabel.setText (gc::tr ("Album"), juce::dontSendNotification);
+    cancel.setButtonText (gc::tr ("Cancel"));
+    save.setButtonText (gc::tr ("Save"));
+}
+
+void SongInfoDialog::update() { save.setEnabled (titleField.getText().trim().isNotEmpty()); }
+
+void SongInfoDialog::paint (juce::Graphics& g)
+{
+    g.setColour (Theme::colour (*this, panelBackgroundColourId));
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), Theme::corner);
+}
+
+void SongInfoDialog::lookAndFeelChanged()
+{
+    for (auto* label : { &title, &titleLabel, &artistLabel, &albumLabel })
+        label->setColour (juce::Label::textColourId, Theme::colour (*this, primaryTextColourId));
+    path.setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
+}
+
+void SongInfoDialog::resized()
+{
+    auto bounds = getLocalBounds().reduced (22);
+    title.setBounds (bounds.removeFromTop (30));
+    bounds.removeFromTop (12);
+    for (auto [label, field] : { std::pair<juce::Label*, juce::TextEditor*> { &titleLabel, &titleField },
+                                 { &artistLabel, &artistField },
+                                 { &albumLabel, &albumField } })
+    {
+        auto row = bounds.removeFromTop (28);
+        label->setBounds (row.removeFromLeft (70));
+        row.removeFromLeft (8);
+        field->setBounds (row);
+        bounds.removeFromTop (8);
+    }
+    if (path.isVisible())
+    {
+        path.setBounds (bounds.removeFromTop (20));
+        bounds.removeFromTop (6);
+    }
+    auto buttons = bounds.removeFromBottom (30);
+    save.setBounds (buttons.removeFromRight (90));
+    buttons.removeFromRight (10);
+    cancel.setBounds (buttons.removeFromRight (90));
+}
+} // namespace gc::gui

@@ -1,0 +1,210 @@
+#pragma once
+
+#include "gc/app/AppController.h"
+#include "gc/gui/ArtworkComponent.h"
+#include "gc/gui/library/Dialogs.h"
+#include "gc/support/Localization.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+/* The library column views of Views/RootView.swift: sidebar, worker status,
+   song list with its rows, and the empty-library placeholder. */
+namespace gc::gui
+{
+// MARK: Worker status
+
+/** "AI engine starting… / ready · CPU / unavailable" with a retry button
+    (Swift `WorkerStatusView`). */
+class WorkerStatusBadge final : public juce::Component,
+                                private app::AppController::Listener,
+                                private gc::Localization::Listener
+{
+public:
+    explicit WorkerStatusBadge (app::AppController& controller);
+    ~WorkerStatusBadge() override;
+
+    juce::String text() const { return label.getText(); }
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
+
+private:
+    void appControllerChanged() override;
+    void languageChanged() override { update(); }
+    void update();
+
+    app::AppController& app;
+    juce::Label label;
+    juce::TextButton retry;
+    juce::Colour dot;
+};
+
+// MARK: Sidebar
+
+/** Library sections, statistics, artists, the import buttons and the worker
+    status (Swift `SidebarView`). The highlighted row follows
+    `AppController::sidebarSelection()`. */
+class Sidebar final : public juce::Component, private app::AppController::Listener, private gc::Localization::Listener
+{
+public:
+    explicit Sidebar (app::AppController& controller);
+    ~Sidebar() override;
+
+    std::function<void()> onImportAudio, onImportFromWeb;
+
+    /** The artist rows, in order (tests). */
+    juce::StringArray artistNames() const;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
+
+private:
+    class Row;
+    void appControllerChanged() override;
+    void languageChanged() override;
+    void relabel();
+    void rebuildArtists();
+    void updateSelection();
+    Row& addRow (const juce::String& id, app::SidebarItem item);
+
+    app::AppController& app;
+    juce::Label librarySection, studioSection, artistsSection;
+    std::vector<std::unique_ptr<Row>> fixedRows, artistRows;
+    std::vector<std::string> shownArtists;
+    juce::Viewport viewport;
+    juce::Component rows;
+    juce::TextButton importButton, webButton;
+    WorkerStatusBadge status;
+};
+
+// MARK: Song list
+
+/** What a song row shows (Swift `SongRow`). */
+struct SongRowInfo
+{
+    enum class Progress
+    {
+        none,
+        determinate,
+        indeterminate
+    };
+
+    juce::String title, subtitle, duration;
+    bool favorite = false;
+    /** The takes are being saved before the song is removed. */
+    bool savingTakes = false;
+    Progress progress = Progress::none;
+    double fraction = 0;
+    /** 0 when the song has no stems (or is being separated). */
+    int stemCount = 0;
+    /** Stem names joined with " · ". */
+    juce::String stemTooltip;
+};
+
+SongRowInfo songRowInfo (const app::AppController& app, const Song& song);
+
+/** Context menu item ids of a song row. */
+enum SongMenuItem : int
+{
+    songMenuEditInfo = 1,
+    songMenuToggleFavorite,
+    songMenuDeleteStems,
+    songMenuRemove
+};
+
+juce::PopupMenu songContextMenu (const app::AppController& app, const Song& song);
+void performSongMenuItem (app::AppController& app, Dialogs& dialogs, const Song& song, int item);
+/** Asks before removing a song: with takes, offers to save them first. */
+void confirmRemoval (app::AppController& app, Dialogs& dialogs, const Song& song);
+
+/** The searchable, sortable song list (Swift `SongListView`): a search field
+    and the sort menu above the list, an empty-state overlay, a context menu
+    per row. Selecting a row selects the song in the controller; clicking the
+    empty area below the rows keeps the selection (required selection). */
+class SongList final : public juce::Component,
+                       private juce::ListBoxModel,
+                       private app::AppController::Listener,
+                       private gc::Localization::Listener
+{
+public:
+    static constexpr int rowHeight = 50;
+
+    SongList (app::AppController& controller, Dialogs& dialogs);
+    ~SongList() override;
+
+    juce::ListBox& listBox() { return list; }
+    juce::TextEditor& searchField() { return search; }
+    juce::Button& sortButton() { return sort; }
+    /** The sort menu (ticked item = current sort). Ids: 1 + LibrarySort. */
+    juce::PopupMenu sortMenu() const;
+    void applySort (int menuResult);
+    /** The songs currently listed (the controller's visible songs). */
+    const std::vector<Song>& rows() const { return shown; }
+    /** "No matches" / "No Songs" overlay text, empty when songs are listed. */
+    juce::String emptyTitle() const;
+
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
+
+private:
+    // ListBoxModel
+    int getNumRows() override;
+    void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
+    void selectedRowsChanged (int lastRowSelected) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    juce::String getTooltipForRow (int row) override;
+    void deleteKeyPressed (int row) override;
+
+    void appControllerChanged() override;
+    void languageChanged() override;
+    void relabel();
+    void refresh();
+    void syncSelection();
+    const juce::Image& artwork (const Song& song);
+
+    app::AppController& app;
+    Dialogs& dialogs;
+    juce::TextEditor search;
+    juce::TextButton sort, clearFilters;
+    juce::ListBox list;
+    std::vector<Song> shown;
+    std::map<std::string, juce::Image> artworkCache;
+    bool syncing = false;
+};
+
+// MARK: Empty library
+
+/** The welcome placeholder shown when no song is selected (Swift `EmptyLibraryView`). */
+class EmptyLibrary final : public juce::Component, private gc::Localization::Listener
+{
+public:
+    EmptyLibrary();
+    ~EmptyLibrary() override;
+
+    std::function<void()> onImportAudio, onImportFromWeb;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
+
+private:
+    void languageChanged() override;
+    void relabel();
+
+    juce::Label title, text;
+    juce::TextButton importButton, webButton;
+};
+
+/** Audio files among dropped or chosen paths (by extension, like the Swift drop target). */
+std::vector<juce::File> importableFiles (const juce::StringArray& paths);
+} // namespace gc::gui
