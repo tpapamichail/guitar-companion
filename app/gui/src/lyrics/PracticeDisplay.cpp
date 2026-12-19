@@ -12,7 +12,7 @@ namespace
 {
 using Display = app::PracticeDisplay;
 constexpr Display displays[] = { Display::diagrams, Display::lyrics, Display::songbook };
-constexpr int controlHeight = 26, spacing = 12, emptyHeight = 150;
+constexpr int controlHeight = 20, spacing = 12, emptyHeight = 150;
 
 /** SF Symbol "square.and.pencil" stand-in. */
 std::unique_ptr<juce::Drawable> pencilGlyph (juce::Colour colour)
@@ -243,7 +243,7 @@ void PracticeDisplay::resized()
     auto row = area.removeFromTop (controlHeight);
     if (edit.isVisible())
     {
-        edit.setBounds (row.removeFromRight (controlHeight).reduced (3));
+        edit.setBounds (row.removeFromRight (controlHeight)); // a borderless 20 pt icon button
         row.removeFromRight (8);
     }
     const auto segmentWidth = row.getWidth() / (int) segments.size();

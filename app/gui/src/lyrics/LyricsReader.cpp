@@ -20,10 +20,11 @@ juce::String utf8 (const std::string& text) { return juce::String::fromUTF8 (tex
 
 juce::Font rowFont (float size, bool combined)
 {
-    return juce::Font (juce::FontOptions (size, combined ? juce::Font::plain : juce::Font::bold));
+    // .font(.system(size:, weight: combined ? .medium : .bold)): sizes are points.
+    return Typography::font (size, combined ? FontWeight::medium : FontWeight::bold);
 }
 
-juce::Font timeFont() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)); }
+juce::Font timeFont() { return Typography::font (TextStyle::caption); } // .caption.monospacedDigit()
 } // namespace
 
 /** The rows: laid out once per width, painted, clickable. */
@@ -59,7 +60,7 @@ public:
     {
         const auto size = fontSize();
         const auto font = rowFont (size, owner.combined);
-        const auto chordFont = juce::Font (juce::FontOptions (size * 0.85f, juce::Font::bold));
+        const auto chordFont = Typography::font (size * 0.85f, FontWeight::bold);
         rows.clear();
         rows.resize (owner.lines.size());
         float y = 0;
@@ -168,7 +169,7 @@ public:
         const auto accent = Theme::colour (o, accentColourId);
         const auto size = fontSize();
         const auto font = rowFont (size, o.combined);
-        const auto chordFont = juce::Font (juce::FontOptions (size * 0.85f, juce::Font::bold));
+        const auto chordFont = Typography::font (size * 0.85f, FontWeight::bold);
         const auto clip = g.getClipBounds();
 
         for (std::size_t i = 0; i < rows.size(); ++i)

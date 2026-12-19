@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/lyrics/LyricsReader.h"
 #include "gui/lyrics/PracticeFixture.h"
 
@@ -140,4 +141,16 @@ TEST_CASE ("Songbook rows place the chords above their words", "[gui][lyrics]")
     const auto narrow = reader.rowBounds (longest);
     reader.setSize (1200, reader.preferredHeight());
     CHECK (reader.rowBounds (longest).getHeight() < narrow.getHeight());
+}
+
+TEST_CASE ("Lyric rows use point sizes like LyricsView (23 pt lines, 17 pt songbook)", "[gui][lyrics]")
+{
+    ScopedLanguage english ("en");
+    PracticeFixture f;
+    const Lyrics lyrics ("[00:01.00]One line");
+    LyricsReader reader (f.app(), lyrics.lines(), true, false);
+    reader.setSize (600, reader.preferredHeight());
+    // .font(.system(size: 23, weight: .bold)) with .padding(.vertical, 7)
+    const auto line = gui::Typography::font (23.0f, gui::FontWeight::bold).getHeight();
+    CHECK (reader.rowBounds (0).getHeight() >= juce::roundToInt (line) + 14 - 1);
 }
