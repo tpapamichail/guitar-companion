@@ -367,3 +367,8 @@ countries: gr cy
 "Quit" = "Έξοδος"
 "Settings…" = "Ρυθμίσεις…"
 "Settings" = "Ρυθμίσεις"
+
+// WP17: guitar studio and settings (JUCE app only).
+"The plug-in is not installed or was not found by the last scan." = "Το πρόσθετο δεν είναι εγκατεστημένο ή δεν βρέθηκε στην τελευταία σάρωση."
+"The plug-in could not be loaded: {1}" = "Δεν ήταν δυνατή η φόρτωση του πρόσθετου: {1}"
+"The plug-in has no mono or stereo layout the guitar rig can use." = "Το πρόσθετο δεν έχει μονοφωνική ή στερεοφωνική διάταξη που μπορεί να χρησιμοποιήσει η κιθάρα."

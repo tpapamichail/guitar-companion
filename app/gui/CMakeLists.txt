@@ -41,3 +41,6 @@ target_link_libraries(GuitarCompanion PRIVATE gc_ui)
 target_compile_definitions(GuitarCompanion PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_VERSION>")
+
+# WP17: the guitar studio and the settings sections.
+add_subdirectory(src/studio)
