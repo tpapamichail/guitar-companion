@@ -8,7 +8,10 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <algorithm>
+#include <array>
 #include <functional>
+#include <map>
 #include <vector>
 
 namespace gc::test
@@ -116,21 +119,85 @@ inline worker::SeparationModel catalogModel (std::string id, SeparationMode mode
     model.approxDownloadMB = megabytes;
     return model;
 }
-/** Whether `editor`, rendered, draws its text in `colour`: at least a glyph's
-    worth of pixels of exactly that colour (its text keeps the colour it was
-    typed in after a theme switch unless the view re-applies it). */
+/** Whether `editor`, rendered, draws its text in `colour` (its text keeps the
+    colour it was typed in after a theme switch unless the view re-applies it).
+
+    Rendered with JUCE's software renderer on every platform (Linux only has
+    that one), and judged by how antialiased text is drawn: every text pixel is
+    the background blended towards the text colour by the glyph's coverage.
+    Thin strokes rarely reach full coverage, so exact-colour pixels are scarce
+    and renderer-dependent. Instead:
+      - the ink pixel farthest from the background must be (nearly) `colour`,
+        so text of any other colour (e.g. the previous theme's) fails, and
+      - at least a glyph's worth of pixels must be at least half-way from the
+        background towards `colour` along that blend line. */
 inline bool rendersColour (juce::Component& editor, juce::Colour colour)
 {
-    const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
-    int matches = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-        for (int x = 0; x < image.getWidth(); ++x)
+    juce::Image image (juce::Image::ARGB, editor.getWidth(), editor.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g (image);
+        editor.paintEntireComponent (g, true);
+    }
+    // Leave out the outline drawn along the edges.
+    const auto area = image.getBounds().reduced (3);
+    if (area.isEmpty())
+        return false;
+
+    std::map<juce::uint32, int> counts;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            ++counts[image.getPixelAt (x, y).getARGB()];
+    const auto background = juce::Colour (
+        std::max_element (counts.begin(), counts.end(), [] (auto& a, auto& b) { return a.second < b.second; })->first);
+
+    const auto channels = [] (juce::Colour c) {
+        return std::array<float, 3> { float (c.getRed()), float (c.getGreen()), float (c.getBlue()) };
+    };
+    const auto bg = channels (background);
+    const auto target = channels (colour);
+    std::array<float, 3> towards {};
+    float length2 = 0.0f;
+    for (size_t i = 0; i < 3; ++i)
+    {
+        towards[i] = target[i] - bg[i];
+        length2 += towards[i] * towards[i];
+    }
+    if (length2 < 400.0f) // text this close to the background could not be told apart
+        return false;
+
+    float farthest = 0.0f;
+    juce::Colour farthestPixel = background;
+    int inked = 0;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
         {
             const auto pixel = image.getPixelAt (x, y);
-            if (std::abs (pixel.getRed() - colour.getRed()) <= 2 && std::abs (pixel.getGreen() - colour.getGreen()) <= 2
-                && std::abs (pixel.getBlue() - colour.getBlue()) <= 2)
-                ++matches;
+            const auto p = channels (pixel);
+            float distance2 = 0.0f, dot = 0.0f;
+            for (size_t i = 0; i < 3; ++i)
+            {
+                distance2 += (p[i] - bg[i]) * (p[i] - bg[i]);
+                dot += (p[i] - bg[i]) * towards[i];
+            }
+            if (distance2 > farthest)
+            {
+                farthest = distance2;
+                farthestPixel = pixel;
+            }
+            const auto coverage = dot / length2;
+            float off2 = 0.0f;
+            for (size_t i = 0; i < 3; ++i)
+            {
+                const auto off = p[i] - bg[i] - coverage * towards[i];
+                off2 += off * off;
+            }
+            if (coverage >= 0.5f && coverage <= 1.1f && off2 <= 0.01f * length2 + 36.0f)
+                ++inked;
         }
-    return matches >= 20;
+    const auto close = [] (juce::Colour a, juce::Colour b) {
+        return std::abs (a.getRed() - b.getRed()) <= 8 && std::abs (a.getGreen() - b.getGreen()) <= 8
+               && std::abs (a.getBlue() - b.getBlue()) <= 8;
+    };
+    return close (farthestPixel, colour) && inked >= 20;
 }
 } // namespace gc::test
