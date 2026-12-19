@@ -423,6 +423,8 @@ void SongList::paintOverChildren (juce::Graphics& g)
 void SongList::lookAndFeelChanged()
 {
     list.setColour (juce::ListBox::backgroundColourId, Theme::colour (*this, windowBackgroundColourId));
+    // Typed text keeps the colour it was inserted with; re-colour it for the new theme.
+    search.applyColourToAllText (Theme::colour (*this, primaryTextColourId), false);
     relabel();
 }
 

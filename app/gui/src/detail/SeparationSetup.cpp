@@ -72,15 +72,6 @@ namespace
                 return;
         }
     }
-
-    int textHeight (const juce::Label& label, int width)
-    {
-        juce::AttributedString text;
-        text.append (label.getText(), label.getFont());
-        juce::TextLayout layout;
-        layout.createLayout (text, static_cast<float> (juce::jmax (10, width - 6)));
-        return static_cast<int> (std::ceil (layout.getHeight())) + 4;
-    }
 } // namespace
 
 juce::String modelNote (const worker::SeparationModel& model)
@@ -223,7 +214,7 @@ public:
         auto text = area.withSizeKeepingCentre (area.getWidth(), 36);
         g.setColour (Theme::colour (*this, primaryTextColourId).withMultipliedAlpha (alpha));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawFittedText (goalTitle (goal), text.removeFromTop (18), juce::Justification::centredLeft, 1, 0.9f);
+        g.drawFittedText (goalTitle (goal), text.removeFromTop (18), juce::Justification::centredLeft, 1, 0.8f);
         g.setColour (secondary.withMultipliedAlpha (alpha));
         g.setFont (juce::FontOptions (11.5f));
         g.drawFittedText (subtitle, text, juce::Justification::centredLeft, 1, 0.9f);
@@ -511,7 +502,7 @@ int SeparationSetup::layoutFor (int width)
             }
             for (auto& label : unavailable)
             {
-                const auto h = textHeight (*label, inner - 12);
+                const auto h = fittedLabelHeight (*label, inner - 12);
                 label->setBounds (padding + 12, y, inner - 12, h);
                 y += h + 4;
             }
@@ -521,13 +512,13 @@ int SeparationSetup::layoutFor (int width)
         y += spacing - 8;
         if (studioNote.isVisible())
         {
-            const auto h = textHeight (studioNote, inner);
+            const auto h = fittedLabelHeight (studioNote, inner);
             place (studioNote, h);
             y += 6;
         }
         if (note.isVisible())
         {
-            const auto h = textHeight (note, inner);
+            const auto h = fittedLabelHeight (note, inner);
             place (note, h);
             y += spacing;
         }
@@ -544,7 +535,7 @@ int SeparationSetup::layoutFor (int width)
         if (blocked.isVisible())
         {
             y += 8;
-            place (blocked, textHeight (blocked, inner));
+            place (blocked, fittedLabelHeight (blocked, inner));
         }
         y += spacing;
     }
@@ -555,7 +546,7 @@ int SeparationSetup::layoutFor (int width)
         place (engine, 26);
         y += spacing;
     }
-    place (privacy, textHeight (privacy, inner));
+    place (privacy, fittedLabelHeight (privacy, inner));
     y += padding;
     if (getHeight() != y || getWidth() != width)
         setSize (width, y);

@@ -33,6 +33,7 @@ WebImportDialog::WebImportDialog (app::AppController& controller) : app (control
         label->setMinimumHorizontalScale (1.0f);
     }
     missingTools.setComponentID ("web.missingTools");
+    caption.setComponentID ("web.caption");
     address.setComponentID ("web.address");
     address.setFont (juce::FontOptions (13.0f));
     address.setIndents (8, 7);
@@ -138,31 +139,26 @@ void WebImportDialog::lookAndFeelChanged()
     for (auto* label : { &missingTools, &caption, &downloading })
         label->setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
     permission.setColour (juce::ToggleButton::textColourId, Theme::colour (*this, primaryTextColourId));
+    // Typed text keeps the colour it was inserted with; re-colour it for the new theme.
+    address.applyColourToAllText (Theme::colour (*this, primaryTextColourId), false);
     relabel();
 }
 
 void WebImportDialog::resized()
 {
     auto bounds = getLocalBounds().reduced (22);
-    const auto heightFor = [&] (juce::Label& label, int width) {
-        juce::AttributedString text;
-        text.append (label.getText(), label.getFont());
-        juce::TextLayout layout;
-        layout.createLayout (text, static_cast<float> (width));
-        return static_cast<int> (std::ceil (layout.getHeight())) + 4;
-    };
     title.setBounds (bounds.removeFromTop (30));
     bounds.removeFromTop (12);
     if (missingTools.isVisible())
     {
-        missingTools.setBounds (bounds.removeFromTop (heightFor (missingTools, bounds.getWidth() - 8)));
+        missingTools.setBounds (bounds.removeFromTop (fittedLabelHeight (missingTools, bounds.getWidth())));
         bounds.removeFromTop (12);
     }
     address.setBounds (bounds.removeFromTop (28));
     bounds.removeFromTop (12);
     permission.setBounds (bounds.removeFromTop (40));
     bounds.removeFromTop (8);
-    caption.setBounds (bounds.removeFromTop (heightFor (caption, bounds.getWidth() - 8)));
+    caption.setBounds (bounds.removeFromTop (fittedLabelHeight (caption, bounds.getWidth())));
     bounds.removeFromTop (14);
     auto buttons = bounds.removeFromTop (30);
     import.setBounds (buttons.removeFromRight (100));

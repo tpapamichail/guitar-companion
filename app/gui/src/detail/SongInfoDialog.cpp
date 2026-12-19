@@ -91,6 +91,9 @@ void SongInfoDialog::lookAndFeelChanged()
     for (auto* label : { &title, &titleLabel, &artistLabel, &albumLabel })
         label->setColour (juce::Label::textColourId, Theme::colour (*this, primaryTextColourId));
     path.setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
+    // Typed text keeps the colour it was inserted with; re-colour it for the new theme.
+    for (auto* field : { &titleField, &artistField, &albumField })
+        field->applyColourToAllText (Theme::colour (*this, primaryTextColourId), false);
 }
 
 void SongInfoDialog::resized()

@@ -7,6 +7,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
@@ -17,6 +18,20 @@
    song list with its rows, and the empty-library placeholder. */
 namespace gc::gui
 {
+/** Height a multi-line label needs at `width` to show all of its text, measured
+    the way Label draws it (fitted text, one font height per line, inside its border). */
+inline int fittedLabelHeight (const juce::Label& label, int width)
+{
+    const auto font = label.getFont();
+    const auto border = label.getBorderSize();
+    juce::GlyphArrangement glyphs;
+    glyphs.addJustifiedText (font, label.getText(), 0.0f, 0.0f,
+                             static_cast<float> (juce::jmax (10, width - border.getLeftAndRight())),
+                             juce::Justification::left);
+    const auto lines = juce::jmax (1, juce::roundToInt (glyphs.getBoundingBox (0, -1, true).getHeight() / font.getHeight()));
+    return static_cast<int> (std::ceil (static_cast<float> (lines) * font.getHeight())) + border.getTopAndBottom() + 1;
+}
+
 // MARK: Worker status
 
 /** "AI engine starting… / ready · CPU / unavailable" with a retry button

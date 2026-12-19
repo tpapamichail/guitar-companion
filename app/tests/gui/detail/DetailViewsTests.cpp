@@ -236,6 +236,10 @@ TEST_CASE ("The progress view tracks the job and cancels it", "[gui][detail]")
     CHECK (progress.stageText().isNotEmpty());
     auto* cancel = findChild<juce::Button> (progress, "progress.cancel");
     REQUIRE (cancel != nullptr);
+    // A full-size button like the setup's Separate button, wide enough for its label.
+    CHECK (cancel->getHeight() >= 32);
+    CHECK (cancel->getBottom() <= progress.getHeight() - 16);
+    CHECK (cancel->getWidth() >= juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (14.0f), cancel->getButtonText()) + 28);
     cancel->onClick();
     fixture.executor.drain();
     CHECK_FALSE (fixture.app().job().has_value());

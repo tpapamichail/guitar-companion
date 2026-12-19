@@ -111,6 +111,7 @@ void SeparationProgress::resized()
     timing.setBounds (line.removeFromRight (line.getWidth() / 2));
     stage.setBounds (line);
     bounds.removeFromTop (10);
-    cancel.setBounds (bounds.removeFromTop (28).withWidth (100));
+    const auto cancelWidth = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (14.0f), cancel.getButtonText()) + 40;
+    cancel.setBounds (bounds.removeFromTop (32).withWidth (juce::jmax (110, cancelWidth)));
 }
 } // namespace gc::gui

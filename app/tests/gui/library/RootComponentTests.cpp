@@ -1,6 +1,7 @@
 // RootComponent (Views/RootView.swift): columns, selection reactions, focus
 // mode, statistics, sheets, alerts, drops; the web import sheet.
 #include "GuiTestSupport.h"
+#include "gc/gui/GcLookAndFeel.h"
 #include "gc/gui/detail/DetailViews.h"
 #include "gc/gui/library/RootComponent.h"
 
@@ -238,4 +239,66 @@ TEST_CASE ("Without yt-dlp the web import sheet explains what to install", "[gui
     CHECK_FALSE (findChild<juce::TextEditor> (dialog, "web.address")->isEnabled());
     CHECK_FALSE (findChild<juce::Button> (dialog, "web.permission")->isEnabled());
     CHECK_FALSE (dialog.canImport());
+}
+
+TEST_CASE ("Typed text follows a switch to the dark theme", "[gui][library][theme]")
+{
+    SharedLanguage english ("en");
+    AppFixture fixture;
+    const auto song = fixture.addSong ("Old Title");
+    gui::GcLookAndFeel lookAndFeel;
+    lookAndFeel.setPalette (gui::Palette::light());
+    const auto dark = gui::Palette::dark();
+
+    gui::SongInfoDialog info (fixture.app(), song);
+    gui::WebImportDialog web (fixture.app());
+    FakeDialogs dialogs;
+    gui::SongList list (fixture.app(), dialogs);
+    auto* title = findChild<juce::TextEditor> (info, "info.title");
+    auto* address = findChild<juce::TextEditor> (web, "web.address");
+    auto* search = findChild<juce::TextEditor> (list, "songs.search");
+    REQUIRE (title != nullptr);
+    REQUIRE (address != nullptr);
+    REQUIRE (search != nullptr);
+    info.setBounds (0, 0, 460, 260);
+    web.setBounds (0, 0, 460, 260);
+    list.setBounds (0, 0, 300, 400);
+    for (auto* view : std::initializer_list<juce::Component*> { &info, &web, &list })
+        view->setLookAndFeel (&lookAndFeel);
+    type (*address, "WWWWWWWW");
+    type (*search, "WWWWWWWW");
+    type (*title, "WWWWWWWW");
+    REQUIRE_FALSE (rendersColour (*title, dark.text));
+
+    lookAndFeel.setPalette (dark);
+    for (auto* view : std::initializer_list<juce::Component*> { &info, &web, &list })
+        view->sendLookAndFeelChange();
+
+    CHECK (rendersColour (*title, dark.text));
+    CHECK (rendersColour (*address, dark.text));
+    CHECK (rendersColour (*search, dark.text));
+    for (auto* view : std::initializer_list<juce::Component*> { &info, &web, &list })
+        view->setLookAndFeel (nullptr);
+}
+
+TEST_CASE ("The web import notes get all the lines they need", "[gui][library]")
+{
+    SharedLanguage greek ("el");
+    AppFixture fixture;
+    gui::WebImportDialog dialog (fixture.app());
+    dialog.setSize (520, 300);
+    for (const auto* id : { "web.missingTools", "web.caption" })
+    {
+        auto* label = findChild<juce::Label> (dialog, id);
+        REQUIRE (label != nullptr);
+        REQUIRE (label->isVisible());
+        const auto font = label->getFont();
+        const auto area = label->getBorderSize().subtractedFrom (label->getLocalBounds());
+        juce::GlyphArrangement glyphs;
+        glyphs.addJustifiedText (font, label->getText(), 0.0f, 0.0f, static_cast<float> (area.getWidth()),
+                                 juce::Justification::left);
+        const auto lines = juce::roundToInt (glyphs.getBoundingBox (0, -1, true).getHeight() / font.getHeight());
+        INFO (id << " needs " << lines << " lines");
+        CHECK (static_cast<int> (static_cast<float> (area.getHeight()) / font.getHeight()) >= lines);
+    }
 }

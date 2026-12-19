@@ -1,1 +1,1 @@
-target_sources(gc_tests PRIVATE LibraryViewsTests.cpp RootComponentTests.cpp)
+target_sources(gc_tests PRIVATE LibraryViewsTests.cpp RootComponentTests.cpp ViewSnapshotTour.cpp)

@@ -115,7 +115,7 @@ class SeparationProgress final : public juce::Component,
                                  private gc::Localization::Listener
 {
 public:
-    static constexpr int preferredHeight = 168;
+    static constexpr int preferredHeight = 186;
 
     explicit SeparationProgress (app::AppController& controller);
     ~SeparationProgress() override;

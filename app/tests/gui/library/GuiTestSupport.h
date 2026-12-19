@@ -116,4 +116,21 @@ inline worker::SeparationModel catalogModel (std::string id, SeparationMode mode
     model.approxDownloadMB = megabytes;
     return model;
 }
+/** Whether `editor`, rendered, draws its text in `colour`: at least a glyph's
+    worth of pixels of exactly that colour (its text keeps the colour it was
+    typed in after a theme switch unless the view re-applies it). */
+inline bool rendersColour (juce::Component& editor, juce::Colour colour)
+{
+    const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+    int matches = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+        {
+            const auto pixel = image.getPixelAt (x, y);
+            if (std::abs (pixel.getRed() - colour.getRed()) <= 2 && std::abs (pixel.getGreen() - colour.getGreen()) <= 2
+                && std::abs (pixel.getBlue() - colour.getBlue()) <= 2)
+                ++matches;
+        }
+    return matches >= 20;
+}
 } // namespace gc::test
