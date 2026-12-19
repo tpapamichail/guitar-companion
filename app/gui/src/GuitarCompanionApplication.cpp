@@ -2,6 +2,7 @@
 
 #include "gc/app/AppController.h"
 #include "gc/app/GpuSupport.h"
+#include "gc/app/WorkerCheck.h"
 #include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/AppWiring.h"
 #include "gc/gui/CommandRegistry.h"
@@ -20,6 +21,8 @@
 #include "gc/persist/SettingsStore.h"
 
 #include <GcBinaryData.h>
+
+#include <iostream>
 
 namespace gc::gui
 {
@@ -174,6 +177,26 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     }
     s.gpu = std::make_unique<app::GpuSupport> (*s.controller, *s.executor, app::GpuSupport::Options {});
     s.controller->onReveal = [] (const juce::File& file) { file.revealToUser(); };
+
+    // Packaged-app smoke test: no windows, wait for the worker, report, quit.
+    if (const auto check = app::WorkerCheck::requested (getCommandLineParameterArray(), juce::File::getCurrentWorkingDirectory()))
+    {
+        s.timer.tick = [this, request = *check, started = juce::Time::getMillisecondCounterHiRes()] {
+            state->controller->dispatchNotifications();
+            const auto elapsed = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+            const auto result = app::WorkerCheck::evaluate (state->controller->workerStatus(), elapsed, 300.0);
+            if (! result)
+                return;
+            state->timer.stopTimer();
+            std::cout << "[worker-check] " << result->line << std::endl;
+            if (request.report)
+                request.report->replaceWithText (juce::String::fromUTF8 (result->line.c_str()) + "\n", false, false, "\n");
+            setApplicationReturnValue (result->exitCode);
+            quit();
+        };
+        s.timer.startTimerHz (10);
+        return;
+    }
 
     // Commands and windows.
     s.handler = std::make_unique<AppControllerCommands> (*s.controller);

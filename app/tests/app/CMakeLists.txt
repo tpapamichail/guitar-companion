@@ -15,3 +15,6 @@ gc_tests_exact_float_compare(StudioControllerTests.cpp)
 
 # Install GPU support (plan §0.1).
 target_sources(gc_tests PRIVATE GpuSupportTests.cpp)
+
+# WP20: the packaged app's headless worker check.
+target_sources(gc_tests PRIVATE WorkerCheckTests.cpp)
