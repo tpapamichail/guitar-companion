@@ -51,4 +51,5 @@ target_sources(gc_ui PRIVATE
     src/lyrics/LyricsReader.cpp
     src/lyrics/LyricsEditor.cpp
     src/lyrics/PracticeDisplay.cpp
-    src/focus/FocusMode.cpp)
+    src/focus/FocusMode.cpp
+    src/library/Statistics.cpp)

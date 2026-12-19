@@ -5,3 +5,4 @@ target_sources(gc_tests PRIVATE AppShellTests.cpp SnapshotTests.cpp)
 # WP16
 add_subdirectory(chordguide)
 add_subdirectory(lyrics)
+add_subdirectory(statistics)

@@ -367,3 +367,11 @@ countries: gr cy
 "Quit" = "Έξοδος"
 "Settings…" = "Ρυθμίσεις…"
 "Settings" = "Ρυθμίσεις"
+// WP16: weekday abbreviations of the statistics chart (Swift used the locale's).
+"Sun" = "Κυρ"
+"Mon" = "Δευ"
+"Tue" = "Τρί"
+"Wed" = "Τετ"
+"Thu" = "Πέμ"
+"Fri" = "Παρ"
+"Sat" = "Σάβ"
