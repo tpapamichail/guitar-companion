@@ -9,8 +9,10 @@
 #include "gc/studio/TakeRenderer.h"
 #include "support/AudioTestSupport.h"
 
+#include <chrono>
 #include <cmath>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 

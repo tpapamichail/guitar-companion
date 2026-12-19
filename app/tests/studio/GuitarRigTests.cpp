@@ -7,6 +7,7 @@
 #include "gc/studio/RigChain.h"
 
 #include <cmath>
+#include <algorithm>
 #include <functional>
 #include <vector>
 
