@@ -5,10 +5,12 @@ target_sources(gc_tests PRIVATE PluginFormatsTests.cpp)
 # WP9: audio device and plug-in hosting.
 target_sources(gc_tests PRIVATE
     AudioThreadHandoffTests.cpp
+    AudioDevicesTests.cpp
+    AudioHostTests.cpp
     PluginSlotTests.cpp
     PluginCatalogTests.cpp
     GuitarRigPluginTests.cpp)
-gc_tests_exact_float_compare(PluginSlotTests.cpp)
+gc_tests_exact_float_compare(AudioHostTests.cpp PluginSlotTests.cpp)
 
 # Stands in for the app binary as the out-of-process plug-in scanner.
 add_executable(gc_plugin_scan_helper PluginScanHelper.cpp)
