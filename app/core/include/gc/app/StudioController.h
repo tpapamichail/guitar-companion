@@ -92,7 +92,7 @@ public:
 
     Message thread only; listeners are called there. Settings persist in the
     SettingsStore (`rigSettings`, `tunerReference`, plan §4.7). */
-class StudioController final : public StudioHooks
+class StudioController final : public StudioHooks, private AppController::Listener
 {
 public:
     class Listener
@@ -190,6 +190,8 @@ private:
     using Alive = std::shared_ptr<int>;
 
     void changed();
+    /** The loaded song and the loop decide whether recording is possible. */
+    void appControllerChanged() override { changed(); }
     void openInput (studio::InputSession::Purpose purpose,
                     std::function<void (std::shared_ptr<studio::SessionInput>)> then);
     void startRecording (const Uuid& songID);

@@ -4,4 +4,5 @@ target_sources(gc_ui PRIVATE
     StudioFormat.cpp
     StudioWidgets.cpp
     TunerView.cpp
-    GuitarPanel.cpp)
+    GuitarPanel.cpp
+    TakesView.cpp)

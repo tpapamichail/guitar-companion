@@ -55,8 +55,12 @@ private:
 class DisclosureButton final : public juce::Button
 {
 public:
-    DisclosureButton();
+    /** @param fontHeight bold above 15 points (section titles). */
+    explicit DisclosureButton (float fontHeight = 13.0f);
     void paintButton (juce::Graphics&, bool isMouseOver, bool isButtonDown) override;
+
+private:
+    float height;
 };
 
 /** A rounded card behind a group of controls (accent tint or panel colour). */

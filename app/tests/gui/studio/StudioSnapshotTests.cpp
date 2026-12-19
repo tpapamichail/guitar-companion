@@ -9,6 +9,7 @@
 #include "gc/gui/Snapshot.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/GuitarPanel.h"
+#include "gc/gui/studio/TakesView.h"
 
 namespace
 {
@@ -71,5 +72,38 @@ TEST_CASE ("Snapshots: the guitar window", "[gui][studio][snapshot]")
         for (const auto* id : { "deviceDisclosure", "pluginDisclosure", "recordingDisclosure" })
             gc::test::click (gc::test::child<juce::Button> (panel, id));
         snapshot (panel, theme, juce::String ("5-studio-open-") + language);
+    }
+}
+
+TEST_CASE ("Snapshots: the takes card", "[gui][studio][snapshot]")
+{
+    gc::gui::ThemeController theme ([] { return false; });
+    for (const auto* language : { "en", "el" })
+    {
+        Language scoped (language);
+        gc::test::StudioFixture f;
+        const auto song = f.loadedSong();
+        gc::gui::TakesView view (f.app(), *f.studio, song.id);
+        view.setExpanded (true);
+        view.setSize (720, view.preferredHeight());
+        snapshot (view, theme, juce::String ("takes-empty-") + language);
+
+        auto current = *f.app().song (song.id);
+        for (int i = 0; i < 2; ++i)
+        {
+            gc::Take take;
+            take.id = gc::Uuid::random();
+            take.name = i == 0 ? "Take 1" : "Solo";
+            take.fileName = gc::LibraryManager::relativeTakePath (take.id);
+            take.date = f.clock;
+            take.start = 12.5 + i * 30;
+            take.end = 41 + i * 30;
+            take.rate = i == 0 ? 1.0 : 0.75;
+            take.volume = i == 0 ? 1.0f : 0.6f;
+            take.isMuted = i == 1;
+            current.takes.push_back (take);
+        }
+        f.app().save (current);
+        snapshot (view, theme, juce::String ("takes-") + language);
     }
 }

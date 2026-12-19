@@ -54,10 +54,12 @@ StudioController::StudioController (AppController& appController, StudioAudio& s
     audio.apply (rigSettings);
     practiceStats = PracticeStats ({}, now());
     app.setStudio (this);
+    app.addListener (this);
 }
 
 StudioController::~StudioController()
 {
+    app.removeListener (this);
     if (&app.studioHooks() == this)
         app.setStudio (nullptr);
     if (recording != nullptr)

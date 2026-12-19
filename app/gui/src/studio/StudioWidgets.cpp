@@ -130,7 +130,7 @@ void CentsGauge::paint (juce::Graphics& g)
 
 // MARK: - DisclosureButton
 
-DisclosureButton::DisclosureButton() : juce::Button ({}) { setClickingTogglesState (true); }
+DisclosureButton::DisclosureButton (float fontHeight) : juce::Button ({}), height (fontHeight) { setClickingTogglesState (true); }
 
 void DisclosureButton::paintButton (juce::Graphics& g, bool isMouseOver, bool)
 {
@@ -153,7 +153,7 @@ void DisclosureButton::paintButton (juce::Graphics& g, bool isMouseOver, bool)
     g.setColour (Theme::colour (*this, secondaryTextColourId));
     g.strokePath (chevron, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setColour (text);
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (juce::FontOptions (height, height > 15.0f ? juce::Font::bold : juce::Font::plain));
     g.drawText (getButtonText(), area.withTrimmedLeft (4), juce::Justification::centredLeft, true);
 }
 

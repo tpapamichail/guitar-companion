@@ -404,3 +404,22 @@ TEST_CASE ("StudioController: it is the app's studio while it exists", "[app][st
     CHECK (dynamic_cast<gc::app::StudioController*> (&f.app().studioHooks()) == nullptr);
     CHECK_FALSE (f.app().studioHooks().isRecording());
 }
+
+TEST_CASE ("StudioController: listeners hear app changes that decide whether recording is possible", "[app][studio-controller]")
+{
+    StudioFixture f;
+    int changes = 0;
+    struct Counter final : gc::app::StudioController::Listener
+    {
+        int& n;
+        explicit Counter (int& count) : n (count) {}
+        void studioChanged() override { ++n; }
+    } counter (changes);
+    f.studio->addListener (&counter);
+    f.loadedSong();
+    CHECK (changes > 0);
+    const auto afterLoad = changes;
+    f.app().setLoop (gc::LoopRegion::make (1, 3));
+    CHECK (changes > afterLoad);
+    f.studio->removeListener (&counter);
+}
