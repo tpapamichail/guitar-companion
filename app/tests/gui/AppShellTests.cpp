@@ -1,11 +1,13 @@
 // App shell pieces of WP12: display names, debug flags, bundled translations,
 // settings window and relabelling on a language change.
+#include "library/GuiTestSupport.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "gc/gui/DebugFlags.h"
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/GuitarCompanionApplication.h"
-#include "gc/gui/MainComponent.h"
+#include "gc/gui/library/RootComponent.h"
 #include "gc/gui/SettingsWindow.h"
 #include "gc/gui/Theme.h"
 
@@ -140,9 +142,11 @@ TEST_CASE ("The settings window changes language and appearance at once", "[gui]
     CHECK (dark->getToggleState());
 }
 
-TEST_CASE ("The main component relabels when the language changes", "[gui][shell]")
+TEST_CASE ("The main window content relabels when the language changes", "[gui][shell]")
 {
-    gc::gui::MainComponent main;
+    gc::test::AppFixture fixture;
+    gc::test::FakeDialogs dialogs;
+    gc::gui::RootComponent main (fixture.app(), dialogs);
     auto* allSongs = findChild<juce::Button> (main, "sidebar.allSongs");
     auto* import = findChild<juce::Button> (main, "import");
     REQUIRE (allSongs != nullptr);
