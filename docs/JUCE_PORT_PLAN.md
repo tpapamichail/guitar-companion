@@ -715,7 +715,51 @@ G9  WP21
   * Owns: `app/**` scaffold files, `scripts/test-juce.sh`, `.github/workflows/juce.yml`, `.gitignore`.
   * Size: ~700 lines.
 
-- [ ] **WP1 — Domain model and the Swift-compatible JSON codec**
+- [x] **WP1 — Domain model and the Swift-compatible JSON codec**
+  * Done. Namespaces: model types in `gc` (`gc::Song`, `gc::MixerState`, `gc::Chord`, `gc::Meter`,
+    `gc::RigSettings`, `gc::AppPaths`, `gc::Uuid`, `gc::Date`), codec in `gc::persist`
+    (`encodeSong`/`encodeSongDocument`, `decodeSong`/`decodeSongDocument`/`tryDecodeSongDocument`,
+    plus `encode*/decode*` per part; strict readers in `persist/JsonFields.h`, number writers in
+    `persist/JsonNumbers.h`). `gc::Date` = seconds since 2001 (`fromUnix`/`unixSeconds`).
+    Red/green: every behaviour was red first (stubs: e.g. domain 42/44 cases failing, codec 3/9,
+    rig/paths 11/11), then green; full suite `All tests passed (3088 assertions in 125 test cases)`
+    and `swift-compat: all checks passed`.
+  * swift-compat (`app/tools/swift-compat/run.sh generate|verify`, scratch path `build/swift-compat`):
+    `generate` writes `golden/{song-full,song-full.compact,song-legacy-minimal,rig-lead,rig-full}.json`
+    with the Swift encoder (sorted keys) and `golden/song-full.keys.json`: for every key path of the
+    full song, whether the Swift decoder still accepts the document with that key removed or `null`.
+    `SongCodecTests` replays that table against the C++ decoder (131 paths, 2 checks each).
+    `verify` fails when a golden file no longer matches the Swift encoder or when the C++-written
+    `golden/cpp/*.json` do not decode to the expected Swift values. `GC_UPDATE_GOLDEN=1 gc_tests
+    "[golden]"` rewrites `golden/cpp/*`. `scripts/test-juce.sh` runs `verify` on macOS when `swift`
+    exists (`SKIP_SWIFT_COMPAT=1` skips it); the JUCE workflow now also triggers on
+    `Sources/GuitarCompanionCore/**`. Golden files are `-text` (byte-exact on Windows).
+  * Swift decoder facts verified (probe + key table): integral floats (`1.0`, `1e0`) decode as Int,
+    `1.5` does not; Bool only from true/false; Float rejects magnitudes above `Float.max`; UInt32
+    range enforced; unknown StemKind dictionary keys fail; `null` = absent for optional keys only;
+    `MusicalKey` and `LoopRegion` are not normalised/validated on decode, `Chord` is; UUIDs either
+    case, exact 36-char form.
+  * Deviations: Int fields accept the 32-bit range only (Swift: 64-bit; no real document comes
+    near it). Calendar: `gc::Calendar` (UTC-offset function + first weekday); the Swift tests use
+    Europe/Athens, the C++ port uses fixed UTC+2 (identical for the test dates, before DST) plus a
+    separate DST test. `Chord::secondaryName` takes a language code instead of a `Locale`.
+    `AppPaths::Platform::linuxOS` (`linux` is a GNU macro). Persistence tests that go through
+    `LibraryStore` in Swift (`loopsAndPracticeSettingsPersistWithTheSong`,
+    `mixesPersistWithTheSongAndOldSongsDecode`) are ported through the codec; the ExportSelection
+    lines of `roundTripsThroughJSON` move to WP7. `RigSettings` adds `inputDeviceName` and
+    `pluginID` (`gc::PluginReference {format, identifier}`); the Swift triple is
+    `gc::AudioUnitTriple` (`plugin`); `applyingTone` keeps the new fields too.
+  * Files outside the "Owns" list, kept minimal: `tests/{support,analysis,studio,library}/CMakeLists.txt`
+    and test files there (`UuidTests`, `DateTests`, `MusicTheoryTests`, `MeterTypeTests`,
+    `RigSettingsTests`, `AppPathsTests`), `core/src/{analysis,studio,library}/CMakeLists.txt`,
+    `tests/support/ExactFloatCompare.cmake` (`gc_tests_exact_float_compare(<files>)` silences
+    -Wfloat-equal for ported tests; headers use `GC_BEGIN/END_EXACT_FLOAT_COMPARE` from
+    `support/Warnings.h`), `scripts/test-juce.sh`, `.github/workflows/juce.yml` (paths).
+  * For later WPs: `SongAnalysis.h` is data only; WP6b adds its logic (declare methods there).
+    `MixerState::operator[]` non-const inserts like Swift's subscript setter; read through a const
+    reference. `ModelSelection` was not ported (owned by WP3). WP2 should skip rows with
+    `tryDecodeSongDocument`. Test helpers: `tests/domain/SampleSong.h` (`gc::test::sampleSong`),
+    `tests/persist/GoldenFiles.h`.
   * Goal: every persisted type plus its codec, proven byte-compatible both ways.
   * Inputs: §2.1 Domain rows, §4.2, §4.7; Swift `Domain/*`, `Analysis/{MusicTheory,Meter,SongAnalysis(data)}.swift`, `Studio/RigSettings.swift`, `Support/AppPaths.swift`.
   * Deliverables: `core/domain/*` (Song, StemKind, MixerState, PracticeData, LoopRegion, Take,
