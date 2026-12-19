@@ -35,6 +35,9 @@ public:
     void songLoaded (double sampleRate) override;
     void songUnloaded() override;
 
+    /** Called before the inserted plug-in is replaced or removed (its editor must close first). */
+    std::function<void()> beforePluginChange;
+
     /** The inserted plug-in, for its editor; nullptr when the slot is empty. */
     juce::AudioPluginInstance* pluginInstance() const;
 

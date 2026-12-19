@@ -5,4 +5,6 @@ target_sources(gc_ui PRIVATE
     StudioWidgets.cpp
     TunerView.cpp
     GuitarPanel.cpp
-    TakesView.cpp)
+    TakesView.cpp
+    StudioWindows.cpp
+    StudioRuntime.cpp)

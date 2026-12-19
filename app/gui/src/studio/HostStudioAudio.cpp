@@ -66,6 +66,8 @@ void HostStudioAudio::loadPlugin (const std::optional<PluginReference>& referenc
 {
     if (! reference)
     {
+        if (beforePluginChange)
+            beforePluginChange();
         host.pluginSlot().clear();
         return;
     }
@@ -78,6 +80,8 @@ void HostStudioAudio::loadPlugin (const std::optional<PluginReference>& referenc
                                             status.bufferFrames > 0 ? status.bufferFrames : 512, error);
     if (instance == nullptr)
         throw std::runtime_error (gc::tr ("The plug-in could not be loaded: {1}", error).toStdString());
+    if (beforePluginChange)
+        beforePluginChange();
     if (! host.pluginSlot().load (std::move (instance)))
         throw std::runtime_error (gc::tr ("The plug-in has no mono or stereo layout the guitar rig can use.").toStdString());
 }

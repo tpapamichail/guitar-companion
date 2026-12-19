@@ -9,6 +9,7 @@
 #include "gc/gui/Snapshot.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/GuitarPanel.h"
+#include "gc/gui/studio/StudioWindows.h"
 #include "gc/gui/studio/TakesView.h"
 
 namespace
@@ -106,4 +107,17 @@ TEST_CASE ("Snapshots: the takes card", "[gui][studio][snapshot]")
         f.app().save (current);
         snapshot (view, theme, juce::String ("takes-") + language);
     }
+}
+
+TEST_CASE ("Snapshots: the guitar window scrolls its panel", "[gui][studio][snapshot]")
+{
+    gc::gui::ThemeController theme ([] { return false; });
+    Language scoped ("en");
+    gc::test::StudioFixture f;
+    gc::gui::GuitarWindow window (*f.studio, [] {});
+    auto& content = window.content();
+    content.setSize (400, 560); // the minimum height: the panel scrolls
+    CHECK (window.panel().getWidth() < 400); // room for the vertical scroll bar
+    CHECK (window.panel().getHeight() > 560);
+    snapshot (content, theme, "5-studio-window-min");
 }
