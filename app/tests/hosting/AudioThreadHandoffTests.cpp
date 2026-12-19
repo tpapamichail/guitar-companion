@@ -112,6 +112,10 @@ TEST_CASE ("AudioThreadHandoff: concurrent swaps never free an object in use", "
                                ++blocks;
                            }
                        });
+    // Let the reader thread run before swapping, so the race is actually exercised
+    // even when the scheduler starts it late.
+    while (blocks == 0)
+        std::this_thread::yield();
     for (int i = 0; i < 2000; ++i)
         handoff.exchange (i % 3 == 0 ? nullptr : std::make_shared<Probe>());
     stop = true;
