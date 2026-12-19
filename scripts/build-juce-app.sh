@@ -108,10 +108,25 @@ package_windows() {
     [[ -z "$iscc" && -x "$candidate" ]] && iscc="$candidate"
   done
   [[ -n "$iscc" ]] || { echo "Inno Setup 6 (ISCC.exe) is required: choco install innosetup" >&2; exit 1; }
-  # No MSYS path conversion for the /D switches.
-  MSYS2_ARG_CONV_EXCL='*' "$iscc" /Qp "/DAppVersion=$VERSION" "/DSourceDir=$(native "$stage")" \
+  # The Greek wizard texts are a pinned upstream file (see GuitarCompanion.iss).
+  local iss="$ROOT/app/packaging/windows/GuitarCompanion.iss"
+  local pinned actual
+  pinned="$(sed -n 's/^; Greek\.isl SHA-256: \([0-9a-f]\{64\}\).*/\1/p' "$iss")"
+  actual="$(sha256sum "$ROOT/app/packaging/windows/Greek.isl" | cut -d' ' -f1)"
+  [[ -n "$pinned" && "$pinned" == "$actual" ]] || { echo "Greek.isl does not match its pinned SHA-256" >&2; exit 1; }
+  # No MSYS path conversion for the /D switches. The full compiler log names
+  # every file (thousands for the worker), so keep it aside and show the
+  # language files it read.
+  local log="$OUT/iscc.log"
+  if ! MSYS2_ARG_CONV_EXCL='*' "$iscc" "/DAppVersion=$VERSION" "/DSourceDir=$(native "$stage")" \
     "/DOutputDir=$(native "$OUT")" "/DOutputName=GuitarCompanion-$VERSION-windows-x64-setup" \
-    "$(native "$ROOT/app/packaging/windows/GuitarCompanion.iss")"
+    "$(native "$iss")" > "$log" 2>&1; then
+    tail -n 60 "$log" >&2
+    exit 1
+  fi
+  echo "Installer languages (Inno Setup log):"
+  grep -E "Inno Setup [0-9]|Parsing \[Languages\]|Parsing \[LangOptions\]|Reading (default messages|file: .*\.isl)|Successful compile" "$log" || true
+  rm -f "$log"
 }
 
 # Pinned AppImage tools (release tag + SHA-256 of the x86_64 AppImage).
