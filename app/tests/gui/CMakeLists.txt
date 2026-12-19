@@ -18,3 +18,5 @@ add_subdirectory(settings)
 target_sources(gc_tests PRIVATE AppWiringTests.cpp)
 add_subdirectory(library)
 add_subdirectory(detail)
+# WP19: debug automation (shortcut self-test).
+target_sources(gc_tests PRIVATE DebugAutomationTests.cpp)

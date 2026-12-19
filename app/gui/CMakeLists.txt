@@ -64,3 +64,6 @@ add_subdirectory(src/mixer)
 # WP17: the guitar studio and the settings sections.
 add_subdirectory(src/studio)
 add_subdirectory(src/settings)
+
+# WP19: the debug shortcut self-test (driven by --gc-debug-shortcut-test).
+target_sources(gc_ui PRIVATE src/ShortcutSelfTest.cpp)
