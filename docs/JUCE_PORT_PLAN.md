@@ -1678,7 +1678,46 @@ G9  WP21
   * Owns: `app/gui/{practice,mixer}/**` except ChordGuide/FretDiagram, `app/tests/gui/{practice,mixer}/**`.
   * Size: ~2.5k lines.
 
-- [ ] **WP16 — UI: chord guide, lyrics, focus mode, statistics**
+- [x] **WP16 — UI: chord guide, lyrics, focus mode, statistics**
+  * Done (branch `feature/juce-port-wp16`). Self-contained components in `gc_ui`, each taking
+    `gc::app::AppController&` and listening with `AppController::Listener` + `Localization::Listener`:
+    `ChordGuideView` (`gui/practice/ChordGuide.*`: `ChordGuideViewModel` cue → panels, Greek solfège reading via
+    `Chord::secondaryName (app language)`, ≈ uncertain, slash bass, change target with the four-beat dot; layouts
+    large/regular/stacked = ViewThatFits; 60 Hz timer while playing, 10 Hz paused), `FretDiagram`
+    (`gui/practice/FretDiagram.*`, `FretDiagramGeometry` = the Swift canvas maths), `PracticeDisplay`
+    (`gui/lyrics/PracticeDisplay.*`: the Chord diagrams / Lyrics / Lyrics + Chords segments, edit button, "Add Lyrics…"
+    prompt, owns the ChordGuideView or LyricsReader, opens `LyricsEditorWindow` while `editingLyrics()`),
+    `LyricsReader` (highlight, click-to-seek clearing a loop that does not contain the line, Auto-scroll centring,
+    songbook rows via `WordFlowLayout`), `LyricsEditor` + `LyricsEditorWindow` (LRCLIB search through
+    `searchLyrics`, transcription through `transcribeVocals` with Stop = cancel token, LRC/TXT import via
+    `Lyrics::read`, Save / Remove Lyrics), `FocusMetrics` + `showsFocusToggle` + `FocusModeButton`
+    (`gui/focus/FocusMode.*`), `StatisticsView` + `formatPracticeDuration`/`formatStreak`/`weekdayAbbreviation`/
+    `PracticeChartScale` (`gui/library/Statistics.*`), `localizedDecimal` (`gui/lyrics/LocalizedNumber.*`).
+    Sources live in `gui/src/<area>/`, headers in `gui/include/gc/gui/<area>/`; one `target_sources` block appended
+    to `gui/CMakeLists.txt` and three `add_subdirectory` lines in `tests/gui/CMakeLists.txt`.
+  * Red/green: tests written first against compiling stubs (62 cases; 1 passed on the stub and was given a positive
+    precondition), then green; full suite `test cases: 789 | 788 passed | 1 skipped` (`SKIP_PYTHON=1`),
+    swift-compat and the localisation check pass. Tests: `tests/gui/chordguide/{FretDiagram,ChordGuide,FocusMode}Tests`,
+    `tests/gui/lyrics/{WordFlowLayout,LyricsReader,LyricsEditor,PracticeDisplay,PracticeSnapshot}Tests`,
+    `tests/gui/statistics/StatisticsTests`; shared fixture `tests/gui/lyrics/PracticeFixture.h` (loaded song with
+    stems, stored analysis with C F G7 Am C/E G, LRC lyrics, practice sessions; `LanguageScope`).
+    `GC_SNAPSHOT_DIR=<dir> gc_tests "WP16 snapshots*"` writes chord-guide(-narrow/-focus), lyrics, lyrics-empty,
+    songbook(-focus), lyrics-editor(-draft), 6-statistics(-empty) in en/el × light/dark and fret-diagrams.
+  * Deviations: Transcribe Vocals is offered only when the worker is ready and reports `supportsTranscription`
+    (plan §0.2; Swift showed it whenever the song had vocals). The transcription language menu shows endonyms
+    ("Deutsch", "Ελληνικά"; JUCE has no locale display names). Weekday abbreviations are new el.txt keys
+    (`Sun`…`Sat`). Decimals ("In 1,3 s", axis ticks) follow the app language, not the OS locale. No
+    reduce-motion handling (JUCE exposes no such setting). The chart's y-axis ticks are computed (1/2/2.5/5 × 10ⁿ)
+    rather than Swift Charts' automatic axis. LRCLIB's 300 ms request spacing is shared by every editor.
+  * For later WPs (mount API): WP15's PracticeView mounts `PracticeDisplay (controller)` at the top of the practice
+    panel, sizes it with `preferredHeight (width)` and re-lays out on `onPreferredHeightChanged`; it uses
+    `FocusMetrics::of (controller)` for the waveform/chord-lane/quick-mix heights. WP14 mounts
+    `StatisticsView (controller)` as the detail when `showStatistics()` (it refreshes itself on show), puts
+    `FocusModeButton (controller, song.id)` in the song detail header (it hides itself; width `preferredWidth()`),
+    caps the detail width at `FocusMetrics::of (controller).detailMaxWidth` and hides the sidebar/list while
+    `focusMode()`. WP17's StudioController may pass a `StatisticsView::Source` (default: the library's
+    `practice_sessions` via `manager().store().sessions()`). WP19 can drive `PracticeDisplay::editorWindow()` and
+    the components' accessors for the `lyrics`, `lyrics-editor`, `songbook`, `songbook-focus`, `6-statistics` shots.
   * Deliverables: `gui/practice/{ChordGuide,FretDiagram}.*`, `gui/lyrics/*` (PracticeDisplay,
     LyricsReader with click-to-seek, WordFlowLayout songbook, LyricsEditor with LRC/TXT import,
     LRCLIB search, Transcribe Vocals when the worker reports the capability), Focus Mode

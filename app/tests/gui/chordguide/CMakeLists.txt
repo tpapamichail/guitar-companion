@@ -1,0 +1,2 @@
+target_sources(gc_tests PRIVATE FretDiagramTests.cpp ChordGuideTests.cpp FocusModeTests.cpp)
+gc_tests_exact_float_compare(ChordGuideTests.cpp FocusModeTests.cpp)

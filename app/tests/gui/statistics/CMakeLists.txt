@@ -1,0 +1,2 @@
+target_sources(gc_tests PRIVATE StatisticsTests.cpp)
+gc_tests_exact_float_compare(StatisticsTests.cpp)
