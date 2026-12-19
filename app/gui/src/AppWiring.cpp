@@ -21,6 +21,20 @@ bool allowsAnotherInstance (const juce::StringArray& arguments)
     return DebugFlags::parse (arguments).isActive();
 }
 
+std::function<void (std::function<void (bool)>)> makeMicrophoneRequest (const DebugFlags& flags,
+                                                                     platform::MicrophoneAccessSystem system)
+{
+#if GC_DEBUG_AUTOMATION
+    if (flags.root && (flags.shortcutTest || flags.importAudio || flags.snapshotDir))
+        return [] (std::function<void (bool)> done) { done (true); };
+#else
+    juce::ignoreUnused (flags);
+#endif
+    return [access = std::move (system)] (std::function<void (bool)> done) {
+        platform::requestMicrophoneAccess (std::move (done), access);
+    };
+}
+
 app::AppControllerOptions::WorkerFactory makeWorkerFactory (const AppPaths& paths)
 {
     return [paths, context = worker::WorkerLocator::currentContext()] (

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "gc/app/AppController.h"
+#include "gc/gui/DebugFlags.h"
 #include "gc/gui/detail/ViewSlots.h"
+#include "gc/gui/platform/MicrophonePermission.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -15,6 +17,15 @@ bool allowsAnotherInstance (const juce::StringArray& arguments);
 /** The worker factory of the app: WorkerLocator::launch with the running app's
     context → a ClientConnection; nullptr when no interpreter is configured. */
 app::AppControllerOptions::WorkerFactory makeWorkerFactory (const AppPaths& paths);
+
+/** The StudioController requestMicrophone hook for this launch: the OS
+    permission request (platform::requestMicrophoneAccess). Unattended debug
+    automation runs (debug root plus shortcut test, import or snapshots, in
+    GC_DEBUG_AUTOMATION builds) answer granted at once instead: the system
+    prompt would take the key window from the run and no one answers it. */
+std::function<void (std::function<void (bool granted)>)>
+    makeMicrophoneRequest (const DebugFlags& flags,
+                           platform::MicrophoneAccessSystem system = platform::systemMicrophoneAccess());
 
 class CommandRegistry;
 class StudioRuntime;
