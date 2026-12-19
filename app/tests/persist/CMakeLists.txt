@@ -1,0 +1,2 @@
+target_sources(gc_tests PRIVATE JsonNumbersTests.cpp)
+gc_tests_exact_float_compare(JsonNumbersTests.cpp)
