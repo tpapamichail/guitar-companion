@@ -7,6 +7,7 @@
 #include "app/StudioTestSupport.h"
 
 #include "gc/gui/GuitarCompanionApplication.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/gui/studio/GuitarPanel.h"
 #include "gc/gui/studio/TunerView.h"
 #include "support/ScopedLanguage.h"
@@ -60,10 +61,13 @@ TEST_CASE ("GuitarPanel: the input switch opens the guitar input; latency and me
 TEST_CASE ("GuitarPanel: tones apply presets and the active one is marked", "[gui][studio][panel]")
 {
     PanelFixture f;
-    auto& clean = f.get<juce::TextButton> ("tone.clean");
-    auto& crunch = f.get<juce::TextButton> ("tone.crunch");
+    auto& clean = f.get<juce::Button> ("tone.clean");
+    auto& crunch = f.get<juce::Button> ("tone.crunch");
+    // Swift: plain buttons with a tinted (selected) or grey rounded fill and a check mark
+    // glyph, like the practice preset row.
+    CHECK (dynamic_cast<gc::gui::practice::ChoiceButton*> (&clean) != nullptr);
     CHECK (clean.getToggleState()); // the default settings are the Clean preset
-    CHECK (clean.getButtonText() == juce::String::fromUTF8 ("\xe2\x9c\x93 Clean"));
+    CHECK (clean.getButtonText() == "Clean");
     CHECK (crunch.getButtonText() == "Crunch");
 
     click (crunch);
@@ -82,6 +86,8 @@ TEST_CASE ("GuitarPanel: knobs edit the settings and show their values", "[gui][
     auto& gain = f.get<juce::Slider> ("knob.gain");
     CHECK (gain.getMinimum() == -24);
     CHECK (gain.getMaximum() == 24);
+    // A plain macOS slider: the LookAndFeel's white knob and tint track, no custom thumb.
+    CHECK_FALSE (gain.isColourSpecified (juce::Slider::thumbColourId));
     gain.setValue (6, juce::sendNotificationSync);
     CHECK (f.studio->settings().inputGainDB == Approx (6));
     CHECK (f.get<juce::Label> ("value.gain").getText() == "+6 dB");
@@ -198,14 +204,15 @@ TEST_CASE ("GuitarPanel: the latency correction steps by 1 ms within ±200 ms", 
     click (f.get<juce::Button> ("recordingDisclosure"));
     auto& value = f.get<juce::Label> ("nudge");
     CHECK (value.getText() == "+0 ms");
-    click (f.get<juce::TextButton> ("nudgeUp"));
+    click (f.get<juce::Button> ("nudgeUp"));
     CHECK (f.studio->settings().latencyNudgeMS == 1);
     CHECK (value.getText() == "+1 ms");
     auto s = f.studio->settings();
     s.latencyNudgeMS = -200;
     f.studio->setSettings (s);
-    CHECK_FALSE (f.get<juce::TextButton> ("nudgeDown").isEnabled()); // the stepper stops at its bounds
-    CHECK (f.get<juce::TextButton> ("nudgeUp").isEnabled());
+    CHECK_FALSE (f.get<juce::Button> ("nudgeDown").isEnabled()); // the stepper stops at its bounds
+    CHECK (f.get<juce::Button> ("nudgeUp").isEnabled());
+    CHECK (dynamic_cast<gc::gui::practice::Stepper*> (f.get<juce::Button> ("nudgeUp").getParentComponent()) != nullptr);
     CHECK (value.getText() == "-200 ms");
 }
 
@@ -215,7 +222,7 @@ TEST_CASE ("GuitarPanel: labels follow the app language", "[gui][studio][panel]"
     {
         const gc::test::ScopedLanguage greek ("el");
         CHECK (f.get<juce::ToggleButton> ("guitarInput").getButtonText() == juce::String::fromUTF8 ("Είσοδος κιθάρας"));
-        CHECK (f.get<juce::TextButton> ("tone.clean").getButtonText() == juce::String::fromUTF8 ("\xe2\x9c\x93 Καθαρός"));
+        CHECK (f.get<juce::Button> ("tone.clean").getButtonText() == juce::String::fromUTF8 ("Καθαρός"));
     }
     CHECK (f.get<juce::ToggleButton> ("guitarInput").getButtonText() == "Guitar Input");
 }
@@ -242,12 +249,17 @@ TEST_CASE ("TunerView: a hint without a reading, the note with one, and the refe
     CHECK_FALSE (child<juce::Label> (tuner, "tunerMessage").isVisible());
 
     CHECK (child<juce::Label> (tuner, "reference").getText() == "A4 = 440 Hz");
-    click (child<juce::TextButton> (tuner, "referenceUp"));
+    // Stepper(...) { Text("A4 = … Hz").font(.caption) }: the macOS stacked stepper.
+    auto& up = child<juce::Button> (tuner, "referenceUp");
+    auto& down = child<juce::Button> (tuner, "referenceDown");
+    CHECK (up.getParentComponent() == down.getParentComponent());
+    CHECK (dynamic_cast<gc::gui::practice::Stepper*> (up.getParentComponent()) != nullptr);
+    click (up);
     CHECK (f.studio->reference() == 441.0);
     CHECK (child<juce::Label> (tuner, "reference").getText() == "A4 = 441 Hz");
     f.studio->setReference (430);
-    CHECK_FALSE (child<juce::TextButton> (tuner, "referenceDown").isEnabled()); // 430–450 Hz
-    CHECK (child<juce::TextButton> (tuner, "referenceUp").isEnabled());
+    CHECK_FALSE (child<juce::Button> (tuner, "referenceDown").isEnabled()); // 430–450 Hz
+    CHECK (child<juce::Button> (tuner, "referenceUp").isEnabled());
 }
 
 TEST_CASE ("LevelMeter and CentsGauge", "[gui][studio][meter]")
@@ -265,4 +277,48 @@ TEST_CASE ("LevelMeter and CentsGauge", "[gui][studio][meter]")
     CHECK (gauge.needleX() == Approx (150));
     gauge.setCents (-80); // clamped to −50
     CHECK (gauge.needleX() == Approx (0));
+}
+
+namespace
+{
+/** Pixels of `colour` inside `area` of a rendered component: their count and bounding box. */
+struct Ink
+{
+    int count = 0;
+    juce::Rectangle<int> box;
+};
+
+Ink inkIn (juce::Component& component, juce::Rectangle<int> area, juce::Colour colour)
+{
+    auto image = component.createComponentSnapshot (component.getLocalBounds(), true, 1.0f);
+    Ink ink;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+        {
+            const auto p = image.getPixelAt (x, y);
+            if (std::abs (p.getRed() - colour.getRed()) + std::abs (p.getGreen() - colour.getGreen())
+                    + std::abs (p.getBlue() - colour.getBlue()) < 60)
+            {
+                ++ink.count;
+                ink.box = ink.box.isEmpty() ? juce::Rectangle<int> (x, y, 1, 1) : ink.box.getUnion ({ x, y, 1, 1 });
+            }
+        }
+    return ink;
+}
+} // namespace
+
+TEST_CASE ("GuitarPanel: the card icons are the SF Symbols outlines", "[gui][studio][panel]")
+{
+    PanelFixture f;
+    const auto ink = gc::gui::Theme::colour (f.panel, gc::gui::inkColourId);
+    // Image(systemName: "guitars"): three guitars side by side, wider than tall.
+    const auto guitars = inkIn (f.panel, { 30, 28, 30, 36 }, ink);
+    REQUIRE (guitars.count > 0);
+    CHECK (guitars.box.getWidth() >= guitars.box.getHeight());
+
+    // Image(systemName: "tuningfork"): a fork tilted to the upper right.
+    auto& tuner = f.get<gc::gui::TunerView> ("tuner");
+    const auto fork = inkIn (tuner, { tuner.getWidth() / 2 - 30, 0, 60, 44 }, ink);
+    REQUIRE (fork.count > 0);
+    CHECK (fork.box.getWidth() >= fork.box.getHeight() * 7 / 10);
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gc/app/StudioController.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/gui/studio/StudioWidgets.h"
 #include "gc/gui/studio/TunerView.h"
 #include "gc/support/Localization.h"
@@ -73,7 +74,9 @@ private:
     // Amp & effects
     juce::Label ampTitle;
     SwitchButton monitorSwitch { true };
-    std::array<juce::TextButton, 3> toneButtons;
+    std::array<practice::ChoiceButton, 3> toneButtons { practice::ChoiceButton { "tone.clean" },
+                                                         practice::ChoiceButton { "tone.crunch" },
+                                                         practice::ChoiceButton { "tone.lead" } };
     std::vector<Knob> knobs;
     juce::Label delayTimeLabel, delayTimeValue;
     juce::Slider delayTimeSlider;
@@ -87,7 +90,9 @@ private:
     // Recording
     DisclosureButton recordingDisclosure;
     juce::Label nudgeTitle, nudgeValue, nudgeHelp;
-    juce::TextButton nudgeDown { juce::String::fromUTF8 ("\xe2\x88\x92") }, nudgeUp { "+" };
+    practice::Stepper nudgeStepper { "nudge" }; // nudgeUp / nudgeDown
+    juce::Button& nudgeDown = nudgeStepper.downButton();
+    juce::Button& nudgeUp = nudgeStepper.upButton();
 
     bool updating = false;
 

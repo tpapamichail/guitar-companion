@@ -12,37 +12,13 @@ namespace
 const juce::Font presetFont() { return Typography::font (TextStyle::body, FontWeight::semibold); }
 } // namespace
 
-class QuickMixBar::PresetButton final : public juce::Button
+class QuickMixBar::PresetButton final : public practice::ChoiceButton
 {
 public:
-    explicit PresetButton (PracticePreset p) : juce::Button ({}), preset (p)
+    explicit PresetButton (PracticePreset p)
+        : practice::ChoiceButton ("quickMix." + juce::String (std::string (toString (p)))), preset (p)
     {
-        setComponentID ("quickMix." + juce::String (std::string (toString (p))));
-    }
-
-    void paintButton (juce::Graphics& g, bool isMouseOverButton, bool isButtonDown) override
-    {
-        const auto selected = getToggleState();
-        auto fill = selected ? Theme::colour (*this, accentColourId).withAlpha (0.18f)
-                             : Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.09f);
-        if (isButtonDown)
-            fill = fill.withMultipliedAlpha (1.6f);
-        else if (isMouseOverButton)
-            fill = fill.withMultipliedAlpha (1.3f);
-        g.setColour (fill);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
-
-        const auto colour = selected ? Theme::colour (*this, inkColourId) : Theme::colour (*this, primaryTextColourId);
-        g.setColour (colour);
-        g.setFont (presetFont());
-        const auto text = getButtonText();
-        const auto glyph = selected ? 14 + 6 : 0;
-        const auto width = juce::jmin (getWidth() - 8, glyph + practice::textWidth (presetFont(), text));
-        auto content = getLocalBounds().withSizeKeepingCentre (width, getHeight());
-        if (selected)
-            g.fillPath (practice::glyphs::checkmark (content.removeFromLeft (14).withSizeKeepingCentre (12, 12).toFloat()));
-        content.removeFromLeft (selected ? 6 : 0);
-        g.drawFittedText (text, content, juce::Justification::centred, 1, 0.8f);
+        setFont (presetFont());
     }
 
     const PracticePreset preset;

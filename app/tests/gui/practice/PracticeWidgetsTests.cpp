@@ -136,3 +136,25 @@ TEST_CASE ("The stepper stacks a narrow up and down arrow like NSStepper", "[gui
     down.onClick();
     CHECK (steps == 1);
 }
+
+TEST_CASE ("Choice buttons are a tinted or grey rounded fill with a check mark when selected", "[gui][practice]")
+{
+    // The practice preset row and the guitar tones: .buttonStyle(.plain) with
+    // accent.opacity(0.18) when selected, secondary.opacity(0.1) otherwise.
+    gc::gui::GcLookAndFeel laf;
+    laf.setPalette (gc::gui::Palette::light());
+    gc::gui::practice::ChoiceButton choice ("tone.lead");
+    CHECK (choice.getComponentID() == "tone.lead");
+    choice.setButtonText ("Lead");
+    choice.setSize (160, 34);
+    const auto white = juce::Colours::white;
+    auto off = renderWith (choice, laf, white);
+    const auto grey = white.overlaidWith (gc::gui::Theme::colour (choice, gc::gui::secondaryTextColourId).withMultipliedAlpha (0.09f));
+    CHECK (near (off.getPixelAt (12, 4), grey, 3));
+    choice.setToggleState (true, juce::dontSendNotification);
+    auto on = renderWith (choice, laf, white);
+    const auto tint = white.overlaidWith (gc::gui::Theme::accent().withAlpha (0.18f));
+    CHECK (near (on.getPixelAt (12, 4), tint, 3));
+    // The check mark and the label are drawn in the ink colour.
+    CHECK (countIn (on, on.getBounds(), gc::gui::Theme::colour (choice, gc::gui::inkColourId), 40) > 20);
+}

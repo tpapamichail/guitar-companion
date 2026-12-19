@@ -11,7 +11,8 @@ namespace
 {
 constexpr int readingHeight = 72, gaugeHeight = 22, captionHeight = 16, hintHeight = 76, referenceHeight = 26, gap = 8;
 
-/** SF Symbol "tuningfork" stand-in: two prongs joined at the base, and a handle. */
+/** SF Symbol "tuningfork" stand-in: two prongs joined at the base and a handle
+    ending in a ball, tilted 45 degrees with the prongs to the upper right. */
 juce::Path tuningFork (juce::Rectangle<float> area)
 {
     juce::Path fork;
@@ -23,6 +24,8 @@ juce::Path tuningFork (juce::Rectangle<float> area)
     juce::PathStrokeType (1.0f).createStrokedPath (base, base);
     fork.addPath (base);
     fork.addRoundedRectangle (1.5f, 7.2f, 1.0f, 4.8f, 0.5f);
+    fork.addEllipse (1.2f, 11.4f, 1.6f, 1.6f);
+    fork.applyTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi / 4, 2.0f, 6.5f));
     fork.applyTransform (fork.getTransformToScaleToFit (area, true));
     return fork;
 }
@@ -38,8 +41,6 @@ TunerView::TunerView (app::StudioController& controller) : studio (controller)
     stringLabel.setComponentID ("string");
     message.setComponentID ("tunerMessage");
     referenceLabel.setComponentID ("reference");
-    referenceDown.setComponentID ("referenceDown");
-    referenceUp.setComponentID ("referenceUp");
 
     note.setFont (juce::FontOptions (60.0f, juce::Font::bold));
     note.setJustificationType (juce::Justification::centredRight);
@@ -51,6 +52,7 @@ TunerView::TunerView (app::StudioController& controller) : studio (controller)
     frequencyLabel.setJustificationType (juce::Justification::centred);
     stringLabel.setJustificationType (juce::Justification::centredRight);
     referenceLabel.setJustificationType (juce::Justification::centredRight);
+    referenceLabel.setBorderSize ({});
     message.setFont (juce::FontOptions (13.5f));
     message.setJustificationType (juce::Justification::centredTop);
     for (auto* l : { &note, &octave, &centsLabel, &frequencyLabel, &stringLabel, &message, &referenceLabel })
@@ -62,13 +64,8 @@ TunerView::TunerView (app::StudioController& controller) : studio (controller)
     addChildComponent (gauge);
     referenceLabel.setVisible (true);
 
-    referenceDown.onClick = [this] { studio.setReference (studio.reference() - 1); };
-    referenceUp.onClick = [this] { studio.setReference (studio.reference() + 1); };
-    for (auto* b : { &referenceDown, &referenceUp })
-    {
-        b->setConnectedEdges (b == &referenceDown ? juce::Button::ConnectedOnRight : juce::Button::ConnectedOnLeft);
-        addAndMakeVisible (*b);
-    }
+    referenceStepper.onStep = [this] (int step) { studio.setReference (studio.reference() + step); };
+    addAndMakeVisible (referenceStepper);
 
     studio.addListener (this);
     gc::Localization::shared().addListener (this);
@@ -169,18 +166,19 @@ void TunerView::resized()
     }
     area.removeFromTop (gap);
     auto row = area.removeFromTop (referenceHeight);
-    auto stepper = row.removeFromRight (row.getWidth() / 2 - 4).removeFromLeft (56).withSizeKeepingCentre (56, 22);
-    referenceDown.setBounds (stepper.removeFromLeft (28));
-    referenceUp.setBounds (stepper);
-    row.removeFromRight (8);
-    referenceLabel.setBounds (row);
+    // HStack { Text("A4 = 440 Hz").font(.caption); stepper }, centred.
+    const auto labelWidth = juce::GlyphArrangement::getStringWidthInt (referenceLabel.getFont(), referenceLabel.getText()) + 2;
+    auto content = row.withSizeKeepingCentre (labelWidth + 6 + practice::Stepper::preferredWidth, practice::Stepper::preferredHeight);
+    referenceLabel.setBounds (content.removeFromLeft (labelWidth));
+    content.removeFromLeft (6);
+    referenceStepper.setBounds (content);
 }
 
 void TunerView::paint (juce::Graphics& g)
 {
     if (hasReading)
         return;
-    const auto icon = juce::Rectangle<float> (static_cast<float> (getWidth()) / 2 - 9, 4, 18, 30);
+    const auto icon = juce::Rectangle<float> (static_cast<float> (getWidth()) / 2 - 14, 4, 28, 28);
     g.setColour (Theme::colour (*this, inkColourId));
     g.fillPath (tuningFork (icon));
 }

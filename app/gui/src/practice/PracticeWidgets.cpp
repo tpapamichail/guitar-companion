@@ -1,4 +1,5 @@
 #include "gc/gui/practice/PracticeWidgets.h"
+#include "gc/gui/Typography.h"
 
 namespace gc::gui::practice
 {
@@ -623,6 +624,43 @@ void Stepper::resized()
     auto bounds = getLocalBounds();
     up->setBounds (bounds.removeFromTop (getHeight() / 2));
     down->setBounds (bounds);
+}
+
+// MARK: - ChoiceButton
+
+ChoiceButton::ChoiceButton (const juce::String& componentID)
+    : juce::Button ({}), labelFont (Typography::font (TextStyle::body, FontWeight::semibold))
+{
+    setComponentID (componentID);
+}
+
+void ChoiceButton::setFont (const juce::Font& newFont)
+{
+    labelFont = newFont;
+    repaint();
+}
+
+void ChoiceButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool isButtonDown)
+{
+    const auto selected = getToggleState();
+    auto fill = selected ? Theme::colour (*this, accentColourId).withAlpha (0.18f) : Theme::secondary (*this, 0.09f);
+    if (isButtonDown)
+        fill = fill.withMultipliedAlpha (1.6f);
+    else if (isMouseOverButton)
+        fill = fill.withMultipliedAlpha (1.3f);
+    g.setColour (fill);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+
+    g.setColour (Theme::colour (*this, selected ? inkColourId : primaryTextColourId));
+    g.setFont (labelFont);
+    const auto text = getButtonText();
+    const auto glyph = selected ? 14 + 6 : 0;
+    const auto width = juce::jmin (getWidth() - 8, glyph + textWidth (labelFont, text));
+    auto content = getLocalBounds().withSizeKeepingCentre (width, getHeight());
+    if (selected)
+        g.fillPath (glyphs::checkmark (content.removeFromLeft (14).withSizeKeepingCentre (12, 12).toFloat()));
+    content.removeFromLeft (selected ? 6 : 0);
+    g.drawFittedText (text, content, juce::Justification::centred, 1, 0.8f);
 }
 
 int textWidth (const juce::Font& font, const juce::String& text)

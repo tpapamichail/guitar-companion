@@ -132,6 +132,22 @@ private:
     std::unique_ptr<juce::Button> up, down;
 };
 
+/** A choice of a row (the practice preset row, the guitar tones): SwiftUI
+    `.buttonStyle(.plain)` on a rounded fill, the tint at 18 % when selected
+    (ink text after a check mark), grey otherwise. Owners set the toggle state. */
+class ChoiceButton : public juce::Button
+{
+public:
+    explicit ChoiceButton (const juce::String& componentID);
+    /** The label font (default: body semibold). */
+    void setFont (const juce::Font& newFont);
+    const juce::Font& font() const { return labelFont; }
+    void paintButton (juce::Graphics&, bool isMouseOverButton, bool isButtonDown) override;
+
+private:
+    juce::Font labelFont;
+};
+
 /** Text width in whole points. */
 int textWidth (const juce::Font& font, const juce::String& text);
 } // namespace gc::gui::practice
