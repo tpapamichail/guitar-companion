@@ -622,7 +622,9 @@ AUs on macOS. RigSettings keys (all optional on decode, defaults in parentheses)
 (0.35), `delayFeedback` (0.3), `reverbMix` (0), `outputVolume` (0.8), `monitoring` (true),
 `latencyNudgeMS` (0), `inputChannel` (0), `inputDeviceUID` (nil), `bufferFrames` (128),
 `plugin` (nil). An optional one-time import of the Swift preferences on macOS
-(CFPreferences, domain `app.guitarcompanion.GuitarCompanion`) is part of WP18.
+(CFPreferences, domain `app.guitarcompanion.GuitarCompanion`) is part of WP18. WP18 adds
+`importedSwiftPreferences` (`true` once the import ran) and `mainWindow` (the main window's
+`ResizableWindow::getWindowStateAsString`).
 
 ---
 
@@ -1854,7 +1856,35 @@ G9  WP21
   * Owns: `app/core/*/app/StudioController*`, `app/gui/{studio,settings}/**`, matching tests.
   * Size: ~2.5k lines.
 
-- [ ] **WP18 — Settings migration and polish (macOS)**
+- [x] **WP18 — Settings migration and polish (macOS)**
+  * Done (branch `feature/juce-port-wp18`). `gui/platform/SwiftPreferences`: `readSwiftPreferences (plist)`
+    (CoreFoundation, XML or binary, read only) and `readSwiftPreferencesDomain()` (CFPreferences on the Swift
+    domain, read only; nothing on Windows/Linux); `importSwiftPreferences (settings, prefs)` runs while
+    `importedSwiftPreferences` is absent and then sets it (also when there was nothing to import), keeps values
+    settings.json already holds, skips invalid values (`appLanguage` el|en, `appAppearance` light|dark, finite
+    `tunerReference` clamped to 430…450, `rigSettings` JSON `Data` that decodes as RigSettings, stored as the JSON
+    object, `plugin` triple kept). `gui/platform/LegacyPlugin::adoptLegacyPlugin` turns the Swift AU triple into a
+    `pluginID`: catalog cache first, otherwise a one-off out-of-process `scanFile ("AudioUnit",
+    "AudioUnit:Effects/<type>,<subtype>,<manufacturer>")` (blocking, first launch only), then
+    `StudioController::loadPlugin`. `gui/platform/MicrophonePermission`: `requestMicrophoneAccess` is the
+    app's `StudioController::Options::requestMicrophone` (AVCaptureDevice in `MicrophonePermission_mac.mm`,
+    AVFoundation linked into gc_ui on Apple; authorized elsewhere); the answer arrives on the message thread.
+    `gui/platform/WindowStateKeeper` restores/saves the main window under `mainWindow` (debounced 500 ms and on
+    shutdown; JUCE moves an off-screen state back onto a display). `packaging/macos/Info.plist.in` is merged with
+    `PLIST_TO_MERGE` (CFBundleDevelopmentRegion, CFBundleLocalizations en/el, LSApplicationCategoryType,
+    NSSupportsAutomaticTermination, NSMicrophoneUsageDescription with the Swift text "…on this Mac.") and
+    `packaging/macos/{en,el}.lproj/InfoPlist.strings` go into the bundle's Resources.
+    Tests: `tests/gui/platform/*` (fixture plists in `tests/fixtures/swift-preferences/`, a throwaway CFPreferences
+    domain, Apple's AULowpass for the legacy plug-in, the built bundle's Info.plist and strings).
+  * Deviations: sources live in `gui/{include/gc/gui,src}/platform` (the gui layout), the strings files in
+    `packaging/macos/<lang>.lproj/` (new files in WP20's folder). The import is skipped when a debug root is given
+    (walkthroughs start clean). Only the main window's place persists. The Windows/Linux menu bar already existed
+    (MainWindow + CommandRegistry File menu with Settings… and Quit); unchanged. Info.plist.in must not contain
+    `;` (CMake list separator; configure fails with a message). On macOS gc_tests depends on the app bundle.
+  * Files outside the "Owns" list, kept minimal: `gui/CMakeLists.txt` (PLIST_TO_MERGE, mic text "this Mac",
+    `add_subdirectory(src/platform)`), `tests/gui/CMakeLists.txt` (one `add_subdirectory`),
+    `gui/src/GuitarCompanionApplication.cpp` (import before the language settings, microphone hook and legacy
+    plug-in around the StudioRuntime, window state keeper).
   * Deliverables: optional import of Swift UserDefaults (CFPreferences) into `settings.json` on
     first launch; microphone permission request on macOS (`RuntimePermissions` / AVCaptureDevice
     authorization; `NSMicrophoneUsageDescription` in en + el `InfoPlist.strings`); Windows/Linux
