@@ -252,15 +252,23 @@ void ShortcutSelfTest::buildSteps()
     }, [this] { app.seek (3.1); });
 
     // Record follows the command's enablement: it acts only when a take may start.
+    // A machine without an audio input (headless CI) refuses the take with an
+    // alert: the shortcut still acted. Answer the alert like a user would
+    // (Escape, through the window), or it blocks every later key.
     keyStep (character ('r'), [this] {
-        if (recordingEnabled && ! app.studioHooks().isRecording())
+        refusedTake = recordingEnabled && used && ! app.studioHooks().isRecording() && app.alert().has_value();
+        if (recordingEnabled && ! app.studioHooks().isRecording() && ! refusedTake)
             fail ("Record shortcut inactive");
         if (! recordingEnabled && (used || app.studioHooks().isRecording()))
             fail ("Record shortcut acted while recording is blocked");
         if (app.studioHooks().isRecording())
             app.studioHooks().toggleRecording();
         app.stopPlayback(); // a take starts playback
+        if (refusedTake)
+            press (plain (juce::KeyPress::escapeKey));
     }, [this] { recordingEnabled = ! app.studioHooks().isRecordingBlocked(); });
+    steps.push_back ({ [this] { return ! refusedTake || ! app.alert().has_value(); }, {}, 0, 5'000,
+                       "Escape did not close the alert" });
 
     keyStep (command ('f', true), [this] {
         if (! app.focusMode())

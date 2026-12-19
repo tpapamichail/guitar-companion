@@ -96,6 +96,7 @@ private:
     float rate = 1;
     bool used = false;
     bool recordingEnabled = false;
+    bool refusedTake = false;
     int imports = 0;
     std::unique_ptr<juce::TextEditor> field;
     int listRow = -1;

@@ -18,6 +18,64 @@ using namespace gc::test;
 
 namespace
 {
+/** A message box that behaves like the app's AlertWindow for the keyboard: it
+    is modal (keys sent to the main window reach it, nothing behind it) and
+    Escape presses its last button. */
+class ModalAlerts final : public gui::Dialogs
+{
+public:
+    juce::Component* parent = nullptr;
+    int asked = 0;
+
+    void chooseAudioFiles (std::function<void (std::vector<juce::File>)>) override {}
+    void chooseSaveFile (const juce::String&, std::function<void (juce::File)>) override {}
+    void chooseFolder (const juce::String&, std::function<void (juce::File)>) override {}
+    void ask (const juce::String&, const juce::String&, const juce::StringArray& buttons, std::function<void (int)> done) override
+    {
+        ++asked;
+        box = std::make_unique<Box> (buttons.size() - 1, std::move (done));
+        box->setBounds (0, 0, 200, 100);
+        parent->addAndMakeVisible (*box);
+        box->enterModalState (true);
+    }
+
+private:
+    struct Box final : juce::Component
+    {
+        Box (int cancel, std::function<void (int)> callback) : cancelIndex (cancel), done (std::move (callback))
+        {
+            setWantsKeyboardFocus (true);
+        }
+        bool keyPressed (const juce::KeyPress& key) override
+        {
+            if (key == juce::KeyPress (juce::KeyPress::escapeKey) && isCurrentlyModal())
+            {
+                exitModalState (0);
+                setVisible (false);
+                done (cancelIndex);
+            }
+            return true; // modal: nothing behind it gets the key
+        }
+        int cancelIndex;
+        std::function<void (int)> done;
+    };
+    std::unique_ptr<Box> box;
+};
+
+/** A studio that may record but cannot open an input (a machine without one):
+    starting a take only reports the error. */
+struct NoInputStudio final : app::StudioHooks
+{
+    app::AppController* app = nullptr;
+    int attempts = 0;
+    bool isRecordingBlocked() const override { return false; }
+    void toggleRecording() override
+    {
+        ++attempts;
+        app->showAlert ({ "Cannot Record", "No audio input is available." });
+    }
+};
+
 struct SelfTestFixture
 {
     AppFixture fixture;
@@ -101,6 +159,27 @@ TEST_CASE ("The shortcut self-test fails when the fixture cannot be imported", "
     f.audio = f.fixture.root.child ("missing.wav");
     const auto failures = f.run();
     CHECK (failures == std::vector<std::string> { "Import failed" });
+}
+
+TEST_CASE ("The shortcut self-test answers a refused take and keeps going (no audio input)", "[gui][debug]")
+{
+    SelfTestFixture f;
+    NoInputStudio studio;
+    studio.app = &f.fixture.app();
+    f.fixture.app().setStudio (&studio);
+    ModalAlerts alerts;
+    f.window = std::make_unique<gui::MainWindow> (
+        f.registry, std::make_unique<gui::RootComponent> (f.fixture.app(), alerts), [] {});
+    alerts.parent = f.window->getContentComponent();
+    f.window->setVisible (true);
+
+    const auto failures = f.run();
+    CHECK_THAT (failures, Catch::Matchers::IsEmpty());
+    CHECK (studio.attempts == 1);
+    CHECK (alerts.asked == 1);
+    CHECK_FALSE (f.fixture.app().alert().has_value());
+    f.window.reset();
+    f.fixture.app().setStudio (nullptr);
 }
 
 TEST_CASE ("The shortcut report lists one failure per line", "[gui][debug]")
