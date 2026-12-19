@@ -32,13 +32,19 @@ set_target_properties(gc_resources PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 target_link_libraries(gc_ui PRIVATE gc_resources)
 
 # The application: Main.cpp only; everything else lives in gc_ui.
+# macOS Info.plist keys and their localisations: WP18 (packaging/macos, src/platform).
+file(READ "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in" _gc_info_plist)
+if(_gc_info_plist MATCHES ";")
+    message(FATAL_ERROR "packaging/macos/Info.plist.in must not contain ';' (CMake list separator)")
+endif()
 juce_add_gui_app(GuitarCompanion
+    PLIST_TO_MERGE "${_gc_info_plist}"
     PRODUCT_NAME "Guitar Companion"
     VERSION ${PROJECT_VERSION}
     COMPANY_NAME "Guitar Companion"
     BUNDLE_ID "app.guitarcompanion.GuitarCompanion"
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this computer.")
+    MICROPHONE_PERMISSION_TEXT "Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.")
 gc_target_defaults(GuitarCompanion)
 target_sources(GuitarCompanion PRIVATE src/Main.cpp)
 target_link_libraries(GuitarCompanion PRIVATE gc_ui)
@@ -64,3 +70,6 @@ add_subdirectory(src/mixer)
 # WP17: the guitar studio and the settings sections.
 add_subdirectory(src/studio)
 add_subdirectory(src/settings)
+
+# WP18: platform integration (settings import, microphone, window state).
+add_subdirectory(src/platform)

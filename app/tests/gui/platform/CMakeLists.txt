@@ -1,0 +1,13 @@
+# WP18: platform integration.
+target_sources(gc_tests PRIVATE
+    SwiftPreferencesTests.cpp
+    MicrophonePermissionTests.cpp
+    WindowStateKeeperTests.cpp
+    LegacyPluginTests.cpp)
+
+# The built bundle's Info.plist and InfoPlist.strings (macOS).
+if(APPLE)
+    target_sources(gc_tests PRIVATE InfoPlistTests.cpp)
+    add_dependencies(gc_tests GuitarCompanion)
+    target_compile_definitions(gc_tests PRIVATE GC_APP_BUNDLE="$<TARGET_BUNDLE_DIR:GuitarCompanion>")
+endif()
