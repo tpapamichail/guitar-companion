@@ -5,6 +5,7 @@
 #include "gc/gui/detail/ViewSlots.h"
 #include "gc/gui/library/Dialogs.h"
 #include "gc/gui/library/LibraryViews.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/support/Localization.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -174,7 +175,7 @@ private:
     app::AppController& app;
     Dialogs& dialogs;
     Uuid song;
-    juce::TextButton exportButton;
+    practice::IconButton exportButton { "detail.exportButton", practice::glyphs::share };
 };
 
 // MARK: Song info

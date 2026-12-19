@@ -1,4 +1,5 @@
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/detail/DetailViews.h"
 #include "gc/gui/focus/FocusMode.h"
 #include "gc/gui/practice/PracticeWidgets.h"
@@ -47,15 +48,16 @@ public:
     Content (SongDetail& owner, app::AppController& controller, const Uuid& songID) : detail (owner), focus (controller, songID)
     {
         favorite.setComponentID ("detail.favorite");
-        options.setComponentID ("detail.options");
         focus.setComponentID ("detail.focus");
-        options.setButtonText (juce::String::fromUTF8 ("•••"));
-        guitar.setBordered (true);
-        guitar.setTint (accentColourId);
-        guitar.setGlyphSize (18.0f);
-        title.setFont (juce::FontOptions (21.0f, juce::Font::bold));
-        subtitle.setFont (juce::FontOptions (13.5f));
-        for (auto* c : std::initializer_list<juce::Component*> { &artwork, &title, &subtitle, &favorite, &options, &guitar })
+        // "ellipsis.circle" with the chevron of .menuStyle(.borderlessButton).
+        options.setTint (accentColourId);
+        options.setGlyphSize (15.0f);
+        options.setMenuIndicator (practice::IconButton::MenuIndicator::chevron);
+        title.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
+        subtitle.setFont (Typography::font (TextStyle::body));
+        title.setBorderSize ({});
+        subtitle.setBorderSize ({});
+        for (auto* c : std::initializer_list<juce::Component*> { &artwork, &title, &subtitle, &favorite, &options })
             addAndMakeVisible (c);
         addChildComponent (focus);
     }
@@ -101,9 +103,7 @@ public:
     juce::Label title, subtitle;
     StarButton favorite;
     std::unique_ptr<ExportMenu> exportMenu;
-    juce::TextButton options;
-    /** Swift toolbar item "Guitar" (guitars): opens the guitar window. */
-    practice::IconButton guitar { "detail.guitar", Theme::guitarGlyph };
+    practice::IconButton options { "detail.options", practice::glyphs::ellipsisCircle };
     FocusModeButton focus; // WP16's toggle: hides itself unless the song is loaded or focus mode is on
     std::unique_ptr<SeparationSetup> setup;
     std::unique_ptr<SeparationProgress> progress;
@@ -118,12 +118,6 @@ SongDetail::SongDetail (app::AppController& controller, Dialogs& dialogsToUse, c
     content->favorite.onClick = [this] {
         if (const auto s = app.song (song))
             app.toggleFavorite (*s);
-    };
-    content->guitar.onClick = [this] {
-        if (slots.showGuitarWindow)
-            slots.showGuitarWindow();
-        else
-            app.setShowGuitarPanel (true);
     };
     content->options.onClick = [this] {
         optionsMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&content->options),
@@ -203,9 +197,6 @@ void SongDetail::relabel()
 {
     content->options.setTooltip (gc::tr ("Song options"));
     content->options.setTitle (gc::tr ("Song options")); // Swift accessibilityLabel
-    // Icon only, like a macOS toolbar item; the name is the accessible title.
-    content->guitar.setTitle (gc::tr ("Guitar"));
-    content->guitar.setTooltip (gc::tr ("Guitar input, tuner and effects"));
 }
 
 void SongDetail::update()
@@ -328,22 +319,26 @@ void SongDetail::layoutContent()
     const auto art = s && s->hasStems() ? 54 : 76;
     c.artwork.setBounds (x, y, art, art);
     auto right = x + width;
+    // Swift HStack(spacing: 12) of regular-size controls (24 pt).
     const auto place = [&] (juce::Component& component, int w) {
         if (! component.isVisible())
             return;
-        component.setBounds (right - w, y + (art - 28) / 2, w, 28);
-        right -= w + 8;
+        component.setBounds (right - w, y + (art - 24) / 2, w, 24);
+        right -= w + 12;
     };
     if (c.focus.isVisible())
         place (c.focus, c.focus.preferredWidth());
-    place (c.guitar, 40);
-    place (c.options, 40);
+    place (c.options, c.options.idealWidth());
     if (c.exportMenu != nullptr)
-        place (*c.exportMenu, juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), gc::tr ("Export")) + 32);
-    place (c.favorite, 28);
+        place (*c.exportMenu, c.exportMenu->getWidth());
+    place (c.favorite, 20);
+    // Title (title2 semibold) over the secondary line, 3 pt apart, centred on the artwork.
     const auto textX = x + art + 12;
-    c.title.setBounds (textX, y + art / 2 - 26, juce::jmax (40, right - textX), 28);
-    c.subtitle.setBounds (textX, y + art / 2 + 2, juce::jmax (40, right - textX), 20);
+    const auto titleHeight = juce::roundToInt (c.title.getFont().getHeight()) + 1;
+    const auto subtitleHeight = juce::roundToInt (c.subtitle.getFont().getHeight()) + 1;
+    const auto textTop = y + (art - titleHeight - 3 - subtitleHeight) / 2;
+    c.title.setBounds (textX, textTop, juce::jmax (40, right - textX), titleHeight);
+    c.subtitle.setBounds (textX, textTop + titleHeight + 3, juce::jmax (40, right - textX), subtitleHeight);
     y += art + spacing;
 
     for (auto* component : c.bodyComponents())

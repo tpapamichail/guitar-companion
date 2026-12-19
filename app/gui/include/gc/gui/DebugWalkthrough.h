@@ -98,7 +98,6 @@ private:
     bool levelingSeen = false;
     double timeBefore = 0;
     std::optional<double> takeStart;
-    std::optional<LoopRegion> takeLoop;
     std::optional<LoopRegion> savedLoop, lyricsLoop;
     juce::Component::SafePointer<juce::Component> guitarWindow, settingsWindow;
 };

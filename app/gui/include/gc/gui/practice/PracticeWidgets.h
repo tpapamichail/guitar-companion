@@ -5,6 +5,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 /* Small building blocks shared by the practice view, the mixer and the
@@ -33,6 +34,18 @@ namespace glyphs
     juce::Path note (juce::Rectangle<float> area);
     juce::Path microphone (juce::Rectangle<float> area);
     juce::Path dial (juce::Rectangle<float> area);
+    /** "square.and.arrow.up" (Export). */
+    juce::Path share (juce::Rectangle<float> area);
+    /** "ellipsis.circle" (song options). */
+    juce::Path ellipsisCircle (juce::Rectangle<float> area);
+    /** "arrow.up.left.and.arrow.down.right" (Focus Mode). */
+    juce::Path expand (juce::Rectangle<float> area);
+    /** "sidebar.left" (Show Library). */
+    juce::Path sidebar (juce::Rectangle<float> area);
+    /** "music.quarternote.3" (the key). */
+    juce::Path notes (juce::Rectangle<float> area);
+    /** "slider.vertical.3" (Mixer). */
+    juce::Path mixerSliders (juce::Rectangle<float> area);
 } // namespace glyphs
 
 /** System colours of the Swift views that do not change with the theme. */
@@ -48,6 +61,16 @@ class IconButton : public juce::Button
 public:
     using Glyph = std::function<juce::Path (juce::Rectangle<float>)>;
 
+    /** What a menu button shows after its content: nothing, the small chevron
+        of `.menuStyle(.borderlessButton)`, or the tinted chevron badge of a
+        bordered pull-down (`Menu` with `.bordered`). */
+    enum class MenuIndicator
+    {
+        none,
+        chevron,
+        badge
+    };
+
     IconButton (const juce::String& componentID, Glyph glyph);
 
     void setGlyph (Glyph glyph);
@@ -57,6 +80,9 @@ public:
     void setBordered (bool bordered);
     /** Theme colour of the glyph (default: primary text). */
     void setTint (ThemeColourIds colourId);
+    ThemeColourIds tintId() const { return tint; }
+    void setMenuIndicator (MenuIndicator indicator);
+    MenuIndicator menuIndicator() const { return indicator; }
     /** A fixed glyph colour (overrides the theme tint). */
     void setFixedTint (std::optional<juce::Colour> colour);
     void setGlyphSize (float size);
@@ -78,7 +104,30 @@ private:
     std::optional<juce::Colour> fixedTint;
     float glyphSize = 14.0f;
     bool glyphTrailing = false;
+    MenuIndicator indicator = MenuIndicator::none;
     juce::Font font { juce::FontOptions (13.0f) };
+};
+
+/** A macOS stepper (NSStepper, SwiftUI `Stepper`): a narrow capsule with an
+    up arrow over a down arrow. The arrows are buttons `<id>Up` / `<id>Down`
+    that call `onStep (+1 / -1)`. */
+class Stepper final : public juce::Component
+{
+public:
+    static constexpr int preferredWidth = 13;
+    static constexpr int preferredHeight = 22;
+
+    explicit Stepper (const juce::String& idPrefix);
+
+    std::function<void (int)> onStep;
+    juce::Button& upButton() { return *up; }
+    juce::Button& downButton() { return *down; }
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    std::unique_ptr<juce::Button> up, down;
 };
 
 /** Text width in whole points. */

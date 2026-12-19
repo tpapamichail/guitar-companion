@@ -44,8 +44,11 @@ public:
     ~FocusModeButton() override;
 
     void clicked() override;
-    /** Width that fits the current label. */
+    /** Width that fits the icon and the current label. */
     int preferredWidth() const;
+    /** Bordered, with "arrow.up.left.and.arrow.down.right" (or "sidebar.left"
+        in focus mode) before the label, like the SwiftUI Label. */
+    void paintButton (juce::Graphics&, bool isMouseOverButton, bool isButtonDown) override;
 
 private:
     void appControllerChanged() override;

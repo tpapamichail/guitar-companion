@@ -1,5 +1,6 @@
 #include "gc/gui/practice/PitchControl.h"
 
+#include "gc/gui/Typography.h"
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/support/Localization.h"
 
@@ -7,29 +8,23 @@ namespace gc::gui
 {
 namespace
 {
-const juce::Font bodyFont() { return juce::FontOptions (13.5f); }
-const juce::Font captionFont() { return juce::FontOptions (11.0f); }
-constexpr int stepperWidth = 2 * 26;
+juce::Font bodyFont() { return Typography::font (TextStyle::body); }
+juce::Font captionFont() { return Typography::font (TextStyle::caption); }
+constexpr int stepperWidth = practice::Stepper::preferredWidth;
 } // namespace
 
 PitchControl::PitchControl (app::AppController& controller) : app (controller), reset ("pitchReset", {})
 {
     setComponentID ("pitchControl");
-    reset.setTint (accentColourId);
+    reset.setTint (linkColourId); // .buttonStyle(.link)
     reset.setFont (bodyFont());
     reset.onClick = [this] { app.setPitch (0); };
     addChildComponent (reset);
 
-    down.setComponentID ("pitchDown");
-    up.setComponentID ("pitchUp");
-    down.setButtonText (juce::String::fromUTF8 ("−"));
-    up.setButtonText ("+");
-    down.setConnectedEdges (juce::Button::ConnectedOnRight);
-    up.setConnectedEdges (juce::Button::ConnectedOnLeft);
-    down.onClick = [this] { app.setPitch (juce::jmax (-12.0f, app.practice().pitchSemitones - 1.0f)); };
-    up.onClick = [this] { app.setPitch (juce::jmin (12.0f, app.practice().pitchSemitones + 1.0f)); };
-    addAndMakeVisible (down);
-    addAndMakeVisible (up);
+    stepper.onStep = [this] (int delta) {
+        app.setPitch (juce::jlimit (-12.0f, 12.0f, app.practice().pitchSemitones + static_cast<float> (delta)));
+    };
+    addAndMakeVisible (stepper);
     refresh();
 }
 
@@ -39,9 +34,9 @@ void PitchControl::refresh()
     value = practice::semitoneText (semitones);
     reset.setText (gc::tr ("Reset"));
     reset.setVisible (semitones != 0.0f);
-    down.setEnabled (semitones > -12.0f);
-    up.setEnabled (semitones < 12.0f);
-    for (auto* button : { &down, &up })
+    stepper.downButton().setEnabled (semitones > -12.0f);
+    stepper.upButton().setEnabled (semitones < 12.0f);
+    for (auto* button : { &stepper.downButton(), &stepper.upButton() })
         button->setTitle (gc::tr ("Transpose in semitones"));
     resized();
     repaint();
@@ -62,10 +57,9 @@ void PitchControl::resized()
     header.removeFromLeft (practice::textWidth (bodyFont(), gc::tr ("Transpose")) + 8 + practice::textWidth (bodyFont(), value) + 8);
     reset.setBounds (header.removeFromLeft (reset.idealWidth()));
     bounds.removeFromTop (4);
-    auto row = bounds.removeFromTop (22);
+    auto row = bounds.removeFromTop (practice::Stepper::preferredHeight);
     row.removeFromLeft (practice::textWidth (captionFont(), gc::tr ("Semitones")) + 8);
-    down.setBounds (row.removeFromLeft (stepperWidth / 2));
-    up.setBounds (row.removeFromLeft (stepperWidth / 2));
+    stepper.setBounds (row.removeFromLeft (stepperWidth));
 }
 
 void PitchControl::paint (juce::Graphics& g)
@@ -83,6 +77,6 @@ void PitchControl::paint (juce::Graphics& g)
     bounds.removeFromTop (4);
     g.setFont (captionFont());
     g.setColour (Theme::colour (*this, secondaryTextColourId));
-    g.drawText (gc::tr ("Semitones"), bounds.removeFromTop (22), juce::Justification::centredLeft, false);
+    g.drawText (gc::tr ("Semitones"), bounds.removeFromTop (practice::Stepper::preferredHeight), juce::Justification::centredLeft, false);
 }
 } // namespace gc::gui

@@ -124,6 +124,10 @@ TEST_CASE ("Palettes follow the macOS 27 semantic colours the Swift app shows", 
     CHECK (dark.content == juce::Colour (0xff1e1e1e));
     CHECK (light.panel == light.content);
     CHECK (dark.panel == dark.content);
+    // The detail column's backdrop: measured on the Swift window (composited,
+    // CGWindowListCreateImage) — light #f1f1f0 (active window), dark #28282b.
+    CHECK (light.window == juce::Colour (0xfff1f1f0));
+    CHECK (dark.window == juce::Colour (0xff28282b));
     // Unified toolbar band over the columns.
     CHECK (light.toolbar == juce::Colour (0xffececec));
     CHECK (dark.toolbar == juce::Colour (0xff323232));

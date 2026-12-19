@@ -1,5 +1,6 @@
 #include "gc/gui/practice/SpeedControl.h"
 
+#include "gc/gui/Typography.h"
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/support/Localization.h"
 
@@ -10,14 +11,14 @@ namespace gc::gui
 namespace
 {
 constexpr int sliderWidth = 220;
-const juce::Font bodyFont() { return juce::FontOptions (13.5f); }
-const juce::Font captionFont() { return juce::FontOptions (11.0f); }
+juce::Font bodyFont() { return Typography::font (TextStyle::body); }
+juce::Font captionFont() { return Typography::font (TextStyle::caption); }
 } // namespace
 
 SpeedControl::SpeedControl (app::AppController& controller) : app (controller), reset ("speedReset", {})
 {
     setComponentID ("speedControl");
-    reset.setTint (accentColourId);
+    reset.setTint (linkColourId); // .buttonStyle(.link)
     reset.setFont (bodyFont());
     reset.onClick = [this] { app.setRate (1); };
     addChildComponent (reset);

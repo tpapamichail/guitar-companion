@@ -3,6 +3,7 @@
 #include "../library/GuiTestSupport.h"
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/detail/DetailViews.h"
+#include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/gui/focus/FocusMode.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -445,28 +446,40 @@ TEST_CASE ("The detail header toggles favourite and focus mode", "[gui][detail]"
     CHECK (fixture.app().editingInfoID() == std::optional<Uuid> (song.id));
 }
 
-TEST_CASE ("The detail header has the Guitar button of the Swift toolbar", "[gui][detail]")
+TEST_CASE ("The detail header follows SongDetailView: no Guitar button, Export and options menus, focus with icon",
+           "[gui][detail]")
 {
     SharedLanguage english ("en");
     AppFixture fixture;
     const auto song = fixture.addSeparatedSong();
     fixture.app().selectSong (song.id);
+    fixture.app().loadPlayer (song);
+    fixture.executor.drain();
     FakeDialogs dialogs;
     gui::ViewSlots slots;
     gui::SongDetail detail (fixture.app(), dialogs, slots, song.id);
     detail.setSize (900, 600);
 
-    auto* guitar = findChild<juce::Button> (detail, "detail.guitar");
-    REQUIRE (guitar != nullptr);
-    CHECK (guitar->isVisible());
-    // A macOS toolbar item shows its icon only; the name is the accessible title.
-    CHECK (guitar->getButtonText().isEmpty());
-    CHECK (guitar->getWidth() == 40);
-    CHECK (guitar->getTitle() == "Guitar");
-    CHECK (guitar->getTooltip() == "Guitar input, tuner and effects");
+    // The Guitar item lives in the window toolbar only (RootComponent).
+    CHECK (findChild<juce::Component> (detail, "detail.guitar") == nullptr);
+    // Export: a bordered pull-down with the share icon and the tinted badge.
+    auto* exportButton = findChild<gui::practice::IconButton> (detail, "detail.exportButton");
+    REQUIRE (exportButton != nullptr);
+    CHECK (exportButton->text() == "Export");
+    CHECK (exportButton->menuIndicator() == gui::practice::IconButton::MenuIndicator::badge);
+    // Options: the borderless "ellipsis.circle" menu with its chevron, no text.
+    auto* options = findChild<gui::practice::IconButton> (detail, "detail.options");
+    REQUIRE (options != nullptr);
+    CHECK (options->text().isEmpty());
+    CHECK (options->menuIndicator() == gui::practice::IconButton::MenuIndicator::chevron);
+    CHECK (options->getTitle() == "Song options");
+    auto* focus = findChild<juce::Button> (detail, "detail.focus");
+    REQUIRE (focus != nullptr);
+    CHECK (focus->isVisible());
     auto* favorite = findChild<juce::Button> (detail, "detail.favorite");
     REQUIRE (favorite != nullptr);
-    CHECK_FALSE (guitar->getBounds().intersects (favorite->getBounds()));
-    guitar->onClick();
-    CHECK (fixture.app().showGuitarPanel());
+    // Left to right: favourite, Export, options, focus mode.
+    CHECK (favorite->getRight() <= exportButton->getParentComponent()->getX());
+    CHECK (exportButton->getParentComponent()->getRight() <= options->getX());
+    CHECK (options->getRight() <= focus->getX());
 }
