@@ -59,7 +59,7 @@ TEST_CASE ("ChannelStrip: mute, solo, volume and pan edit the mixer", "[gui][mix
     CHECK (solo.getToggleState());
 
     auto& volume = require<juce::Slider> (strip, "volume");
-    CHECK (volume.getMaximum() == MixerState::maxVolume);
+    CHECK_THAT (volume.getMaximum(), WithinAbs (MixerState::maxVolume, 1e-9));
     CHECK (strip.decibels() == "+0.0 dB");
     volume.setValue (0.5, juce::sendNotificationSync);
     CHECK_THAT ((*f.app().mixer())[StemKind::vocals].volume, WithinAbs (0.5, 1e-6));
@@ -70,12 +70,12 @@ TEST_CASE ("ChannelStrip: mute, solo, volume and pan edit the mixer", "[gui][mix
     CHECK (strip.decibels() == juce::String::fromUTF8 ("−∞ dB"));
 
     auto& pan = require<juce::Slider> (strip, "pan");
-    CHECK (pan.getMinimum() == -1.0);
+    CHECK_THAT (pan.getMinimum(), WithinAbs (-1.0, 1e-9));
     pan.setValue (-0.5, juce::sendNotificationSync);
     CHECK_THAT ((*f.app().mixer())[StemKind::vocals].pan, WithinAbs (-0.5, 1e-6));
 
     strip.updateMeter();
-    CHECK (strip.meterLevel() == 0.0f); // stopped
+    CHECK_THAT (strip.meterLevel(), WithinAbs (0, 1e-9)); // stopped
 }
 
 TEST_CASE ("Mixer: leveling switches only with a vocals stem", "[gui][mixer]")

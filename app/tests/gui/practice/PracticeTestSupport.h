@@ -18,10 +18,22 @@ struct LoadedSongFixture : AppFixture
 {
     Song song;
 
+    /** `shaped`: stems get a varying envelope (a realistic waveform for snapshots). */
     explicit LoadedSongFixture (std::vector<StemKind> kinds = { StemKind::vocals, StemKind::instrumental },
-                                double seconds = 6, std::optional<SongAnalysis> analysis = std::nullopt)
+                                double seconds = 6, std::optional<SongAnalysis> analysis = std::nullopt, bool shaped = false)
     {
         song = addSeparatedSong (kinds, "Practice Song", seconds);
+        if (shaped)
+            for (const auto& [kind, relative] : song.stems)
+            {
+                const auto tone = stemSignal (kind, 0.12f);
+                writeSignal (paths.songDirectory (song.id).getChildFile (relative), seconds, [tone] (int i) {
+                    const auto t = static_cast<float> (i) / 44100.0f;
+                    const auto phrase = 0.55f + 0.45f * std::sin (t * 1.3f) * std::sin (t * 0.37f + 0.6f);
+                    const auto beat = 0.75f + 0.25f * std::exp (-6.0f * std::fmod (t, 0.625f));
+                    return tone (i) * phrase * beat;
+                });
+            }
         if (analysis)
         {
             song.analysis = *analysis;

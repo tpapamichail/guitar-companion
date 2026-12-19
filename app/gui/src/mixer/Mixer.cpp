@@ -48,6 +48,7 @@ Mixer::Mixer (app::AppController& controller)
     mixButton.setBordered (true);
     mixButton.setGlyph ([] (juce::Rectangle<float> r) { return practice::glyphs::chevron (r.reduced (2.0f), true); });
     mixButton.setGlyphSize (12.0f);
+    mixButton.setGlyphTrailing (true);
     mixButton.setFont (juce::FontOptions (13.5f));
     mixButton.onClick = [this] {
         mixMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&mixButton));

@@ -299,6 +299,12 @@ void IconButton::setFixedTint (std::optional<juce::Colour> colour)
     repaint();
 }
 
+void IconButton::setGlyphTrailing (bool trailing)
+{
+    glyphTrailing = trailing;
+    repaint();
+}
+
 void IconButton::setGlyphSize (float size)
 {
     glyphSize = size;
@@ -340,9 +346,12 @@ void IconButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool is
     auto content = getLocalBounds().toFloat().withSizeKeepingCentre (contentWidth, static_cast<float> (getHeight()));
     if (glyph)
     {
-        const auto box = content.removeFromLeft (glyphWidth).withSizeKeepingCentre (glyphSize, glyphSize);
-        g.fillPath (glyph (box));
-        content.removeFromLeft (gap);
+        const auto slot = glyphTrailing ? content.removeFromRight (glyphWidth) : content.removeFromLeft (glyphWidth);
+        g.fillPath (glyph (slot.withSizeKeepingCentre (glyphSize, glyphSize)));
+        if (glyphTrailing)
+            content.removeFromRight (gap);
+        else
+            content.removeFromLeft (gap);
     }
     if (label.isNotEmpty())
     {

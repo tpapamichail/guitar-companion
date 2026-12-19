@@ -4,4 +4,5 @@ target_sources(gc_tests PRIVATE
     WaveformViewTests.cpp
     TempoKeyBarTests.cpp
     PracticeControlsTests.cpp
-    PracticeViewTests.cpp)
+    PracticeViewTests.cpp
+    PracticeSnapshotTests.cpp)

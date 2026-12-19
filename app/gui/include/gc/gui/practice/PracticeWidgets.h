@@ -60,6 +60,8 @@ public:
     /** A fixed glyph colour (overrides the theme tint). */
     void setFixedTint (std::optional<juce::Colour> colour);
     void setGlyphSize (float size);
+    /** Draw the glyph after the text (a menu's chevron). */
+    void setGlyphTrailing (bool trailing);
     void setFont (juce::Font font);
     /** Width that fits the glyph and the text. */
     int idealWidth() const;
@@ -72,6 +74,7 @@ private:
     ThemeColourIds tint = primaryTextColourId;
     std::optional<juce::Colour> fixedTint;
     float glyphSize = 14.0f;
+    bool glyphTrailing = false;
     juce::Font font { juce::FontOptions (13.0f) };
 };
 
