@@ -1,1 +1,1 @@
-target_sources(gc_core PRIVATE AudioSniffer.cpp Artwork.cpp)
+target_sources(gc_core PRIVATE AudioSniffer.cpp Artwork.cpp MetadataReader.cpp)
