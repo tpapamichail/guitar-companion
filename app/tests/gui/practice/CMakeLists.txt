@@ -1,2 +1,3 @@
 target_sources(gc_tests PRIVATE
-    PracticeFormatTests.cpp)
+    PracticeFormatTests.cpp
+    PracticeWidgetsTests.cpp)
