@@ -372,3 +372,8 @@ countries: gr cy
 "The plug-in is not installed or was not found by the last scan." = "Το πρόσθετο δεν είναι εγκατεστημένο ή δεν βρέθηκε στην τελευταία σάρωση."
 "The plug-in could not be loaded: {1}" = "Δεν ήταν δυνατή η φόρτωση του πρόσθετου: {1}"
 "The plug-in has no mono or stereo layout the guitar rig can use." = "Το πρόσθετο δεν έχει μονοφωνική ή στερεοφωνική διάταξη που μπορεί να χρησιμοποιήσει η κιθάρα."
+"Effect Plug-in" = "Πρόσθετο εφέ"
+"Scan for Plug-ins" = "Αναζήτηση πρόσθετων"
+"Scanning…" = "Αναζήτηση…"
+"Looking for effect plug-ins. This can take a while the first time." = "Αναζήτηση πρόσθετων εφέ. Την πρώτη φορά μπορεί να διαρκέσει λίγο."
+"No effect plug-ins found yet. Scan to find the VST3, AU and LV2 effects installed on this computer." = "Δεν βρέθηκαν ακόμη πρόσθετα εφέ. Κάντε αναζήτηση για να βρείτε τα εφέ VST3, AU και LV2 αυτού του υπολογιστή."
