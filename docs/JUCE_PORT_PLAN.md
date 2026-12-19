@@ -1304,7 +1304,84 @@ G9  WP21
   * Owns: `app/core/*/studio/**` (except RigSettings), `app/tests/studio/**`.
   * Size: ~2.2k lines.
 
-- [ ] **WP9 — Hosting: audio device, plug-ins**
+- [x] **WP9 — Hosting: audio device, plug-ins**
+  * Done (branch `feature/juce-port-wp9`). API (namespace `gc::hosting`):
+    `AudioHost(PlaybackEngine&, deviceTypes = platform)` — owns the `juce::AudioDeviceManager`
+    (`deviceManager()` for WP17's `AudioDeviceSelectorComponent`), a `RigChain` (`rig()`) and a `PluginSlot`
+    (`pluginSlot()`, installed as the rig's insert). `open(savedStateXml)` / `close()` / `stateXml()` (the
+    `audioDevice` setting), `setDeviceType`, `setOutputDevice`, `setInput(name, channel)` (empty = default
+    input; channel clamped), `setInputEnabled`, `setBufferSize` / `setSampleRate` (nearest offered),
+    `applyRigSettings` (effects + `inputDeviceName`/`inputChannel`/`bufferFrames`), `status()` (type, devices,
+    active input channel, rates/sizes, latencies), `latency()` (`monitoringSeconds()` = input + output + 2 ×
+    buffer + plug-in, Swift's formula; `inputSeconds()`), `setTunerEnabled` + `pollTuner()` (UI timer),
+    `captureClock()`, `takeAlignment(userCorrection)` → `optional<TakeAlignment>` (nullopt while stopped),
+    `attachRecorder(shared_ptr<TakeRecorder>)` / `detachRecorder()` (returns it once the audio thread is done:
+    then call `finish()`), `makeSessionInput()` (a `studio::SessionInput`: start = input + tuner on, stop = both
+    off + recorder detached). `DeviceList::{inputs, input(name), defaultInputName}` + `InputDevice{typeName,
+    name, inputChannels, channelLabels()}`. `PluginCatalog(cacheFile, scannerExe = this executable)`:
+    `formats()`, `scan(format, searchPath, progress, shouldContinue)` (background thread), `scanFile`,
+    `effects()`, `blacklist()`/`clearBlacklist()`, `reference(desc)` ↔ `find(PluginReference)`,
+    `audioUnitTriple(desc)` ↔ `find(AudioUnitTriple)` (Swift `plugin` setting), `createInstance` (message
+    thread), `formatManager()`/`knownPlugins()` for a `PluginListComponent`. `PluginSlot`: `load(instance)`
+    (stereo, else mono, else mono→stereo layout; false if none), `clear()`, `instance()` (editor:
+    `createEditorIfNeeded()`), `latencySamples()`. `PluginScanProcess::{runChild(args), scan(...)}` and
+    `OutOfProcessScanner` (a `KnownPluginList::CustomScanner`). `AudioThreadHandoff<T>`: the swap primitive.
+  * Design: one callback (decision 21 re-decided): per chunk (≤ prepared block) the capture clock is
+    `player.renderClock()` read *before* `player.render`, so the input block and the output rendered in the
+    same callback share one sample (tested: a clock read after rendering is off by one block); the rig
+    processes input channel 0 (exactly one device input channel is opened: the chosen one), the monitor is
+    added to the player's stereo output (mono outputs get the average, extra channels silence), capture goes
+    to the recorder, dry goes through an `AbstractFifo` (2^18 samples, allocated once; overflow drops) to a
+    `TunerStream` rebuilt on the message thread when the rate changes. `audioDeviceAboutToStart` prepares the
+    player (`prepareToPlay` + `setDeviceLatencyFrames(output latency)`, tested through the audible clock) and
+    the rig (which prepares the slot); `audioDeviceStopped` releases the player, which keeps its position.
+    The input stays closed until `setInputEnabled(true)` (privacy, and the player works without any input);
+    enabling it restarts the device (position kept, tested). Swaps (plug-in instance, recorder) go through
+    `AudioThreadHandoff`: the audio thread counts blocks entered/exited around one atomic load; `exchange`
+    publishes, then waits (≤ one block, 2 s timeout → parked, freed with the handoff) until every block that
+    started before the swap finished, so old instances die on the message thread and never under a running
+    block. The slot calls `processBlock` under a *try*-lock of the plug-in's callback lock (dry signal when
+    busy, silence while suspended).
+  * **Clock drift (decision 21):** with separate physical input and output devices JUCE drives both from one
+    callback without resampling; long takes drift with the two clocks and the device may glitch. Documented in
+    `AudioHost.h`; recommend one interface (§6 #7). No drift compensation.
+  * Red/green: against stubs 20 of 25 runnable cases failed (then a stub crashed the run); the handoff
+    tests were red against an `exchange` that does not wait (3 failures, incl. the concurrent-swap probe).
+    Mutations caught: device latency not passed to the player (audible clock test), capture clock read after
+    rendering (take test: 768 vs 640). Full suite `test cases: 672 | 671 passed | 1 skipped` (skip = worker
+    test under `SKIP_PYTHON=1`), `swift-compat: all checks passed`; `[hosting]` 10× in random order green
+    (37 cases, ~5 s; the child-process scans dominate).
+  * Tests: `AudioHostTests.cpp` (no-input playback, rig mixed into the output, channel choice/clamp/monitoring,
+    device restart keeps the position, buffer sizes snap, latency figures, take alignment, takes stamped with
+    the capture clock, tuner off the audio thread, plug-in loaded while running, state save/restore, rig
+    settings, session input, audible clock includes device latency) driven through the real
+    `AudioDeviceManager` by `TestAudioDevice.h` (a manual `AudioIODeviceType`: one output, inputs "GC Test
+    Input" 2 ch / "GC Test Mic" 1 ch, latencies 32/64, rates 44.1/48 k, sizes 64–512; `pump()` runs callbacks
+    synchronously), `AudioDevicesTests.cpp` (Swift port; the real-device case SKIPs without inputs),
+    `PluginSlotTests.cpp`, `PluginCatalogTests.cpp`, `AudioThreadHandoffTests.cpp`, `GuitarRigPluginTests.cpp`
+    (`insertsAnAudioUnitPlugin`: AULowpass at 500 Hz < −20 dB at 8 kHz on macOS; gc_test_plugin −6.02 dB
+    everywhere). `gc_plugin_scan_helper` (tests only) stands in for the app as the scanner and crashes/hangs on
+    identifiers containing `crash-me`/`hang-me`.
+  * Deviations: the scan command line has a 4th argument, the result file (`--gc-scan-plugin <format> <id>
+    <result.xml>`), so plug-ins printing to stdout cannot corrupt the result. "Latency figure" = reported
+    device/plug-in latencies (Swift's `monitoringLatency`), not a loopback measurement. Readers of
+    `AudioThreadHandoff` must not overlap (one audio thread). No AUv3 / async-only plug-ins
+    (`PluginDirectoryScanner` without async instantiation; the child scans synchronously). Plug-ins still run
+    in process (§6 #8). Real-device behaviour (CoreAudio/WASAPI/ALSA latencies, aggregate devices) is
+    untested in CI.
+  * **For WP13/WP17:** the app must handle the scan command before anything else:
+    `GuitarCompanionApplication::moreThanOneInstanceAllowed()` currently returns false — a scan child would be
+    forwarded to the running app and quit; return true (at least when the command line contains
+    `PluginScanProcess::flag`), and in `initialise` call `PluginScanProcess::runChild(getCommandLineParameterArray())`;
+    when it returns a code, `setApplicationReturnValue(code); quit();` without creating windows. Create the
+    `AudioHost` after the `PlaybackEngine` and destroy it first; call `open(settings.audioDevice)` and save
+    `stateXml()` back; call `pollTuner()` and `player.dispatchNotifications()` from the UI timer; run
+    `PluginCatalog::scan` on a background thread; create instances with `createInstance` on the message thread
+    and `pluginSlot().load(...)`; persist `PluginCatalog::reference(desc)` as `pluginID` (and look up the Swift
+    `plugin` triple with `find(AudioUnitTriple)` on macOS). StudioController: `InputSession` with
+    `makeSessionInput()`, `takeAlignment(latencyNudgeMS / 1000)` at record start, `attachRecorder` /
+    `detachRecorder` → `finish()` → `TakeRenderer`. Open the device at the song's rate (`setSampleRate`) to keep
+    unity playback bit-exact.
   * Goal: real-time I/O and third-party effects.
   * Inputs: decision 21 re-decision; `Studio/{GuitarRig(plug-in/device),AudioDevices}.swift`.
   * Deliverables: `hosting/{AudioHost,DeviceList,PluginCatalog,PluginSlot,PluginScanProcess}.*`.
