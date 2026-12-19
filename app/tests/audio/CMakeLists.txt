@@ -6,3 +6,5 @@ target_sources(gc_tests PRIVATE BackingStabilizerTests.cpp VocalLevelerTests.cpp
 gc_tests_exact_float_compare(BackingStabilizerTests.cpp VocalLevelerTests.cpp WaveformTests.cpp)
 target_sources(gc_tests PRIVATE MultitrackPlayerTests.cpp PracticeTransportTests.cpp RealtimeClockTests.cpp)
 gc_tests_exact_float_compare(MultitrackPlayerTests.cpp PracticeTransportTests.cpp RealtimeClockTests.cpp)
+target_sources(gc_tests PRIVATE MetronomeTests.cpp PracticeTransportRateTests.cpp TakePlaybackTests.cpp)
+gc_tests_exact_float_compare(MetronomeTests.cpp PracticeTransportRateTests.cpp TakePlaybackTests.cpp)

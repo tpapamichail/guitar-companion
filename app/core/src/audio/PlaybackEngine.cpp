@@ -612,3 +612,22 @@ void PlaybackEngine::publishState() noexcept
 }
 } // namespace gc::audio
 GC_END_EXACT_FLOAT_COMPARE
+
+// WP5b stubs
+namespace gc::audio
+{
+void PlaybackEngine::setRate (float) {}
+void PlaybackEngine::setPitchSemitones (float) {}
+void PlaybackEngine::setClickTrack (const std::optional<juce::File>&) {}
+void PlaybackEngine::setMetronomeEnabled (bool) {}
+void PlaybackEngine::setClickVolume (float) {}
+void PlaybackEngine::setCountIn (const std::optional<CountIn>&) {}
+void PlaybackEngine::setTakes (const std::map<Uuid, juce::File>&) {}
+void PlaybackEngine::setTakeVolumes (const std::map<Uuid, float>&) {}
+std::optional<MetronomeBeat> PlaybackEngine::metronomeBeat (const SongAnalysis&) const { return std::nullopt; }
+ChordGuide PlaybackEngine::chordGuide (const SongAnalysis&, int) const { return {}; }
+std::optional<std::size_t> PlaybackEngine::lyricIndex (const std::vector<Lyrics::Line>&) const { return std::nullopt; }
+std::optional<double> PlaybackEngine::songTime (juce::int64) const { return std::nullopt; }
+juce::int64 PlaybackEngine::renderClock() const { return 0; }
+void PlaybackEngine::setDeviceLatencyFrames (int) {}
+} // namespace gc::audio

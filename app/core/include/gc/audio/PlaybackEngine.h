@@ -1,11 +1,16 @@
 #pragma once
 
+#include "gc/analysis/ChordGuide.h"
+#include "gc/analysis/CountIn.h"
+#include "gc/analysis/Lyrics.h"
+#include "gc/analysis/MetronomeBeat.h"
 #include "gc/audio/Lane.h"
 #include "gc/audio/Limiter.h"
 #include "gc/audio/StemMeter.h"
 #include "gc/domain/LoopRegion.h"
 #include "gc/domain/MixerState.h"
 #include "gc/domain/StemKind.h"
+#include "gc/support/Uuid.h"
 #include "gc/support/Warnings.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -164,6 +169,58 @@ public:
     /** The song frame the next rendered block starts from (wrapped into the loop). */
     juce::int64 currentFrame() const;
 
+    // MARK: Speed and pitch
+
+    /** Playback speed (1 = original) without changing pitch, clamped to
+        MultitrackPlayerLimits (0.5…1.5). Applies smoothly while playing. */
+    void setRate (float rate);
+    float rate() const noexcept { return playbackRate; }
+    /** Transposition in semitones without changing tempo, clamped to ±12. */
+    void setPitchSemitones (float semitones);
+    float pitchSemitones() const noexcept { return transposition; }
+
+    // MARK: Metronome and count-in
+
+    /** Adds (or with nullopt removes) a click track lane the length of the stems.
+        Setting the file that is already playing changes nothing (a count-in keeps going).
+        @throws PlayerError (mismatchedStems) when it does not match the stems. */
+    void setClickTrack (const std::optional<juce::File>& file);
+    void setMetronomeEnabled (bool enabled);
+    bool metronomeEnabled() const noexcept { return metronomeOn; }
+    /** Gain of the click lane (while the metronome is on) and of the count-in. */
+    void setClickVolume (float volume);
+    float clickVolume() const noexcept { return clickGain; }
+    /** Beats counted in before playback starts (nullopt = none). play() schedules
+        `countIn.starting(start time)`, so a beat map gives the loop-entry tempo. */
+    void setCountIn (const std::optional<CountIn>& countIn);
+    const std::optional<CountIn>& countIn() const noexcept { return countInSetting; }
+
+    // MARK: Takes
+
+    /** Replaces the recorded takes (song-length files played as lanes, decision 22).
+        @throws PlayerError (mismatchedStems) when a file does not match the stems'
+        length and rate; the previous takes stay then. */
+    void setTakes (const std::map<Uuid, juce::File>& takes);
+    /** Per-take gain (0 mutes). Takes without an entry play at 1. */
+    void setTakeVolumes (const std::map<Uuid, float>& volumes);
+
+    // MARK: Audible clock
+
+    /** The click lit for what is heard now: a count-in beat, or the song's grid while
+        the metronome is on; nullopt when stopped. */
+    std::optional<MetronomeBeat> metronomeBeat (const SongAnalysis& analysis) const;
+    /** The chord guide for what is heard now, including a running count-in. */
+    ChordGuide chordGuide (const SongAnalysis& analysis, int transpose) const;
+    /** The lyric row heard now (seek positions round like seek()). */
+    std::optional<std::size_t> lyricIndex (const std::vector<Lyrics::Line>& rows) const;
+    /** Song time (s) rendered at output sample `renderSample` of the render clock;
+        negative during a count-in, not wrapped for loops, nullopt when stopped. */
+    std::optional<double> songTime (juce::int64 renderSample) const;
+    /** Frames render() has produced since construction (the render clock). */
+    juce::int64 renderClock() const;
+    /** Output latency of the device in device frames (set by the audio host). */
+    void setDeviceLatencyFrames (int frames);
+
     /** Called from dispatchNotifications() when playback reached the end of the song. */
     std::function<void()> onPlaybackFinished;
     /** Delivers notifications from the render thread (call from a message-thread timer). */
@@ -247,6 +304,10 @@ private:
     std::map<StemKind, std::shared_ptr<StemMeter>> meters;
     MixerState mixerState;
     std::optional<LoopRegion> loopRegion;
+    float playbackRate = 1, transposition = 0;
+    bool metronomeOn = false;
+    float clickGain = 0.8f;
+    std::optional<CountIn> countInSetting;
     double songRate = 44100;
     juce::int64 songLength = 0;
     std::unique_ptr<detail::Graph> latestGraph;
