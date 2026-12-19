@@ -15,7 +15,7 @@ class AppController;
 namespace gc::gui
 {
 /** Mount points for views that other packages build (WP15 practice, mixer and
-    transport; WP16 practice display, statistics and lyrics editor; WP17 takes,
+    transport; WP16 statistics and lyrics editor; WP17 takes,
     guitar and settings windows). The library shell (RootComponent, SongDetail)
     asks these factories for the components and shows a placeholder for every
     empty one, so a package plugs in by setting one field in
@@ -35,11 +35,9 @@ struct ViewSlots
     /** A component that follows the controller's state on its own. */
     using AppView = std::function<std::unique_ptr<juce::Component> (app::AppController&)>;
 
-    /** WP16: chord guide / lyrics reader / songbook (Swift `PracticeDisplayView`),
-        shown at the top of a loaded song, above the practice view. */
-    SongView practiceDisplay;
-    /** WP15: waveform, chord lane, tempo/key bar, loops, speed and pitch
-        (Swift `PracticeView` without its display). */
+    /** WP15: quick mixes, waveform, chord lane, tempo/key bar, loops, speed and
+        pitch (Swift `PracticeView`), with WP16's practice display (chord guide /
+        lyrics reader / songbook) mounted inside it. */
     SongView practice;
     /** WP15: the mixer (Swift `MixerView`). */
     SongView mixer;

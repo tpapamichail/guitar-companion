@@ -11,7 +11,7 @@ namespace
 {
     constexpr int padding = 18;
     constexpr int spacing = 14;
-    const char* const slotOrder[] = { "practiceDisplay", "practice", "mixer", "takes" };
+    const char* const slotOrder[] = { "practice", "mixer", "takes" };
 
     juce::String str (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 
@@ -43,7 +43,7 @@ namespace
 class SongDetail::Content final : public juce::Component, private juce::ComponentListener
 {
 public:
-    Content (SongDetail& owner, app::AppController& app, const Uuid& song) : detail (owner), focus (app, song)
+    Content (SongDetail& owner, app::AppController& controller, const Uuid& songID) : detail (owner), focus (controller, songID)
     {
         favorite.setComponentID ("detail.favorite");
         options.setComponentID ("detail.options");
@@ -281,7 +281,6 @@ void SongDetail::rebuildBody()
                 c.setup = std::make_unique<SeparationSetup> (app, song, [this] { setReseparating (false); });
                 c.setup->setComponentID ("detail.setup");
             }
-            c.slots["practiceDisplay"] = makeSlot (slots.practiceDisplay, app, song, "practiceDisplay", 230);
             c.slots["practice"] = makeSlot (slots.practice, app, song, "practice", 260);
             c.slots["mixer"] = makeSlot (slots.mixer, app, song, "mixer", 220);
             c.slots["takes"] = makeSlot (slots.takes, app, song, "takes", 120);

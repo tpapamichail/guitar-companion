@@ -175,7 +175,14 @@ TEST_CASE ("Asking for the guitar panel opens the guitar window once", "[gui][li
     gui::RootComponent root (fixture.app(), dialogs, slots);
     fixture.app().setShowGuitarPanel (true);
     CHECK (opened == 1);
-    CHECK_FALSE (fixture.app().showGuitarPanel());
+    // The flag stays on: the studio runtime shows the window while it is set
+    // (closing the window clears it). Other changes do not open it again.
+    CHECK (fixture.app().showGuitarPanel());
+    fixture.app().setFocusMode (true);
+    CHECK (opened == 1);
+    fixture.app().setShowGuitarPanel (false);
+    fixture.app().setShowGuitarPanel (true);
+    CHECK (opened == 2);
 }
 
 TEST_CASE ("The web import sheet needs the tools, the permission and a valid address", "[gui][library]")

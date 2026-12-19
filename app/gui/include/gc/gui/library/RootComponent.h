@@ -136,6 +136,6 @@ private:
     juce::String detailKey;
     SheetKind sheetKind = SheetKind::none;
     std::optional<Uuid> shownSong, lastSelection;
-    bool focus = false, alertShown = false;
+    bool focus = false, alertShown = false, guitarPanel = false;
 };
 } // namespace gc::gui

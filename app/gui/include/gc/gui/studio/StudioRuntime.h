@@ -58,6 +58,8 @@ public:
     /** Error from opening the audio device (empty when it opened). */
     const juce::String& deviceError() const { return openError; }
 
+    /** Sets the app's guitar panel flag and brings the guitar window to the front. */
+    void showGuitarWindow();
     /** The guitar window, or nullptr while it is hidden. */
     GuitarWindow* guitarWindow() const { return guitar.get(); }
     /** Opens the inserted plug-in's editor (no-op without a plug-in). */

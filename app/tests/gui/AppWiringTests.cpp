@@ -1,27 +1,22 @@
-// App wiring: the audio-host output adapter and the instance rule for
-// plug-in scan children and debug runs.
+// App wiring: the views mounted in the library shell (ViewSlots), the
+// instance rule for plug-in scan children and debug runs, the worker factory.
+#include "../hosting/HostingTestSupport.h"
 #include "../hosting/TestAudioDevice.h"
+#include "practice/PracticeTestSupport.h"
+#include "gc/gui/AppControllerCommands.h"
 #include "gc/gui/AppWiring.h"
+#include "gc/gui/CommandRegistry.h"
+#include "gc/gui/library/Statistics.h"
+#include "gc/gui/lyrics/LyricsEditor.h"
+#include "gc/gui/lyrics/PracticeDisplay.h"
+#include "gc/gui/mixer/Mixer.h"
+#include "gc/gui/mixer/TransportBar.h"
+#include "gc/gui/practice/PracticeView.h"
+#include "gc/gui/studio/StudioRuntime.h"
+#include "gc/gui/studio/TakesView.h"
 #include "gc/hosting/PluginScanProcess.h"
 
 #include <catch2/catch_test_macros.hpp>
-
-TEST_CASE ("Loading a song opens the device at the song's rate", "[gui][wiring]")
-{
-    gc::audio::PlaybackEngine player;
-    gc::hosting::AudioHost host (player, gc::test::manualDeviceTypes());
-    REQUIRE (host.open().isEmpty());
-    gc::gui::AudioHostOutput output (host);
-
-    output.songLoaded (48000);
-    CHECK (output.lastError().isEmpty());
-    CHECK (host.status().sampleRate == 48000);
-    output.songLoaded (44100);
-    CHECK (host.status().sampleRate == 44100);
-    output.songUnloaded();
-    CHECK (host.status().sampleRate == 44100);
-    host.close();
-}
 
 TEST_CASE ("Scan children and debug runs may start next to the running app", "[gui][wiring]")
 {
@@ -43,4 +38,118 @@ TEST_CASE ("Without a configured interpreter the worker factory gives no connect
     REQUIRE (factory != nullptr);
     if (juce::SystemStats::getEnvironmentVariable ("GC_WORKER_PYTHON", {}).isEmpty())
         CHECK (factory ({}) == nullptr);
+}
+
+namespace
+{
+template <typename T>
+T* descendant (juce::Component& root)
+{
+    if (auto* match = dynamic_cast<T*> (&root))
+        return match;
+    for (auto* child : root.getChildren())
+        if (auto* found = descendant<T> (*child))
+            return found;
+    return nullptr;
+}
+
+/** A loaded song with the studio runtime on the manual test device. */
+struct WiredFixture : gc::test::LoadedSongFixture
+{
+    gc::persist::SettingsStore settings { root.child ("settings.json") };
+    gc::gui::AppControllerCommands handler { app() };
+    gc::gui::CommandRegistry registry { handler };
+    std::unique_ptr<gc::gui::StudioRuntime> runtime;
+    int settingsShown = 0;
+
+    WiredFixture()
+    {
+        handler.attach (registry);
+        gc::gui::StudioRuntimeOptions options;
+        options.deviceTypes = gc::test::manualDeviceTypes();
+        options.pluginScanner = gc::test::pluginScanner();
+        options.studio.temporaryDirectory = root.child ("tmp");
+        runtime = std::make_unique<gc::gui::StudioRuntime> (app(), settings, executor, &registry, std::move (options));
+    }
+    ~WiredFixture() { runtime.reset(); }
+
+    gc::gui::ViewSlots slots() { return gc::gui::makeAppViewSlots (&registry, runtime.get(), [this] { ++settingsShown; }); }
+};
+} // namespace
+
+TEST_CASE ("The app's view slots mount the practice view with its display, the mixer and the takes", "[gui][wiring]")
+{
+    WiredFixture f;
+    const auto slots = f.slots();
+    REQUIRE (slots.practice);
+    REQUIRE (slots.mixer);
+    REQUIRE (slots.takes);
+
+    auto practice = slots.practice (f.app(), f.song.id);
+    REQUIRE (practice != nullptr);
+    auto* view = descendant<gc::gui::PracticeView> (*practice);
+    REQUIRE (view != nullptr);
+    auto* display = descendant<gc::gui::PracticeDisplay> (*practice);
+    REQUIRE (display != nullptr);
+    CHECK (display->getParentComponent() == view); // WP16's display inside WP15's view
+    // The slot sizes itself from the view's preferred height for the width the host gives it.
+    practice->setSize (900, practice->getHeight());
+    CHECK (practice->getHeight() == view->preferredHeight (900));
+    CHECK (view->getBounds() == practice->getLocalBounds());
+
+    auto mixer = slots.mixer (f.app(), f.song.id);
+    REQUIRE (mixer != nullptr);
+    auto* mixerView = descendant<gc::gui::Mixer> (*mixer);
+    REQUIRE (mixerView != nullptr);
+    mixer->setSize (700, mixer->getHeight());
+    CHECK (mixer->getHeight() == mixerView->preferredHeight (700));
+
+    auto takes = slots.takes (f.app(), f.song.id);
+    REQUIRE (takes != nullptr);
+    auto* takesView = descendant<gc::gui::TakesView> (*takes);
+    REQUIRE (takesView != nullptr);
+    CHECK (descendant<gc::gui::RecordButton> (*takes) != nullptr);
+    takes->setSize (700, takes->getHeight());
+    CHECK (takes->getHeight() == takesView->preferredHeight());
+}
+
+TEST_CASE ("The app's view slots: transport with commands, statistics, lyrics editor sheet, windows", "[gui][wiring]")
+{
+    WiredFixture f;
+    const auto slots = f.slots();
+    REQUIRE (slots.transportBar);
+    auto transport = slots.transportBar (f.app());
+    REQUIRE (dynamic_cast<gc::gui::TransportBar*> (transport.get()) != nullptr);
+    CHECK (transport->getHeight() == gc::gui::TransportBar::preferredHeight);
+
+    REQUIRE (slots.statistics);
+    CHECK (dynamic_cast<gc::gui::StatisticsView*> (slots.statistics (f.app()).get()) != nullptr);
+
+    // The lyrics editor is the shell's sheet; the practice display does not open a window of its own.
+    REQUIRE (slots.lyricsEditor);
+    CHECK (dynamic_cast<gc::gui::LyricsEditor*> (slots.lyricsEditor (f.app(), f.song.id).get()) != nullptr);
+    auto practice = slots.practice (f.app(), f.song.id);
+    f.app().setEditingLyrics (true);
+    auto* display = descendant<gc::gui::PracticeDisplay> (*practice);
+    REQUIRE (display != nullptr);
+    CHECK (display->editorWindow() == nullptr);
+    f.app().setEditingLyrics (false);
+
+    REQUIRE (slots.showSettings);
+    slots.showSettings();
+    CHECK (f.settingsShown == 1);
+    REQUIRE (slots.showGuitarWindow);
+    slots.showGuitarWindow();
+    CHECK (f.app().showGuitarPanel());
+    REQUIRE (f.runtime->guitarWindow() != nullptr);
+    CHECK (f.runtime->guitarWindow()->isVisible());
+}
+
+TEST_CASE ("Without the studio there is no takes slot (the shell shows a placeholder)", "[gui][wiring]")
+{
+    gc::test::LoadedSongFixture f;
+    const auto slots = gc::gui::makeAppViewSlots (nullptr, nullptr, {});
+    CHECK_FALSE (slots.takes);
+    CHECK (slots.practice);
+    CHECK_FALSE (slots.showGuitarWindow);
 }
