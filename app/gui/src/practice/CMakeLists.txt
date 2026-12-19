@@ -10,4 +10,5 @@ target_sources(gc_ui PRIVATE
     PitchControl.cpp
     SavedLoops.cpp
     LoopControls.cpp
-    QuickMixBar.cpp)
+    QuickMixBar.cpp
+    PracticeView.cpp)
