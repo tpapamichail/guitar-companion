@@ -41,3 +41,10 @@ target_link_libraries(GuitarCompanion PRIVATE gc_ui)
 target_compile_definitions(GuitarCompanion PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:GuitarCompanion,JUCE_VERSION>")
+
+# WP16: chord guide, lyrics, focus mode and statistics.
+target_sources(gc_ui PRIVATE
+    src/practice/FretDiagram.cpp
+    src/practice/ChordGuide.cpp
+    src/lyrics/LocalizedNumber.cpp
+    src/focus/FocusMode.cpp)
