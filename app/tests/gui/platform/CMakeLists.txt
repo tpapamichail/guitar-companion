@@ -3,7 +3,8 @@ target_sources(gc_tests PRIVATE
     SwiftPreferencesTests.cpp
     MicrophonePermissionTests.cpp
     WindowStateKeeperTests.cpp
-    LegacyPluginTests.cpp)
+    LegacyPluginTests.cpp
+    WindowChromeTests.cpp)
 
 # The built bundle's Info.plist and InfoPlist.strings (macOS).
 if(APPLE)
