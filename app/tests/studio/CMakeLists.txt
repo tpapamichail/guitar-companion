@@ -1,0 +1,2 @@
+target_sources(gc_tests PRIVATE RigSettingsTests.cpp)
+gc_tests_exact_float_compare(RigSettingsTests.cpp)

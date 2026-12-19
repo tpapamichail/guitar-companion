@@ -1,0 +1,27 @@
+{
+  "bass": 1.0,
+  "bufferFrames": 256,
+  "delayFeedback": 0.3,
+  "delayMix": 0.0,
+  "delayTime": 0.35,
+  "drive": 0.45,
+  "inputChannel": 1,
+  "inputDeviceName": "Scarlett 2i2",
+  "inputDeviceUID": "AppleUSBAudioEngine:Focusrite:1",
+  "inputGainDB": -3.5,
+  "latencyNudgeMS": 12.25,
+  "mid": 3.0,
+  "monitoring": false,
+  "outputVolume": 0.8,
+  "plugin": {
+    "manufacturer": 1147497839,
+    "subtype": 1633837924,
+    "type": 1635083896
+  },
+  "pluginID": {
+    "format": "AudioUnit",
+    "identifier": "AudioUnit:Effects/aufx,abcd,Demo"
+  },
+  "reverbMix": 0.12,
+  "treble": 0.0
+}

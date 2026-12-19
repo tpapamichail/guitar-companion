@@ -1,0 +1,16 @@
+{
+  "bass": 0.0,
+  "bufferFrames": 128,
+  "delayFeedback": 0.35,
+  "delayMix": 0.25,
+  "delayTime": 0.38,
+  "drive": 0.8,
+  "inputChannel": 0,
+  "inputGainDB": 0.0,
+  "latencyNudgeMS": 0.0,
+  "mid": 4.0,
+  "monitoring": true,
+  "outputVolume": 0.8,
+  "reverbMix": 0.2,
+  "treble": 1.0
+}
