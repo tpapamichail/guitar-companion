@@ -186,7 +186,8 @@ set(_gc_taglib_dirs taglib taglib/toolkit taglib/mpeg taglib/mpeg/id3v1 taglib/m
 set(_gc_taglib_include "${CMAKE_BINARY_DIR}/gc_taglib_include")
 file(MAKE_DIRECTORY "${_gc_taglib_include}/taglib")
 foreach(_dir IN LISTS _gc_taglib_dirs)
-    file(GLOB _headers "${taglib_SOURCE_DIR}/${_dir}/*.h")
+    # Templates (tlist.tcc, tmap.tcc) are included by the headers, as in the install.
+    file(GLOB _headers "${taglib_SOURCE_DIR}/${_dir}/*.h" "${taglib_SOURCE_DIR}/${_dir}/*.tcc")
     foreach(_header IN LISTS _headers)
         get_filename_component(_name "${_header}" NAME)
         configure_file("${_header}" "${_gc_taglib_include}/taglib/${_name}" COPYONLY)
