@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the Info.plist juce_add_gui_app writes (PLIST_TO_MERGE in
+     app/gui/CMakeLists.txt). Same keys as the Swift app's scripts/build-app.sh.
+     The localised usage text is in <lang>.lproj/InfoPlist.strings.
+     No semicolons in this file: CMake would split the text into a list. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>el</string></array>
+  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>NSSupportsAutomaticTermination</key><false/>
+  <key>NSMicrophoneUsageDescription</key><string>Guitar Companion listens to your guitar input for the tuner, monitoring and recording takes. Audio stays on this Mac.</string>
+</dict>
+</plist>
