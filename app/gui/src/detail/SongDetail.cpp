@@ -1,5 +1,6 @@
 #include "gc/gui/Theme.h"
 #include "gc/gui/detail/DetailViews.h"
+#include "gc/gui/focus/FocusMode.h"
 #include "gc/library/TimeFormatting.h"
 
 #include <map>
@@ -10,8 +11,6 @@ namespace
 {
     constexpr int padding = 18;
     constexpr int spacing = 14;
-    constexpr int maxWidth = 930;
-    constexpr int focusMaxWidth = 1250;
     const char* const slotOrder[] = { "practiceDisplay", "practice", "mixer", "takes" };
 
     juce::String str (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
@@ -44,7 +43,7 @@ namespace
 class SongDetail::Content final : public juce::Component, private juce::ComponentListener
 {
 public:
-    explicit Content (SongDetail& owner) : detail (owner)
+    Content (SongDetail& owner, app::AppController& app, const Uuid& song) : detail (owner), focus (app, song)
     {
         favorite.setComponentID ("detail.favorite");
         options.setComponentID ("detail.options");
@@ -98,7 +97,8 @@ public:
     juce::Label title, subtitle;
     StarButton favorite;
     std::unique_ptr<ExportMenu> exportMenu;
-    juce::TextButton options, focus;
+    juce::TextButton options;
+    FocusModeButton focus; // WP16's toggle: hides itself unless the song is loaded or focus mode is on
     std::unique_ptr<SeparationSetup> setup;
     std::unique_ptr<SeparationProgress> progress;
     std::map<juce::String, std::unique_ptr<juce::Component>> slots;
@@ -106,7 +106,7 @@ public:
 };
 
 SongDetail::SongDetail (app::AppController& controller, Dialogs& dialogsToUse, const ViewSlots& viewSlots, Uuid songID)
-    : app (controller), dialogs (dialogsToUse), slots (viewSlots), song (songID), content (std::make_unique<Content> (*this))
+    : app (controller), dialogs (dialogsToUse), slots (viewSlots), song (songID), content (std::make_unique<Content> (*this, controller, songID))
 {
     setName ("SongDetail");
     content->favorite.onClick = [this] {
@@ -120,7 +120,6 @@ SongDetail::SongDetail (app::AppController& controller, Dialogs& dialogsToUse, c
                                              safe->performOption (result);
                                      });
     };
-    content->focus.onClick = [this] { app.setFocusMode (! app.focusMode()); };
 
     scroller.setViewedComponent (content.get(), false);
     scroller.setScrollBarsShown (true, false);
@@ -191,9 +190,6 @@ void SongDetail::languageChanged()
 void SongDetail::relabel()
 {
     content->options.setTooltip (gc::tr ("Song options"));
-    const auto shortcut = juce::KeyPress ('F', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)
-                              .getTextDescriptionWithIcons();
-    content->focus.setTooltip (gc::tr ("Toggle focus ({1})", shortcut));
 }
 
 void SongDetail::update()
@@ -244,8 +240,7 @@ void SongDetail::update()
     }
 
     const auto loaded = app.loadedSongID() == song;
-    c.focus.setVisible (loaded || app.focusMode());
-    c.focus.setButtonText (app.focusMode() ? gc::tr ("Show Library") : gc::tr ("Focus Mode"));
+    c.focus.setVisible (showsFocusToggle (app, song)); // before the layout, whatever the listener order
 
     Body body = Body::none;
     if (app.job() && app.job()->songID == song)
@@ -308,7 +303,7 @@ void SongDetail::layoutContent()
     const juce::ScopedValueSetter<bool> guard (c.layingOut, true);
     const auto s = app.song (song);
     const auto viewWidth = juce::jmax (300, scroller.getMaximumVisibleWidth());
-    const auto limit = app.focusMode() ? focusMaxWidth : maxWidth;
+    const auto limit = FocusMetrics::of (app).detailMaxWidth;
     const auto width = juce::jmin (viewWidth - 2 * padding, limit);
     const auto x = (viewWidth - width) / 2;
     int y = padding;
@@ -324,7 +319,7 @@ void SongDetail::layoutContent()
         right -= w + 8;
     };
     if (c.focus.isVisible())
-        place (c.focus, juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), c.focus.getButtonText()) + 32);
+        place (c.focus, c.focus.preferredWidth());
     place (c.options, 40);
     if (c.exportMenu != nullptr)
         place (*c.exportMenu, juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), gc::tr ("Export")) + 32);

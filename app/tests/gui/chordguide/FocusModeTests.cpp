@@ -51,7 +51,10 @@ TEST_CASE ("The focus button toggles focus mode and relabels", "[gui][focus]")
     CHECK (button.isVisible());
     CHECK_FALSE (hidden.isVisible());
     CHECK (button.getButtonText() == "Focus Mode");
-    CHECK (button.getTooltip() == juce::String::fromUTF8 ("Toggle focus (⇧⌘F)"));
+    // This platform's shortcut: ⇧⌘F on macOS, Ctrl+Shift+F elsewhere.
+    const auto shortcut = juce::KeyPress ('F', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)
+                              .getTextDescriptionWithIcons();
+    CHECK (button.getTooltip() == "Toggle focus (" + shortcut + ")");
 
     button.clicked();
     CHECK (f.app().focusMode());

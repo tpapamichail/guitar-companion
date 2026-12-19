@@ -50,7 +50,10 @@ void FocusModeButton::languageChanged() { update(); }
 void FocusModeButton::update()
 {
     setButtonText (controller.focusMode() ? gc::tr ("Show Library") : gc::tr ("Focus Mode"));
-    setTooltip (gc::tr ("Toggle focus (⇧⌘F)"));
+    // The platform's own spelling of the shortcut (⇧⌘F on macOS, Ctrl+Shift+F elsewhere).
+    const auto shortcut = juce::KeyPress ('F', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)
+                              .getTextDescriptionWithIcons();
+    setTooltip (gc::tr ("Toggle focus ({1})", shortcut));
     setVisible (showsFocusToggle (controller, songID));
 }
 } // namespace gc::gui
