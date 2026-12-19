@@ -100,7 +100,9 @@ gc_declare(nlohmann_json nlohmann-json-3.12.0.tar.gz
 # --- reproc / reproc++ v14.2.7 (commit 06034a7fca1ec46eddb4997f7764db89380c5216), MIT ---
 gc_declare(reproc reproc-14.2.7.tar.gz
     https://github.com/DaanDeMeyer/reproc/archive/06034a7fca1ec46eddb4997f7764db89380c5216.tar.gz
-    SHA256=8644fd3746efb1d88d6b476469002a8533d9a7bb2c377e4ed31d6ca3ad7a216b)
+    SHA256=8644fd3746efb1d88d6b476469002a8533d9a7bb2c377e4ed31d6ca3ad7a216b
+    # Windows: keep empty arguments (see PatchReproc.cmake).
+    PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchReproc.cmake")
 
 # --- utfcpp v4.2.0 (commit 2d8e20b22dcb3e9b3c4f52103182ebda949c6089), BSL-1.0 ---
 # TagLib's git submodule at its v2.3.2 commit; archives do not include submodules.

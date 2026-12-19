@@ -96,7 +96,14 @@ TEST_CASE ("ChildProcess: without an explicit environment the parent's is inheri
 TEST_CASE ("ChildProcess: writes stdin, closes it and reads stdout to end-of-file", "[process]")
 {
     const auto python = requirePython();
-    ChildProcess child (pythonCode (python, "import sys\nfor line in sys.stdin:\n    sys.stdout.write(line.upper()); sys.stdout.flush()"));
+    auto spec = pythonCode (python, "import sys\nfor line in sys.stdin:\n    sys.stdout.write(line.upper()); sys.stdout.flush()");
+#if JUCE_WINDOWS
+    // Windows Python decodes a stdin pipe with the ANSI code page unless in
+    // UTF-8 mode, so it could not upper-case the Greek line; the real worker
+    // gets the same flag from WorkerLocator.
+    spec.arguments.insert (spec.arguments.begin(), { "-X", "utf8" });
+#endif
+    ChildProcess child (spec);
     CHECK (child.write ("hello\n"));
     CHECK (child.write ("κύμα\n"));
     child.closeInput();
