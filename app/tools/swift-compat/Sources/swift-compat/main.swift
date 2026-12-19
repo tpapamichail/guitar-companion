@@ -91,6 +91,41 @@ func fullRig() -> RigSettings {
     return rig
 }
 
+/// Analyses whose click-track cache names the C++ port must reproduce byte for byte
+/// (WP6b). Each covers a different input of the name: overrides, a wrapped negative
+/// first beat, beat maps with and without a shift, meters, divisions, non-ASCII folders.
+let clickNameSources: [String] = [
+    #"{"version":5,"stemsFolder":"stems/a","detectedBPM":120,"bpmConfidence":0.9,"detectedFirstBeat":0.5,"keyConfidence":0,"chords":[],"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"stems/a","detectedBPM":120,"bpmConfidence":0.9,"detectedFirstBeat":0.5,"keyConfidence":0,"chords":[],"bpmOverride":121,"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"stems/a","detectedBPM":120,"bpmConfidence":0.9,"detectedFirstBeat":0.5,"keyConfidence":0,"chords":[],"firstBeatOverride":0,"barOffset":2}"#,
+    #"{"version":5,"stemsFolder":"stems/b","detectedBPM":97.333333333,"bpmConfidence":0.5,"detectedFirstBeat":-0.3,"keyConfidence":0,"chords":[],"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"stems/c","detectedBPM":118.7,"bpmConfidence":0.9,"detectedFirstBeat":0.25,"detectedBeats":[0.25,0.75,1.25,1.7,2.1,2.5,2.9,3.3,3.7],"keyConfidence":0,"chords":[],"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"stems/c","detectedBPM":118.7,"bpmConfidence":0.9,"detectedFirstBeat":0.25,"detectedBeats":[0.25,0.75,1.25,1.7,2.1,2.5,2.9,3.3,3.7],"keyConfidence":0,"chords":[],"firstBeatOverride":0.123456789,"barOffset":3}"#,
+    #"{"version":5,"stemsFolder":"stems/c","detectedBPM":118.7,"bpmConfidence":0.9,"detectedFirstBeat":0.25,"detectedBeats":[0.25,0.75,1.25,1.7,2.1,2.5,2.9,3.3,3.7],"keyConfidence":0,"chords":[],"bpmOverride":90,"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"test","detectedBPM":120,"bpmConfidence":1,"detectedFirstBeat":0,"keyConfidence":0,"chords":[],"detectedMeter":{"meter":"nine2223","offset":1,"division":2,"confidence":0.9},"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"test","detectedBPM":120,"bpmConfidence":1,"detectedFirstBeat":0,"keyConfidence":0,"chords":[],"detectedMeter":{"meter":"nine2223","offset":1,"division":2,"confidence":0.9},"meterOverride":"nine2232","firstBeatOverride":0,"barOffset":2}"#,
+    #"{"version":5,"stemsFolder":"test","detectedBPM":120,"bpmConfidence":1,"detectedFirstBeat":0.1,"keyConfidence":0,"chords":[],"detectedMeter":{"meter":"sixEight","offset":-1,"division":0,"confidence":0},"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"test","detectedBPM":80,"bpmConfidence":1,"detectedFirstBeat":-1.9,"keyConfidence":0,"chords":[],"detectedMeter":{"meter":"twelveEight","offset":5,"division":3,"confidence":0.8},"barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"stems/Τίτλος 🎸 \"x\"","detectedBPM":143.99999,"bpmConfidence":1,"detectedFirstBeat":12.34565,"keyConfidence":0,"chords":[],"meterOverride":"seven322","barOffset":0}"#,
+    #"{"version":5,"stemsFolder":"","detectedBPM":0,"bpmConfidence":0,"detectedFirstBeat":0.5,"keyConfidence":0,"chords":[],"barOffset":0}"#,
+]
+
+/// `[{analysis, bpm, firstBeat, clickDivision, clickOffset, clickTrackFileName}]`.
+func clickNames() throws -> Data {
+    let rows: [[String: Any]] = try clickNameSources.enumerated().map { index, source in
+        let analysis = try decode(SongAnalysis.self, Data(source.utf8), "click name source \(index)")
+        return [
+            "analysis": try JSONSerialization.jsonObject(with: try encoder(pretty: false).encode(analysis)),
+            "bpm": analysis.bpm,
+            "firstBeat": analysis.firstBeat,
+            "clickDivision": analysis.clickDivision,
+            "clickOffset": analysis.clickOffset,
+            "clickTrackFileName": analysis.clickTrackFileName,
+        ]
+    }
+    return try JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys])
+}
+
 // MARK: - Helpers
 
 struct Failure: Error, CustomStringConvertible { let description: String }
@@ -167,6 +202,7 @@ func goldenFiles() throws -> [(name: String, data: Data)] {
         ("song-legacy-minimal.json", Data(legacyMinimalSource.utf8)),
         ("rig-lead.json", try encoder(pretty: true).encode(leadRig()) + Data("\n".utf8)),
         ("rig-full.json", try encoder(pretty: true).encode(fullRig()) + Data("\n".utf8)),
+        ("click-names.json", try clickNames() + Data("\n".utf8)),
     ]
 }
 
