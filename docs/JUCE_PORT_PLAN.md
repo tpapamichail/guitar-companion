@@ -1,0 +1,1113 @@
+# JUCE port plan
+
+Status: plan only. Branch `feature/juce-port`. The Swift app (`Sources/`, `Tests/`,
+`Package.swift`, `scripts/build-app.sh`, `scripts/test.sh`) stays untouched until
+the JUCE app reaches parity.
+
+Goal: a cross-platform (macOS arm64, Windows x64, Linux x64) JUCE 8 C++ app with
+feature parity for ROADMAP Phases 1–5 (plus the optional web import and the
+lyrics features already in the Swift code). It must read and write the same
+library as the Swift app, with tests passing in GitHub Actions on all three OSes. It
+must ship as standalone, unsigned packages with an embedded Python worker.
+
+Everything below was checked against the code on this branch (commit `44a43e8`).
+The persistence shapes in §4 were also confirmed by running the Swift
+`JSONEncoder`/`JSONDecoder` on a fully populated `Song`. That check ran in a
+throw-away SwiftPM package outside the repository (see WP1). Statements
+marked **(unverified)** still need checking in the named work package.
+
+---
+
+## 1. Target architecture
+
+```
+┌─────────────────────────── GuitarCompanion (JUCE 8 app, C++20) ───────────────────────────┐
+│ gui/  (gc_ui static lib + executable)                                                     │
+│   GuitarCompanionApplication (JUCEApplication) · MainWindow · GuitarWindow · SettingsWindow │
+│   Components: Sidebar · SongList · SongDetail (SeparationSetup/Progress, Practice, Mixer,  │
+│   Takes) · Statistics · Guitar panel (input, tuner, effects, plug-in editor) · Transport   │
+│   LookAndFeel (light/dark) · CommandRegistry (shortcuts) · DebugAutomation (snapshots)     │
+│   Resources: i18n/el.txt (ported from el.lproj/Localizable.strings), icon                  │
+├────────────────────────────────────────────────────────────────────────────────────────────┤
+│ hosting/ (gc_hosting static lib, no own UI)                                                │
+│   AudioHost (one juce::AudioDeviceManager, one AudioIODeviceCallback: player + rig)        │
+│   PluginCatalog (VST3 all OS, AU macOS, LV2 Linux; scan cache) · PluginSlot (rig insert)   │
+│   DeviceList (inputs, channels, buffer sizes)                                              │
+├────────────────────────────────────────────────────────────────────────────────────────────┤
+│ core/ (gc_core static lib: no GUI, no plug-in hosting, fully unit-tested)                  │
+│   domain    Song, StemKind, MixerState, PracticeData, LoopRegion, Take, PracticeStats ... │
+│   persist   SongCodec (JSON ↔ domain, Swift-compatible), SettingsStore                     │
+│   library   AppPaths (per OS), LibraryStore (SQLite), LibraryManager, LibraryQuery         │
+│   import    AudioSniffer, AudioDecoders, MetadataReader, Artwork, AudioImporter,           │
+│             URLDownloader (yt-dlp), LyricsSearch (LRCLIB)                                  │
+│   process   ChildProcess (reproc++, argv only, explicit env), ToolLocator                  │
+│   worker    WorkerProtocol, WorkerClient, WorkerLocator, SeparationService                 │
+│   audio     PlaybackEngine (lanes, loops, crossfade, click, count-in, takes, meters),      │
+│             Stretcher (Signalsmith Stretch), Limiter, ClickTrack, Waveform,                │
+│             VocalLeveler, BackingStabilizer                                                │
+│   analysis  SpectralFrames (pffft), Tempo, BeatTracker, Chromagram/Key, Chord, Meter,      │
+│             SongAnalysis, ChordGuide, GuitarShape, MetronomeBeat, TapTempo, Lyrics         │
+│   export    MixdownExporter, ExportSelection, TimePitchRenderer                            │
+│   studio    RigChain (gain/EQ/drive/delay/reverb), PitchDetector/Tuner, TakeRecorder,      │
+│             TakeRenderer, InputSession                                                     │
+│   app       AppController, StudioController (state + wiring, no Components)                │
+└───────────────────────────────────────┬────────────────────────────────────────────────────┘
+                                        │ stdin/stdout JSON Lines v1 (docs/WORKER_PROTOCOL.md,
+                                        │ backward-compatible extension, §3 #3)
+┌───────────────────────────────────────▼────────────────────────────────────────────────────┐
+│ gc_worker (Python 3.12, uv, child process)                                                 │
+│   server → engine → backend:  mlx_backend (Apple Silicon, mlx-audio-separator)             │
+│                               torch_backend (all OS, python-audio-separator, CPU/CUDA)     │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.1 Folder and target layout
+
+New top-level folder **`app/`** (self-contained CMake project; nothing in it is
+built by SwiftPM):
+
+```
+app/
+  CMakeLists.txt            project(GuitarCompanion), options, subdirectories
+  CMakePresets.json         debug / release presets per OS (Ninja)
+  LICENSE                   AGPL-3.0 (required by JUCE's AGPL licence for this app)
+  cmake/
+    Dependencies.cmake      every FetchContent pin (tags + hashes)
+    JuceAggregate.cmake     gc_juce static aggregate of JUCE modules + JUCE_* defines
+    CompilerWarnings.cmake
+    CheckCoreIncludes.cmake fails the build if core/ includes GUI/hosting JUCE modules
+    Packaging.cmake         install rules used by the packaging scripts
+  core/
+    include/gc/<area>/*.h   public headers (area = domain, persist, library, import, process,
+                            worker, audio, analysis, export, studio, app, support)
+    src/<area>/*.cpp
+  hosting/
+    include/gc/hosting/*.h, src/*.cpp
+  gui/
+    include/gc/gui/*.h, src/*.cpp, src/Main.cpp
+  resources/
+    i18n/el.txt             JUCE LocalisedStrings file, generated once from el.lproj
+    icon/AppIcon-1024.png   copied from Resources/
+  tests/
+    CMakeLists.txt          gc_tests (Catch2) + gc_test_plugin (tiny VST3 gain plug-in)
+    support/                TestSupport.h/.cpp (makeTempDir, writeTone, audioLevelDB, audioPeak)
+    fixtures/               copies of Tests/GuitarCompanionCoreTests/Fixtures + golden/*.json, golden/library.sqlite
+    <area>/*Tests.cpp       one file per ported Swift test file (same base name)
+  tools/
+    swift-compat/           out-of-tree SwiftPM package (path dependency on the repo root) that
+                            decodes C++-written fixtures with the real Swift types (macOS CI only)
+  packaging/
+    macos/  windows/  linux/   Info.plist template, Inno Setup / CPack config, AppImage recipe
+scripts/
+  test-juce.sh              single entry point: configure, build, run Catch2, localisation check, pytest
+  build-juce-app.sh         release build + optional embedded worker (EMBED_WORKER=1)
+  bundle-worker.py          cross-platform replacement for bundle-worker.sh (the .sh stays for the Swift app)
+  convert-strings.py        Localizable.strings → JUCE LocalisedStrings
+  check-localization-juce.py tr("…") keys in app/gui vs app/resources/i18n/el.txt
+.github/workflows/juce.yml  macOS / Windows / Linux build + test (+ release packaging job)
+```
+
+The test fixtures are copied (not referenced) so `app/` stays self-contained after the Swift
+app is removed. They are synthetic and smaller than 1 MB.
+
+### 1.2 CMake structure
+
+* `cmake -S app -B build/juce/<preset> -G Ninja`. CMake 4.5.1, Ninja 1.13.2 and Apple
+  clang 21.0.0 (Command Line Tools) are installed locally; `xcode-select -p` is
+  `/Library/Developer/CommandLineTools`. Nothing in this plan uses `xcodebuild`, `actool`,
+  `ibtool` or an Xcode project: `juce_add_gui_app` creates the `.app` bundle and Info.plist
+  with the Ninja generator; `juceaide` (built at configure time with the host compiler) makes
+  the `.icns`; `Rez` (needed only to *build* AU plug-ins, not to host them) is present in the
+  CLT anyway; `hdiutil`, `codesign` (ad-hoc), `install_name_tool` and `iconutil` ship with
+  macOS/CLT. **(unverified: JUCE 8 against the macOS 27.2 SDK; WP0 checks it. If it fails,
+  build against the local `MacOSX26.5.sdk` with `CMAKE_OSX_SYSROOT`.)**
+* Targets:
+  * `gc_sqlite` (STATIC, C): SQLite amalgamation with `SQLITE_THREADSAFE=1` (serialized,
+    matching `SQLITE_OPEN_FULLMUTEX`) and otherwise default options, like the system SQLite.
+  * `gc_juce` (STATIC): the only target that links the JUCE module INTERFACE targets
+    (`juce_core juce_events juce_data_structures juce_audio_basics juce_audio_formats
+    juce_audio_devices juce_dsp juce_graphics juce_gui_basics juce_gui_extra
+    juce_audio_processors juce_audio_utils`). JUCE modules compile their sources into every
+    consumer, so a single aggregate avoids duplicate symbols. Defines:
+    `JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 (Linux, for LRCLIB HTTPS) JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_USE_FLAC=1 JUCE_USE_WINDOWS_MEDIA_FORMAT=1 JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=1 (APPLE) JUCE_PLUGINHOST_LV2=1 (Linux) JUCE_REPORT_APP_USAGE=0
+    JUCE_STRICT_REFCOUNTEDPOINTER=1`.
+  * `gc_core` (STATIC): links `gc_juce`, `gc_sqlite`, nlohmann_json, utf8proc, TagLib,
+    reproc++, pffft, signalsmith-stretch. `CheckCoreIncludes.cmake` (a CTest) greps
+    `core/` and fails on `juce_gui_*`, `juce_graphics`, `juce_audio_processors`,
+    `juce_audio_utils`. The exception is `core/src/import/Artwork.cpp`, which may use
+    `juce_graphics` image codecs. That is the only allowed use, and it is listed in the check.
+  * `gc_hosting` (STATIC): `gc_core` + plug-in hosting.
+  * `gc_ui` (STATIC): Components, LookAndFeel, commands, debug automation.
+  * `GuitarCompanion` (`juce_add_gui_app`): `gui/src/Main.cpp` only.
+  * `gc_tests` (Catch2 v3 `Catch2WithMain`): links `gc_ui` (headless component tests need a
+    `ScopedJuceInitialiser_GUI`; Linux CI runs them under `xvfb-run`).
+  * `gc_test_plugin` (`juce_add_plugin`, FORMATS VST3, tests only): a gain plug-in
+    used to test VST3 hosting on every OS.
+* Options: `GC_BUILD_TESTS` (ON), `GC_EMBED_WORKER` (OFF), `GC_DEBUG_AUTOMATION` (ON for
+  Debug, OFF for Release), `GC_DEV_WORKER_PYTHON` (path written to a sidecar file
+  `worker-python.txt` next to the executable in development builds only, the equivalent
+  of the `GCWorkerPython` Info.plist key; release binaries never contain a build path).
+* `FETCHCONTENT_BASE_DIR` = `build/juce/_deps` (shared by presets, cached in CI).
+
+### 1.3 Third-party dependencies
+
+| Dependency | Version (pin) | Licence | How fetched | Use |
+|---|---|---|---|---|
+| JUCE | tag `8.0.18-security` (latest 8.x tag on GitHub, 2026-12-19; JUCE 9.0.7 exists but the owner fixed JUCE 8) | AGPLv3 (chosen) | FetchContent GIT_TAG + recorded commit SHA | GUI, audio I/O, file formats, DSP utilities, plug-in hosting |
+| Catch2 | v3.16.1 | BSL-1.0 | FetchContent | tests only |
+| Signalsmith Stretch | 1.4.0 (verified: CMake INTERFACE target `signalsmith-stretch`; API `presetDefault`, `reset`, `seek`, `outputSeek`, `process`, `flush`, `exact`, `inputLatency`, `outputLatency`, `setTransposeSemitones`) | MIT | FetchContent | speed/pitch after the submix, offline export, take rendering |
+| signalsmith-linear | 0.6.4 (fetched by Stretch's own CMake) | MIT | transitive FetchContent | Stretch's FFT/STFT. Configure `SIGNALSMITH_USE_PFFFT=ON`, `SIGNALSMITH_USE_ACCELERATE=OFF` so one FFT runs on every OS |
+| pffft (marton78) | v1.3.2 | BSD-like (FFTPACK) | FetchContent | analysis FFT (and Stretch via linear) |
+| SQLite amalgamation | 3.55.0 (`sqlite-amalgamation-3550000.zip`, current on sqlite.org) | public domain | FetchContent URL + `URL_HASH SHA3_256=` | library database |
+| nlohmann/json | v3.12.0 | MIT | FetchContent | Song documents, settings, worker protocol, LRCLIB, yt-dlp JSON |
+| reproc / reproc++ | v14.2.7 (verified: `REPROC_ENV_EMPTY` + extra env; Windows uses `CreateProcessW` with UTF-8→UTF-16 conversion) | MIT | FetchContent | worker, yt-dlp, FFmpeg child processes with stdin/stdout pipes |
+| TagLib | v2.3.2 | LGPL-2.1 / MPL-1.1 | FetchContent (static) | title/artist/album/artwork from MP3/M4A/FLAC/WAV/AIFF |
+| utf8proc | latest 2.x tag (pin in WP0) | MIT | FetchContent | case and diacritic folding for search, artist grouping and natural sort |
+
+Choices:
+
+* **FFT: pffft, not `juce::dsp::FFT`.** `juce::dsp::FFT` picks a different engine
+  on each platform: vDSP on Apple, IPP or FFTW when enabled, a simple fallback
+  otherwise. The analysis would then differ between OSes, and the fallback is
+  slow. pffft gives the same SIMD code on all three OSes. The real FFT needs
+  N to be a multiple of 32. All analysis frames are powers of two of 512 or
+  more (TempoEstimator 512/1024; Chromagram `1 << round(log2(sr·0.186))`).
+  **Scaling:** `vDSP_fft_zrip` returns twice the mathematical DFT. SpectralFrames then
+  divides by the frame size. The thresholds (`log1p(1000·mag)`, silence ratios) were tuned
+  on those values, so the port must multiply pffft magnitudes by 2/N to match. Bin 0 keeps
+  DC only, as in Swift.
+* **Child processes: reproc++.** `juce::ChildProcess` cannot write stdin. reproc
+  supports argv arrays, an empty environment plus explicit variables, stdin
+  write/close and non-blocking reads on all three OSes. On Windows, an argv array
+  must become one command line for `CreateProcessW`. reproc quotes it itself and
+  no `cmd.exe` is involved. That is acceptable under the "no shell" rule. The
+  fallback is our own `ChildProcess` (posix_spawn + pipes / CreateProcessW). It
+  hides behind the same interface, so it can be swapped without touching callers.
+* **Decoding per OS:**
+
+  | Format | macOS | Windows | Linux |
+  |---|---|---|---|
+  | WAV, AIFF, FLAC | JUCE built-in | JUCE built-in | JUCE built-in |
+  | MP3 | JUCE `MP3AudioFormat` (same decoder on all OSes) | same | same |
+  | M4A/AAC (ADTS) | JUCE `CoreAudioFormat` | JUCE `WindowsMediaAudioFormat` **(unverified for .m4a/.aac; WP4)** | FFmpeg fallback: user-installed `ffmpeg` found only in fixed directories, run with argv, decodes to a temp WAV; without FFmpeg the import fails with a clear message |
+
+  The managed copy keeps the original bytes (`source.<ext>`) whatever decoder validated it.
+  The worker decodes the source itself: mlx_audio_io for MLX, and for torch
+  (**unverified**, WP11b) python-audio-separator's loader (librosa/soundfile; M4A may need
+  FFmpeg or PyAV).
+* **Encoding:** WAV 24-bit and float via `WavAudioFormat`, FLAC 24-bit via `FlacAudioFormat`,
+  MP3 via external FFmpeg (unchanged decision 18).
+* **Not used:** juce::JSON (nlohmann gives typed access and float control), JUCE's ChildProcess,
+  FFmpeg libraries (size, licence surface).
+
+---
+
+## 2. Module-by-module mapping
+
+Platform replacements used throughout: `AVAudioFile` → `juce::AudioFormatReader/Writer`
+via `gc::audio::AudioFileIO`; `Accelerate/vDSP` → plain C++ loops (+ pffft);
+`FileManager` → `juce::File`; `Process` → `gc::process::ChildProcess`; Swift
+`actor`/`Task` → a `juce::ThreadPool` + `std::function` callbacks marshalled to the
+message thread by `AppController`; `UserDefaults` → `gc::persist::SettingsStore`.
+
+### 2.1 Core (`Sources/GuitarCompanionCore`)
+
+| Swift file → types | C++ (app/core) | Platform API replacement | Swift tests that specify it |
+|---|---|---|---|
+| Domain/Song.swift → `SeparationRecord`, `Song` | `domain/Song.h` (`gc::Song`, `gc::SeparationRecord`) + `persist/SongCodec.cpp` | Codable → nlohmann with explicit required/optional keys (§4) | LibraryStoreTests, TakeTests (persist), SavedMixTests (persist), StudioExperienceTests |
+| Domain/SongInfo.swift → `SongInfoError`, `Song.withInfo`, `WebMetadata` | `domain/SongInfo.h/.cpp` | `JSONSerialization` → nlohmann | SongInfoTests |
+| Domain/StemKind.swift → `StemKind`, `SeparationMode`, `QualityTier` | `domain/StemKind.h` (enums + `toString/fromString`, order) | – | MixerStateTests, ModelSelectionTests |
+| Domain/MixerState.swift → `ChannelState`, `MixerState` | `domain/MixerState.h/.cpp` | – | MixerStateTests, StudioExperienceTests (order) |
+| Domain/PracticeData.swift → `SavedLoop`, `PracticeSettings`, `SavedMix`, `MixerState.applying/isolating`, `Song.next*Name` | `domain/PracticeData.h/.cpp` | – | PracticeDataTests, SavedMixTests |
+| Domain/LoopRegion.swift → `LoopRegion`, `Edge` | `domain/LoopRegion.h` (`std::optional` factory) | – | PracticeTransportTests (invalid loops), PracticeExperienceTests |
+| Domain/Take.swift → `Take` | `domain/Take.h` | – | TakeTests |
+| Domain/PracticeStats.swift → `PracticeSession`, `PracticeTracker`, `PracticeStats`, `PracticeDuration` | `domain/PracticeStats.h/.cpp` | `Calendar.current` → explicit `gc::Calendar` (local time zone, first weekday from OS locale: `CFLocale` on macOS, `GetLocaleInfoEx(LOCALE_IFIRSTDAYOFWEEK)` on Windows, `nl_langinfo(_NL_TIME_FIRST_WEEKDAY)` on glibc; tests inject the calendar) | PracticeStatsTests, StudioExperienceTests |
+| Domain/PracticeSessionState.swift → `PlaybackBookmark`, `RecordingBlock` | `domain/PracticeSessionState.h` | – | PracticeExperienceTests |
+| Domain/PracticePreset.swift → `PracticePreset` | `domain/PracticePreset.h/.cpp` | – | PracticePresetTests, PracticeExperienceTests |
+| Domain/ModelSelection.swift → `ModelSelection`, `PracticeGoal` | `domain/ModelSelection.h/.cpp` | – | ModelSelectionTests, PracticeExperienceTests |
+| Domain/Lyrics.swift → `Lyrics`, `Word`, `Line` | `analysis/Lyrics.h/.cpp` | Swift Regex → hand-written LRC tokenizer (no `std::regex` on hot path) | LyricsTests |
+| Domain/Transcription.swift → `TranscribedWord`, `TranscriptionError`, `Lyrics.transcribed` | `analysis/Transcription.h/.cpp` | `String(format:)` → `std::snprintf` | TranscriptionTests |
+| Library/LibraryStore.swift → `LibraryStoreError`, `LibraryStore` | `library/LibraryStore.h/.cpp` | system SQLite3 → amalgamation; `NSLock` → `std::mutex`; same SQL, bound parameters | LibraryStoreTests |
+| Library/LibraryManager.swift → `LibraryManager` | `library/LibraryManager.h/.cpp` | `FileManager` → `juce::File`; escape check on normalised paths (rejects `..`, absolute, drive letters, backslashes, symlinks that leave the song folder) | LibraryManagerTests, PracticeExperienceTests (backup) |
+| Library/LibraryQuery.swift → `LibrarySection`, `LibrarySort`, `LibraryQuery`, `TimeFormatting` | `library/LibraryQuery.h/.cpp` | `.caseInsensitive/.diacriticInsensitive` and `localizedStandardCompare` → utf8proc fold + natural (digit-aware) compare **(ordering may differ slightly from Foundation; see §6)** | LibraryQueryTests, PracticeExperienceTests |
+| Library/SeparationService.swift → `SeparationService` | `worker/SeparationService.h/.cpp` | Task cancellation → `CancelToken` + `WorkerClient::cancel` | SeparationServiceTests |
+| Support/AppPaths.swift → `AppPaths` | `library/AppPaths.h/.cpp` | `applicationSupportDirectory` → per-OS root (§4.6) | LibraryStoreTests (layout) |
+| Support/AppearanceSettings.swift → `AppearanceSettings` | `persist/AppearanceSettings.h/.cpp` (model) + LookAndFeel switch in gui | `UserDefaults` → `SettingsStore`; `NSAppearance` → `gc::gui::Theme::apply(Mode)` (system = `Desktop::isDarkModeActive()`) | AppearanceSettingsTests |
+| Support/LanguageSettings.swift → `LanguageSettings` | `persist/LanguageSettings.h/.cpp` + `support/Localization.h` (`gc::tr`) | `Bundle`/lproj → `juce::LocalisedStrings` per language; automatic = OS UI language (`SystemStats::getDisplayLanguage()`) | AppLanguageTests |
+| Support/ToolLocator.swift → `ToolLocator` | `process/ToolLocator.h/.cpp` | fixed per-OS directories only (§3 #18, #27) | ExportOptionsTests (`toolLocatorSearchesOnlyTheGivenDirectories`) |
+| Worker/WorkerProtocol.swift → `WorkerRequest`, `WorkerInfo`, `SeparationModel`, `SeparationStage`, `WorkerEvent`, `LineBuffer` | `worker/WorkerProtocol.h/.cpp` | `JSONSerialization` (sorted keys, unescaped slashes) → nlohmann (std::map keeps sorted keys; `dump()` does not escape `/`) | WorkerProtocolTests |
+| Worker/WorkerClient.swift → `WorkerLaunch`, `SeparationUpdate`, `WorkerClientError`, `SeparationJob`, `WorkerClient` | `worker/WorkerClient.h/.cpp` | `Process`+`Pipe` → reproc++; actor → mutex + reader thread; `AsyncThrowingStream` → `JobHandle` with callbacks; `SIGPIPE` ignore on POSIX | WorkerClientTests (reuses `Fixtures/stub_worker.py`) |
+| Worker/WorkerLocator.swift → `WorkerLocator` | `worker/WorkerLocator.h/.cpp` | Info.plist key → sidecar file; embedded path per OS (§4.6); minimal env per OS (§3 #17) | WorkerLocatorTests |
+| Import/AudioImporter.swift → `ImportError`, `AudioImporter` | `import/AudioImporter.h/.cpp` | `AVAudioFile` validation → `AudioDecoders::openReader`; `AVURLAsset.commonMetadata` → TagLib (`MetadataReader`) | AudioImporterTests |
+| Import/AudioSniffer.swift → `AudioContainer`, `AudioSniffer` | `import/AudioSniffer.h/.cpp` | – | AudioSnifferTests |
+| Import/Artwork.swift → `ArtworkError`, `Artwork` | `import/Artwork.h/.cpp` | CGImage/ImageIO → `juce::ImageFileFormat::loadFrom`, `Image::rescaled(…, highResamplingQuality)`, `JPEGImageFormat::setQuality(0.9)` | ArtworkTests |
+| Import/LyricsSearch.swift → `LyricsSearch`, `Match`, `Failure` | `import/LyricsSearch.h/.cpp` | `URLSession` → `juce::URL::createInputStream` (HTTPS; curl on Linux, WinINet on Windows); same User-Agent, query encoding (`+` → `%2B`), 15 s timeout, throttle/429 rules | LyricsTests (matching/ranking parts) |
+| Import/URLDownloader.swift → `URLDownloadError`, `URLDownloader`, `Download` | `import/URLDownloader.h/.cpp` | `Process` → ChildProcess; identical argv list; env `PATH` (per OS), `HOME` (+`USERPROFILE` on Windows) = work dir, `LANG=en_US.UTF-8` | URLDownloaderTests (stand-in executable, written as a Python script on all OSes) |
+| Audio/MultitrackPlayer.swift → `PlayerError`, `MultitrackPlayer` | `audio/PlaybackEngine.h/.cpp` (+ `audio/Lane.h`, `audio/LoopCrossfade.cpp`) | AVAudioEngine graph → one `render(AudioBuffer&, numSamples)` that reads every lane from one frame counter → submix → `Stretcher` → `Limiter`; AVAudioUnitPeakLimiter → `gc::audio::Limiter` (look-ahead peak limiter, own code) | MultitrackPlayerTests, PracticeTransportTests, RealtimeClockTests, MetronomeTests (player parts), TakeTests (`playsATakeInTimeWithTheSong`, `mutedTakeIsSilent`, `rejectsATakeOfTheWrongLength`, `mapsClockTimeToSongTime`, `reportsLooping`) |
+| Audio/ClickTrack.swift → `CountIn`, `ClickTrack` | `audio/ClickTrack.h/.cpp`, `analysis/CountIn.h/.cpp` | – | MetronomeTests |
+| Audio/StemMeter.swift → `StemMeter` | `audio/StemMeter.h` (atomic peak, lock-free) | tap → measured inside the render callback | StudioExperienceTests (`meterReadsBothChannelsAndAppliesFader`) |
+| Audio/VocalLeveler.swift → `VocalLeveler` | `audio/VocalLeveler.h/.cpp` | vDSP → loops | VocalLevelerTests, LibraryManagerTests (leveled vocals) |
+| Audio/BackingStabilizer.swift → `BackingStabilizer` | `audio/BackingStabilizer.h/.cpp` | vDSP → loops; atomic folder publish via rename | BackingStabilizerTests |
+| Audio/Waveform.swift → `Waveform` | `audio/Waveform.h/.cpp` | – | PracticeDataTests.swift (`WaveformTests` suite) |
+| Analysis/AudioAnalyzer.swift → `AudioAnalyzer` | `analysis/AudioAnalyzer.h/.cpp` | `vDSP_vsma` → loop | SongAnalysisTests, AnalysisTests |
+| Analysis/SpectralFrames.swift → `SpectralFrames` | `analysis/SpectralFrames.h/.cpp` | vDSP FFT → pffft (×2/N scaling, see §1.3); Hann "denormalized" window = `0.5·(1−cos(2πn/N))`, n=0…N−1 | AnalysisTests |
+| Analysis/TempoEstimator.swift → `TempoEstimate`, `TempoEstimator` | `analysis/TempoEstimator.h/.cpp` | `vDSP_dotpr` → loop | AnalysisTests, AdaptiveBeatTests |
+| Analysis/BeatTracker.swift → `BeatTracker` | `analysis/BeatTracker.h/.cpp` | – | AdaptiveBeatTests |
+| Analysis/BeatMap.swift → `BeatMap` | `analysis/BeatMap.h/.cpp` | – | SongAnalysisTests, MetronomeTests |
+| Analysis/KeyEstimator.swift → `Chromagram`, `KeyEstimate`, `KeyEstimator` | `analysis/Chromagram.h/.cpp`, `analysis/KeyEstimator.h/.cpp` | – | AnalysisTests |
+| Analysis/ChordEstimator.swift → `ChordEstimator` | `analysis/ChordEstimator.h/.cpp` | – | AnalysisTests, ChordAccuracyTests, ExtendedChordTests |
+| Analysis/MeterEstimator.swift → `MeterEstimator` | `analysis/MeterEstimator.h/.cpp` | `vDSP.rootMeanSquare/mean` → loops | MeterTests |
+| Analysis/Meter.swift → `Meter`, `MeterEstimate` | `analysis/Meter.h/.cpp` | – | MeterTests |
+| Analysis/MusicTheory.swift → `PitchNames`, `MusicalKey`, `Chord`, `Chord.Quality`, `ChordSegment`, `Chord.secondaryName(in:)` | `analysis/MusicTheory.h/.cpp` | `Locale` → language code string | ExtendedChordTests, AppLanguageTests (Greek names) |
+| Analysis/SongAnalysis.swift → `SongAnalysis` (+ `practiceBPM`, `nextChord`, `ChordSegment.isUncertain`) | `analysis/SongAnalysis.h` (data, WP1) + `analysis/SongAnalysisLogic.cpp` (WP6b) | `String(format:"%.4f…")` + FNV-1a → identical byte-level algorithm (click file names must match) | SongAnalysisTests, MeterTests, MetronomeTests, PracticeExperienceTests |
+| Analysis/ChordGuide.swift → `ChordGuide`, `Entry` | `analysis/ChordGuide.h/.cpp` | `Double.nextDown` → `std::nextafter` | ChordGuideTests |
+| Analysis/GuitarShape.swift → `GuitarShape`, `Chord.guitarShape` | `analysis/GuitarShape.h/.cpp` | – | ChordGuideTests, ExtendedChordTests |
+| Analysis/MetronomeBeat.swift → `MetronomeBeat` | `analysis/MetronomeBeat.h/.cpp` | – | MetronomeTests |
+| Analysis/TapTempo.swift → `TapTempo` | `analysis/TapTempo.h` | – | SongAnalysisTests (tap tests) |
+| Export/ExportSelection.swift → `ExportSelection` | `export/ExportSelection.h/.cpp` | – | SavedMixTests (`ExportSelectionTests`) |
+| Export/MixdownExporter.swift → `ExportFormat`, `ExportError`, `ExportReport`, `MixdownExporter` | `export/MixdownExporter.h/.cpp` | AVAudioFile settings → `WavAudioFormat` (24-bit int / 32-bit float), `FlacAudioFormat` (24-bit); `.caf` scratch → float WAV; FFmpeg argv unchanged | MixdownExporterTests, ExportOptionsTests |
+| Export/TimePitchRenderer.swift → `TimePitchRenderer`, `MultitrackPlayerLimits` | `export/TimePitchRenderer.h/.cpp`, `audio/Stretcher.h/.cpp` | AVAudioUnitTimePitch offline → Signalsmith `seek`/`process`/`flush` with latency compensation; rate range 0.25…4 offline, 0.5…1.5 player; pitch ±24 offline, ±12 player | ExportOptionsTests, TakeTests |
+| Studio/RigSettings.swift → `PluginReference`, `RigSettings` | `studio/RigSettings.h/.cpp` | `AudioComponentDescription` → `PluginReference {format, identifier}` plus the legacy AU triple (§4.7) | GuitarRigTests (`RigSettingsTests`), StudioExperienceTests |
+| Studio/GuitarRig.swift → `RigError`, `PluginInfo`, `GuitarRig` | `studio/RigChain.h/.cpp` (built-in DSP, core) + `hosting/PluginSlot.h/.cpp` + `hosting/AudioHost.h/.cpp` | AVAudioUnitEQ → `juce::dsp::IIR` low shelf 100 Hz / peak 800 Hz (1.5 oct → Q≈0.92) / high shelf 3.2 kHz; AVAudioUnitDistortion `.multiDistortedCubed` → own cubic waveshaper with pre-gain −12…+12 dB and wet/dry `min(1, 0.4+drive)`; AVAudioUnitDelay → `juce::dsp::DelayLine` + 6 kHz one-pole low-pass; AVAudioUnitReverb `.mediumRoom` → `juce::dsp::Reverb` with a fixed "medium room" parameter set; offline input hook kept for tests. **The sound will differ from Apple's units; tests are behavioural.** | GuitarRigTests |
+| Studio/AudioDevices.swift → `AudioDevice`, `AudioDevices` | `hosting/DeviceList.h/.cpp` | Core Audio property queries → `AudioIODeviceType::scanForDevices/getDeviceNames(true)`, channel names from the opened device; identifier = `<type name>/<device name>` | AudioDevicesTests (guarded: skips when no input device, as on CI) |
+| Studio/GuitarInputSession.swift → `GuitarInputSession` | `studio/InputSession.h/.cpp` | async prepare → callback + generation token | GuitarInputSessionTests |
+| Studio/PitchDetector.swift → `DetectedPitch`, `PitchDetector`, `TunerReading`, `TunerStream` | `studio/PitchDetector.h/.cpp` | – | TunerTests |
+| Studio/Takes.swift → `TakeError`, `RawTake`, `TakeRecorder`, `TakeRenderer` | `studio/TakeRecorder.h/.cpp`, `studio/TakeRenderer.h/.cpp` | host time → capture sample counter (§3 #21/#22); `AVAudioConverter` max quality → `juce::WindowedSincInterpolator` per channel; lock-free FIFO + writer thread instead of writing on the audio thread | TakeTests |
+| GuitarCompanionCore.swift (version constant) | `core/include/gc/Version.h` (generated by CMake) | – | – |
+
+Several Swift test files hold more than one suite. Each suite is ported to the WP that owns
+its subject: AnalysisTests.swift (`MusicTheoryTests` → WP1; `TempoEstimatorTests`,
+`KeyEstimatorTests`, `ChordEstimatorTests`, `AnalysisSourceTests` → WP6a), GuitarRigTests.swift
+(`RigSettingsTests` → WP1), LibraryQueryTests.swift (`TimeFormattingTests` → WP2),
+LibraryStoreTests.swift (`AppPathsTests` → WP1), MetronomeTests.swift (`ClickTrackTests`,
+`MetronomePlaybackTests` → WP5b), PracticeDataTests.swift (`WaveformTests` → WP7),
+PracticeStatsTests.swift (`PracticeTrackerTests` → WP1, `PracticeSessionStoreTests` → WP2),
+SavedMixTests.swift (`ExportSelectionTests` → WP7), SongAnalysisTests.swift (`TapTempoTests` →
+WP6b, `AudioAnalyzerFileTests` → WP6a), SongInfoTests.swift (`WebMetadataTests` → WP1),
+TakeTests.swift (`SongTakesTests` → WP1, `TakeRendererTests`/`TakeRecorderTests` → WP8,
+`TakePlaybackTests` → WP5b), TunerTests.swift (`PitchDetectorTests`, `TunerNoteTests`,
+`TunerStreamTests` → WP8), WorkerProtocolTests.swift (`LineBufferTests` → WP3).
+
+### 2.2 App shell (`Sources/GuitarCompanion`)
+
+| Swift file → types | C++ | Notes / tests |
+|---|---|---|
+| App/AppModel.swift (+Analysis, +URLImport, +VocalLeveling) → `AppModel`, `WorkerStatus`, `Job`, `SidebarItem`, `AlertContent`, `PracticeDisplay` | `core/app/AppController.h/.cpp` (+ `AppControllerAnalysis.cpp`, `AppControllerImport.cpp`, `AppControllerMix.cpp`) | Non-GUI so it can be tested; owns services, debounced saves (400 ms), selection, job state; notifies listeners via `juce::ChangeBroadcaster`-style listener list on the message thread. New `AppControllerTests` cover the flows the Swift app tests only through DebugAutomation (import → separate with stub worker → load → analysis → metronome). |
+| App/StudioModel.swift → `StudioModel`, `TunerAnalyser` | `core/app/StudioController.h/.cpp` (+ `hosting` glue) | Tuner, input session, recording, plug-in, stats. |
+| App/GuitarCompanionApp.swift → `GuitarCompanionApp`, `PlaybackShortcuts`, `AppCommands` | `gui/GuitarCompanionApplication.cpp`, `gui/MainWindow.cpp`, `gui/CommandRegistry.cpp` | `juce::ApplicationCommandManager` + `KeyPressMappingSet`; Cmd on macOS = Ctrl elsewhere (`ModifierKeys::commandModifier`); keys go to playback unless a `TextEditor` has focus; Space auto-repeat ignored; macOS menu bar via `MenuBarModel::setMacMainMenu`, in-window menu bar on Windows/Linux. PlaybackShortcutTests → `CommandRegistryTests` (headless). |
+| App/DebugAutomation.swift → `DebugAutomation` | `gui/DebugAutomation.cpp` (only with `GC_DEBUG_AUTOMATION`) | Same walkthrough and snapshot names; `Component::createComponentSnapshot` → PNG (§5, WP19). |
+| Views/RootView.swift → `RootView`, `SidebarView`, `WorkerStatusView`, `SongListView`, `SongRow`, `EmptyLibraryView` | `gui/library/{RootComponent,Sidebar,WorkerStatusBadge,SongList,SongRow,EmptyLibrary}.cpp` | `SongList` on `juce::ListBox`; drag & drop via `FileDragAndDropTarget`. |
+| Views/SongDetailView.swift → `SongDetailView`, `ExportMenu`, `SeparationSetupView`, `SeparationProgressView`, `SongInfoSheet` | `gui/detail/{SongDetail,ExportMenu,SeparationSetup,SeparationProgress,SongInfoDialog}.cpp` | Sheets → `DialogWindow` / overlay; save/open panels → `juce::FileChooser` (async). |
+| Views/PracticeView.swift → `PracticeView`, `QuickMixBar`, `WaveformView`, `ChordLaneView`, `TempoKeyBar`, `MetronomeLights`, `LoopControls`, `SpeedControl`, `PitchControl`, `SavedLoopsView` | `gui/practice/*.cpp` (one file each) | 30 Hz `Timer` polls engine position (atomics). |
+| Views/MixerView.swift → `MixerView`, `ChannelStrip`, `ChannelButton`, `TransportBar`, `SettingsView` | `gui/mixer/{Mixer,ChannelStrip,ChannelButton,TransportBar}.cpp`, `gui/settings/SettingsComponent.cpp` | Settings window adds the worker backend/device choice. |
+| Views/ChordGuideView.swift → `ChordGuideView`, `ChangeTarget`, `FretDiagram` | `gui/practice/{ChordGuide,FretDiagram}.cpp` | |
+| Views/LyricsView.swift → `PracticeDisplayView`, `LyricsReader`, `WordFlow` | `gui/lyrics/{PracticeDisplay,LyricsReader,WordFlowLayout}.cpp` | |
+| Views/LyricsEditor.swift → `LyricsEditor` | `gui/lyrics/LyricsEditor.cpp` | LRC/TXT import, LRCLIB search, transcription. |
+| Views/StudioViews.swift → `GuitarPanel`, `LevelMeter`, `TunerView`, `CentsGauge`, `TakesView`, `RecordButton`, `StatisticsView`, `WebImportSheet` | `gui/studio/*.cpp`, `gui/library/{Statistics,WebImportDialog}.cpp` | Plug-in editor in its own `DocumentWindow` (`AudioProcessor::createEditorIfNeeded`). |
+| Views/Theme.swift → `Theme`, `ArtworkView`, display-name extensions | `gui/Theme.h/.cpp`, `gui/GcLookAndFeel.cpp`, `gui/ArtworkComponent.cpp`, `gui/DisplayNames.cpp` | Colours copied from Theme.swift, light/dark palettes. |
+| Resources/{en,el}.lproj/Localizable.strings | `app/resources/i18n/el.txt` (+ identity English) | 378-line Greek file converted by `scripts/convert-strings.py`; `%@`, `%d`, `%lld` → positional `gc::tr(key, args…)`. |
+
+### 2.3 Worker (`worker/gc_worker`)
+
+| Module | Change | pytest |
+|---|---|---|
+| `__main__.py` | add `--backend {auto,mlx,torch}` and `--device {auto,cpu,cuda}`; build backend through `backends.select()`; **move the `import mlx_audio_separator` probe out of `__main__` into `mlx_backend.probe()`** (today `__main__` imports it, which conflicts with the AGENTS rule) | test_server (new main/arg tests) |
+| `server.py` | `hello` adds `backend`, `device`, `devices`; keeps `mlx_device`; `transcription` = backend capability (false on torch) | test_server |
+| `engine.py` | unchanged contract; `Backend` protocol gains `name`, `device`, `capabilities` | test_engine |
+| `catalog.py` | catalog per backend: `CATALOGS = {"mlx": …, "torch": …}`; same public ids where the stems are identical (so `SeparationRecord.modelID` stays meaningful); `requires_conversion` only for MLX | test_catalog |
+| `mlx_backend.py` | unchanged behaviour; only module importing `mlx_audio_separator` | test_mlx_backend, test_integration_mlx |
+| `torch_backend.py` (new) | only module importing `audio_separator` (python-audio-separator) and, at module level, `torch`; same `load/unload/separate/decode_mix`; tqdm-patch cancellation; `normalization_threshold=1.0`; CUDA cache freed on unload | test_torch_backend (fakes), test_integration_torch (`-m integration_torch`, CPU) |
+| `transcription.py` | stays MLX-only (imports `mlx_audio`); imported lazily only when the backend reports the capability | test_transcription |
+| `studio.py`, `stem_mix.py`, `progress.py`, `protocol.py` | backend-independent, unchanged | existing tests |
+| `pyproject.toml` | `mlx-audio*` deps under marker `sys_platform == 'darwin' and platform_machine == 'arm64'`; extras `torch-cpu` and `torch-cuda` (CUDA wheels from the PyTorch index via `[tool.uv.sources]`/`[[tool.uv.index]]`, declared as conflicting extras) **(unverified: uv resolution of both extras in one universal lock; WP11b)** | – |
+
+---
+
+## 3. The 31 ARCHITECTURE decisions, re-evaluated
+
+| # | Verdict | JUCE port |
+|---|---|---|
+| 1 SwiftPM, no Xcode project | **Adapt** | CMake + Ninja + CLT clang; `juce_add_gui_app` builds the `.app`; `scripts/build-juce-app.sh` assembles packages. No Xcode anywhere. |
+| 2 SQLite + one JSON document per song | **Keep** | SQLite amalgamation (pinned), byte-identical schema (§4.1), bound parameters only. |
+| 3 Python worker child process, JSON Lines | **Keep** | Same protocol v1 with *additive* fields; launch flags `--backend/--device` (absent ⇒ `auto` ⇒ MLX on Apple Silicon, so the Swift app is unaffected); reproc++ pipes. |
+| 4 Curated model catalog in the worker | **Keep, extend** | One catalog per backend; the app still shows only what `list_models` reports. |
+| 5 One model resident at a time | **Keep** | Also `torch.cuda.empty_cache()` on unload. |
+| 6 Cooperative cancellation via tqdm | **Keep** | Same patching for audio-separator's loops **(unverified which modules iterate tqdm; WP11b)**; process kill stays the fallback. |
+| 7 `normalization_threshold = 1.0` | **Keep** | Passed to both separators **(audio-separator parameter name unverified; WP11b)**. |
+| 8 Managed copy, relative paths, escape check | **Keep** | Cross-platform normalisation; also rejects `\`, drive-letter and UNC components. |
+| 9 Transport never pauses nodes individually | **Adapt** | There are no nodes: a single render callback reads every lane at one shared frame index, so alignment holds by construction. The phase-cancelling tests stay. |
+| 10 Container sniffing before decode | **Keep** | Same signatures; JUCE's MP3 reader is also permissive. |
+| 11 Static export gain, no limiter | **Keep** | Two-pass peak → single gain to 0.98. |
+| 12 BS-RoFormer SW converted once (MLX) | **Keep (MLX only)** | The torch backend loads the `.ckpt` directly; no conversion, `requires_conversion=false`. |
+| 13 One time-pitch unit after the submix | **Keep** | One Signalsmith `Stretch` instance after the submix. The playhead counts input frames the stretcher consumed. The audible frame subtracts `(stretch.outputLatency()·rate + stretch.inputLatency())` plus device output latency × rate **(exact formula fixed in WP5b by test)**. `reset()` + `seek()` (pre-roll) on every start/seek. |
+| 14 Loops are scheduled, not seeked | **Adapt** | The read index wraps from B to A inside the callback. The 15 ms equal-power tail (from `makeLoopTails`) is precomputed per lane when the loop is set. No look-ahead scheduling is needed. |
+| 15 Failed downloads leave nothing | **Keep** | Engine-level, both backends. |
+| 16 Playhead uses the host clock | **Drop/replace** | The position advances only through rendered frames. When the device restarts (`audioDeviceStopped`/`AboutToStart`), the engine keeps its frame index and resumes there. RealtimeClockTests becomes "device restart resumes from the same frame". |
+| 17 Worker `HOME` = `WorkerHome/` | **Keep, extend** | Windows also sets `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` → WorkerHome and passes `SYSTEMROOT`/`WINDIR` (Python and CUDA DLL loading need them). Every OS sets `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1`, `PYTHONUNBUFFERED=1` and `TORCH_HOME=<Models>/torch`. PATH is fixed per OS (§4.6). |
+| 18 MP3 via optional FFmpeg | **Keep** | ToolLocator fixed dirs: macOS `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`; Linux `/usr/bin`, `/usr/local/bin`, `/snap/bin`; Windows `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `%ProgramData%\chocolatey\bin`, `%USERPROFILE%\scoop\shims`, `%ProgramFiles%\ffmpeg\bin`. Never `PATH`. |
+| 19 Music analysis in the app, not the worker | **Keep** | C++ with pffft; same algorithms and constants. |
+| 20 Metronome = click-track file scheduled like a stem | **Keep** | Click lane in PlaybackEngine; same `click-<fnv>.wav` name so caches are shared. |
+| 21 Guitar rig on its own AVAudioEngine | **Re-decide** | One `juce::AudioDeviceManager` and one callback that renders player + rig. JUCE can open different input and output devices; on macOS it combines them internally. With no input device the input channel count is 0 and the player still works. Take alignment uses the shared sample counter instead of host time. **Risk: clock drift with two physical devices (§6).** |
+| 22 Takes are song-length files played as lanes | **Keep** | Same formula, in samples: first captured sample's song time = song time at record start + (captureSample − inputLatency − outputLatency − userCorrection − startSample)/sr × rate. Any transport change ends the take. |
+| 23 No recording while looping | **Keep** | `RecordingBlock` unchanged. |
+| 24 Practice time counts playing time only | **Keep** | Same `practice_sessions` table and thresholds (10 s, 30 min). |
+| 25 Embedded runtime = uv python-build-standalone + locked wheels | **Keep (all OSes)** | `scripts/bundle-worker.py`: macOS `Contents/Resources/worker/python/bin/python3`, Windows `<install>\worker\python\python.exe`, Linux AppImage `usr/lib/guitar-companion/worker/python/bin/python3`; `uv export --locked --require-hashes`. |
+| 26 RECORD hashes refreshed for re-signed Mach-O only | **Keep (macOS only)** | Ad-hoc signing still re-signs Mach-O files; Windows/Linux are unsigned and need no refresh. |
+| 27 Web import via user-installed yt-dlp | **Keep** | Same argv, same confirmation; per-OS fixed dirs as #18. |
+| 28 Vocals max = SW summed to two stems | **Keep** | In both backend catalogs if SW is available for torch **(unverified)**. |
+| 29 All jobs on one worker thread | **Keep** | Required for MLX; harmless for torch. |
+| 30 Vocal leveling renders an offline copy | **Keep** | Same file `vocals.leveled.wav`. |
+| 31 Opt-in Studio Quality | **Keep (MLX); torch if all components exist** | The catalog lists `studio-*` for torch only when SW, Kim, HT-Demucs FT and Becruily all load in audio-separator **(unverified; WP11b)**. |
+
+Toolchain notes (SwiftPM #10557, `@State` macro): **drop** for the JUCE app.
+
+---
+
+## 4. Persistence contract (must stay byte-compatible with the Swift app)
+
+### 4.1 SQLite (`<root>/library.sqlite`)
+
+Opened with `SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX`, then
+executed verbatim (from `LibraryStore.init`):
+
+```sql
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS songs (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    date_imported REAL NOT NULL,
+    last_practiced REAL,
+    favorite INTEGER NOT NULL DEFAULT 0,
+    document BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS practice_sessions (
+    id TEXT PRIMARY KEY,
+    song_id TEXT,
+    start REAL NOT NULL,
+    seconds REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS practice_sessions_start ON practice_sessions(start);
+```
+
+Statements (verbatim, bound parameters):
+
+```sql
+INSERT INTO songs (id, title, artist, date_imported, last_practiced, favorite, document)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+ON CONFLICT(id) DO UPDATE SET title=?2, artist=?3, date_imported=?4,
+    last_practiced=?5, favorite=?6, document=?7;
+SELECT document FROM songs ORDER BY date_imported DESC;
+DELETE FROM songs WHERE id = ?1;
+INSERT OR REPLACE INTO practice_sessions (id, song_id, start, seconds) VALUES (?1, ?2, ?3, ?4);
+SELECT id, song_id, start, seconds FROM practice_sessions WHERE start >= ?1 ORDER BY start;
+```
+
+Column encodings (pay attention to the **two different epochs**):
+
+| Column | Value |
+|---|---|
+| `songs.id` | `UUID.uuidString`: **upper-case** `8-4-4-4-12` |
+| `songs.title`, `artist` | text, same as the document |
+| `songs.date_imported` | **Unix seconds** (`timeIntervalSince1970`) |
+| `songs.last_practiced` | Unix seconds or NULL |
+| `songs.favorite` | 0/1 |
+| `songs.document` | BLOB = UTF-8 JSON of `Song` (§4.2) |
+| `practice_sessions.id` | upper-case UUID |
+| `practice_sessions.song_id` | upper-case UUID or NULL |
+| `practice_sessions.start` | **seconds since 2001-01-01T00:00:00Z** (`timeIntervalSinceReferenceDate`; Unix = value + 978307200) |
+| `practice_sessions.seconds` | double |
+| `sessions(since: nil)` | binds `-Double.greatestFiniteMagnitude` (`-1.7976931348623157e308`) |
+
+Rows whose document fails to decode are skipped (not an error). The C++ reader must do the same.
+
+### 4.2 Song document JSON (`songs.document`)
+
+Encoder: default `JSONEncoder` → **Dates are Doubles in seconds since 2001-01-01
+(reference date)**, UUIDs upper-case strings, optionals omitted when nil, key order
+unspecified, `/` escaped as `\/` (any JSON reader accepts both; C++ may write `/`).
+Float fields are written as the shortest decimal of the `Float` (`0.7`, not
+`0.699999988079071`). C++ writes them as `double(std::to_chars(float))` so that
+documents stay clean (Swift reads either). Non-finite numbers make Swift's encoder
+throw; C++ must refuse them too.
+
+Required (R) keys make the decoder fail when missing. **A failure anywhere inside a
+present key makes the whole `Song` undecodable and the Swift app silently hides that
+song.** Example: `analysis` without `barOffset`, verified with the Swift decoder.
+
+| Object | Key | Type | R/O | Notes |
+|---|---|---|---|---|
+| **Song** | `id` | UUID string | R | upper-case |
+| | `title`, `artist`, `album` | string | R | |
+| | `durationSeconds`, `sampleRate` | double | R | |
+| | `sourceFileName` | string | R | `source.<ext>` |
+| | `originalPath` | string | R | reference only, never touched |
+| | `artworkFileName` | string | O | `artwork.png`/`artwork.jpg` |
+| | `stems` | object `{stemKind: relativePath}` | O (default `{}`) | keys = StemKind raw values; paths `stems/<lower-case uuid>/<stem>.wav` |
+| | `separation` | SeparationRecord | O | |
+| | `mixer` | MixerState | O | |
+| | `isFavorite` | bool | O (false) | |
+| | `dateImported` | date | R | reference-date seconds |
+| | `lastPracticed` | date | O | |
+| | `loops` | [SavedLoop] | O ([]) | |
+| | `practice` | PracticeSettings | O (defaults) | |
+| | `mixes` | [SavedMix] | O ([]) | |
+| | `analysis` | SongAnalysis | O | |
+| | `lyrics` | string | O | raw LRC/TXT |
+| | `takes` | [Take] | O ([]) | |
+| **SeparationRecord** | `modelID`, `modelName` | string | R | |
+| | `quality` | `fast`\|`balanced`\|`max`\|`studio` | R | |
+| | `date` | date | R | |
+| | `elapsedSeconds` | double | R | |
+| **MixerState** | `channels` | `{stemKind: ChannelState}` | R | |
+| | `masterVolume` | float | O (1) | |
+| | `vocalLeveling`, `stabilizeBacking` | bool | O (false) | |
+| **ChannelState** | `volume`, `pan` | float | R | synthesized decoder: all four required |
+| | `isMuted`, `isSoloed` | bool | R | |
+| **SavedLoop** | `id` (UUID), `name`, `region` | | R | |
+| **LoopRegion** | `start`, `end` | double | R | decoder does *not* re-validate |
+| **PracticeSettings** | `rate`, `pitchSemitones`, `clickVolume` | float | O (1, 0, 0.8) | |
+| | `metronome` | bool | O (false) | |
+| | `countInBars` | int | O (0) | |
+| **SavedMix** | `id`, `name`, `channels`, `masterVolume` | | R | |
+| | `stabilizeBacking`, `vocalLeveling` | bool | O | absent in older mixes |
+| **Take** | `id`, `name`, `fileName`, `date` | | R | `fileName` = `takes/<UPPER-UUID>.wav` |
+| | `start`, `end` | double | O (0) | song seconds |
+| | `rate` | double | O (1) | |
+| | `volume` | float | O (1) | |
+| | `isMuted` | bool | O (false) | |
+| **SongAnalysis** (synthesized) | `version` | int | R | current 5 |
+| | `stemsFolder` | string | R | `stems/<uuid>` |
+| | `detectedBPM`, `bpmConfidence`, `detectedFirstBeat`, `keyConfidence` | double | R | |
+| | `chords` | [ChordSegment] | R | |
+| | `barOffset` | int | **R** | |
+| | `detectedBeats` | [double] | O | |
+| | `detectedKey`, `keyOverride` | MusicalKey | O | |
+| | `detectedMeter` | MeterEstimate | O | |
+| | `meterOverride` | Meter | O | |
+| | `bpmOverride`, `firstBeatOverride` | double | O | |
+| **MusicalKey** | `tonic` (int 0–11), `isMinor` (bool) | | R | |
+| **ChordSegment** | `start`, `end`, `confidence` | double | R | |
+| | `chord` | Chord | O | absent = no chord |
+| **Chord** | `root` | int | R | |
+| | `quality` | `""`\|`m`\|`7`\|`maj7`\|`m7`\|`sus2`\|`sus4` | O* | *if absent, legacy `isMinor` (bool) is required |
+| | `bass` | int | O | omitted when equal to root |
+| **MeterEstimate** | `meter`, `offset`, `division`, `confidence` | | R | |
+| **Meter** raw values | `twoFour threeFour fourFour five32 five23 sixEight seven322 seven223 seven232 nine2223 nine2232 nine2322 nine3222 nine333 twelveEight` | | | |
+| **StemKind** raw values / order | `vocals instrumental drums bass guitar piano other` | | | |
+
+Golden example (abridged from the verified Swift output; the full pretty-printed
+and compact files are committed as `app/tests/fixtures/golden/song-full.json` and
+`song-full.compact.json` in WP1):
+
+```json
+{"id":"11111111-2222-4333-8444-555555555555","title":"T","artist":"A","album":"Al",
+ "durationSeconds":180.5,"sampleRate":44100,"sourceFileName":"source.mp3","originalPath":"\/x\/y.mp3",
+ "artworkFileName":"artwork.jpg","dateImported":700000000.25,"lastPracticed":700000200,"isFavorite":true,
+ "stems":{"instrumental":"stems\/abc\/instrumental.wav","vocals":"stems\/abc\/vocals.wav"},
+ "separation":{"modelID":"zfturbo-vocals-v1","modelName":"M","quality":"balanced","date":700000100,"elapsedSeconds":2.07},
+ "mixer":{"channels":{"vocals":{"volume":0.7,"pan":0,"isMuted":true,"isSoloed":false},
+                      "instrumental":{"volume":1,"pan":-0.25,"isMuted":false,"isSoloed":false}},
+          "masterVolume":1,"vocalLeveling":false,"stabilizeBacking":true},
+ "loops":[{"id":"AAAAAAAA-…","name":"Loop 1","region":{"start":8,"end":16}}],
+ "practice":{"rate":0.75,"pitchSemitones":-2,"metronome":true,"countInBars":1,"clickVolume":0.8},
+ "mixes":[{"id":"BBBBBBBB-…","name":"Mix 1","channels":{…},"masterVolume":1,"stabilizeBacking":true,"vocalLeveling":false}],
+ "analysis":{"version":5,"stemsFolder":"stems\/abc","detectedBPM":120,"bpmConfidence":0.9,"detectedFirstBeat":0.5,
+   "detectedBeats":[0.5,1,1.5],"detectedKey":{"tonic":7,"isMinor":false},"keyConfidence":0.8,
+   "chords":[{"start":0,"end":2,"chord":{"root":7,"quality":""},"confidence":0.7},
+             {"start":2,"end":4,"chord":{"root":0,"quality":"maj7","bass":4},"confidence":0.6},
+             {"start":4,"end":5,"confidence":0.1}],
+   "detectedMeter":{"meter":"sixEight","offset":1,"division":3,"confidence":0.4},
+   "meterOverride":"nine2232","bpmOverride":96,"firstBeatOverride":0.25,
+   "keyOverride":{"tonic":4,"isMinor":true},"barOffset":2},
+ "lyrics":"[00:01.00]Hello",
+ "takes":[{"id":"CCCCCCCC-…","name":"Take 1","fileName":"takes\/CCCCCCCC-….wav","date":700000300,
+           "start":1.5,"end":9.25,"rate":0.75,"volume":1,"isMuted":false}]}
+```
+
+Compatibility rule until the Swift app is retired: **the C++ app writes no keys that
+are not in this table.** The Swift decoder ignores unknown keys, but its next save
+would drop them. Any new state goes into `settings.json` (§4.7).
+
+### 4.3 Files inside the data root
+
+```
+<root>/library.sqlite (+ -wal, -shm)
+<root>/Models/                          worker model weights (both backends share the folder)
+<root>/Logs/worker.log                  worker stderr, appended
+<root>/WorkerHome/                      worker $HOME (and USERPROFILE/APPDATA on Windows)
+<root>/Songs/<UPPER-UUID>/              song directory (only place the app deletes)
+  source.<ext>                          managed copy; ext = lower-cased import extension
+  artwork.png | artwork.jpg             import: png if PNG magic 89 50 4E 47, else jpg; setArtwork(): artwork.jpg (JPEG q 0.9, ≤1000 px square)
+  stems/<lower-uuid>/<stem>.wav         one folder per separation job; previous stems/ folders removed after success
+  stems/<lower-uuid>/vocals.leveled.wav          32-bit float, same rate/channels as vocals
+  stems/<lower-uuid>/.vocals.leveled.partial.wav temp, renamed when complete
+  stems/<lower-uuid>/stable-backing-v1/<stem>.wav backing copies (all non-vocal stems), float
+  stems/<lower-uuid>/.backing-<UPPER-UUID>/      temp folder, renamed atomically to stable-backing-v1
+  waveform-<stemsFolder with "/"→"-">.json       e.g. waveform-stems-<lower-uuid>.json: JSON array of 1600 floats
+                                                  (ARCHITECTURE.md says waveform-<job-id>.json; the code is authoritative)
+  click-<fnv1a64 lower-hex, no padding>.wav      stereo 32-bit float, song length; older click-* files deleted
+  click-<…>.wav.partial                          temp
+  takes/<UPPER-UUID>.wav                         mono, 24-bit integer PCM, stems' sample rate, exactly song length
+  takes/.<UPPER-UUID>.wav.partial                temp
+```
+
+Other file contracts:
+
+* **Click file name**: `signature = sprintf("%.4f-%.4f-%d-%d", bpm, firstBeat, clickDivision, clickOffset) + meter.rawValue`;
+  FNV-1a 64 (offset 1469598103934665603, prime 1099511628211) over the UTF-8 bytes of
+  `stemsFolder + signature`, then, if a beat map applies, XOR-multiply each beat time's
+  IEEE-754 bit pattern and finally the shift's bit pattern.
+* **Separation job**: request `output_dir` = `<song>/stems/<lower-uuid>` (must not exist);
+  the result maps to relative `stems/<lower-uuid>/<file name>`.
+* **Takes backup** (outside the library only): `<chosen parent>/Takes - <title≤48, "/" ":" control chars → "-"> - <first 8 chars of upper UUID>/<n> - <take name≤48 safe>.wav`.
+* **Export names**: `"<song> - <Mix|Vocals|Backing|<stem raw>>[ (<speed%>%)].<wav|flac|mp3>"`; "all stems" folder `"<title> - Stems"`, then `" 2"`, `" 3"` … on collision.
+* **Export formats**: WAV stereo 24-bit int LE; FLAC stereo 24-bit; MP3 = FFmpeg
+  `-nostdin -hide_banner -v error -y -i <wav> -codec:a libmp3lame -b:a 320k -f mp3 <out>`.
+
+### 4.4 Worker protocol
+
+`docs/WORKER_PROTOCOL.md` v1 stays authoritative. The C++ encoder must match
+`WorkerRequest.encodedLine()`: one JSON object with **sorted keys, slashes unescaped**,
+all values strings, `\n`-terminated. Request ids are **lower-case** UUIDs. Additive v1
+fields (old clients ignore them): `hello.backend` (`mlx`|`torch`), `hello.device` (e.g.
+`gpu:0`, `cpu`, `cuda:0`), `hello.devices` (list), and `transcription` is reported
+truthfully.
+
+### 4.5 Separation outputs
+
+`<stem>.wav` per catalog stem, all with the same length and sample rate (the player
+rejects mismatches). Studio outputs are stereo 44.1 kHz float32. Torch outputs must
+meet the same constraints; a pytest checks this.
+
+### 4.6 Data root and worker locations per OS
+
+| OS | Data root | Embedded worker python | Fixed worker PATH |
+|---|---|---|---|
+| macOS | `~/Library/Application Support/GuitarCompanion` (same as Swift) | `<App>.app/Contents/Resources/worker/python/bin/python3` (flags `-I -B`) | `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` |
+| Windows | `%LOCALAPPDATA%\GuitarCompanion` (not roaming: models are GBs) | `<install dir>\worker\python\python.exe` (`-I -B`) | `<python dir>;%SystemRoot%\System32;%SystemRoot%` |
+| Linux | `$XDG_DATA_HOME/GuitarCompanion`, default `~/.local/share/GuitarCompanion` | `$APPDIR/usr/lib/guitar-companion/worker/python/bin/python3` (`-I -B`) | `/usr/local/bin:/usr/bin:/bin` |
+
+Lookup order (unchanged semantics): `GC_WORKER_PYTHON` env → embedded runtime → dev sidecar
+file (`-I` only). Arguments: `-m gc_worker --model-dir <root>/Models [--backend X --device Y]`.
+
+### 4.7 Settings (not part of the shared library)
+
+The Swift app uses `UserDefaults` (`appLanguage` = `el`|`en`, absent = automatic;
+`appAppearance` = `light`|`dark`, absent = system; `tunerReference` = Double, default 440;
+`rigSettings` = JSON `Data` of `RigSettings`). The JUCE app stores the **same keys with the
+same JSON shapes** in `<root>/settings.json`. It adds `workerBackend`
+(`auto`|`mlx`|`torch`), `workerDevice` (`auto`|`cpu`|`cuda`) and `audioDevice` (the
+AudioDeviceManager state XML as a string). `rigSettings` adds `inputDeviceName` and
+`pluginID` (`{"format":"VST3|AudioUnit|LV2","identifier":"<PluginDescription::createIdentifierString()>"}`)
+and keeps the Swift `plugin` triple (`{"type","subtype","manufacturer"}` as UInt32) for
+AUs on macOS. RigSettings keys (all optional on decode, defaults in parentheses):
+`inputGainDB` (0), `bass` `mid` `treble` (0), `drive` (0), `delayMix` (0), `delayTime`
+(0.35), `delayFeedback` (0.3), `reverbMix` (0), `outputVolume` (0.8), `monitoring` (true),
+`latencyNudgeMS` (0), `inputChannel` (0), `inputDeviceUID` (nil), `bufferFrames` (128),
+`plugin` (nil). An optional one-time import of the Swift preferences on macOS
+(CFPreferences, domain `app.guitarcompanion.GuitarCompanion`) is part of WP18.
+
+---
+
+## 5. Work packages
+
+Rules for every WP: TDD (failing Catch2/pytest test first, paste red and green
+output in the WP notes), work on a `feature/juce-wp<N>-<name>` branch off
+`feature/juce-port` (or directly on `feature/juce-port` if the owner prefers), run
+`scripts/test-juce.sh` green on macOS locally, and keep CI green on all three OSes. Never
+loosen a Swift test tolerance without writing down why. Size: about 1–3k lines
+including tests.
+
+"Owns" lists the files a WP may create or change. WPs with disjoint "Owns" sets and
+satisfied dependencies can run in parallel. `app/CMakeLists.txt` and
+`cmake/Dependencies.cmake` are frozen after WP0: later WPs add sources only through
+their own `core/src/<area>/CMakeLists.txt` (globbing is not used; each area file
+lists its sources).
+
+### Dependency graph and parallel groups
+
+```
+G0  WP0
+G1  WP1                      WP11a   WP12            (WP12 needs only WP1 → starts as soon as WP1 lands)
+G2  WP2  WP3  WP4  WP6b      WP11b
+G3  WP5a WP6a WP7  WP8  WP10
+G4  WP5b
+G5  WP9  WP13
+G6  WP14 WP15 WP16 WP17
+G7  WP18
+G8  WP19 WP20
+G9  WP21
+```
+
+| WP | Depends on | Can run in parallel with |
+|---|---|---|
+| WP0 | – | – |
+| WP1 | WP0 | WP11a |
+| WP2 | WP1 | WP3, WP4, WP6b, WP11b, WP12 |
+| WP3 | WP1 | WP2, WP4, WP6b, WP11b, WP12 |
+| WP4 | WP1 | WP2, WP3, WP6b, WP11b, WP12 |
+| WP5a | WP4 | WP6a, WP7, WP8, WP10 |
+| WP5b | WP5a, WP6b | WP6a, WP7, WP8, WP10 |
+| WP6a | WP4 | WP5a, WP5b, WP7, WP8, WP10 |
+| WP6b | WP1 | WP2, WP3, WP4 |
+| WP7 | WP2, WP3, WP4 | WP5a, WP5b, WP6a, WP8, WP10 |
+| WP8 | WP4 | WP5a, WP5b, WP6a, WP7, WP10 |
+| WP9 | WP5b, WP8 | WP13 |
+| WP10 | WP3, WP4 | WP5a, WP5b, WP6a, WP7, WP8 |
+| WP11a | WP0 | everything C++ |
+| WP11b | WP11a | everything C++ |
+| WP12 | WP1 | WP2–WP11 |
+| WP13 | WP2, WP3, WP5b, WP6a, WP7, WP10, WP12 | WP9 |
+| WP14 | WP12, WP13 | WP15, WP16, WP17 (after WP9 for WP17) |
+| WP15 | WP12, WP13 | WP14, WP16 |
+| WP16 | WP12, WP13 | WP14, WP15 |
+| WP17 | WP9, WP12, WP13 | WP14, WP15, WP16 |
+| WP18 | WP12, WP17 | – |
+| WP19 | WP14–WP18 | WP20 |
+| WP20 | WP11b, WP12 (skeleton); final run after WP19 | WP19 |
+| WP21 | all | – |
+
+---
+
+- [ ] **WP0 — Scaffold, dependencies, CI**
+  * Goal: an empty but complete build on three OSes; proves the toolchain choices.
+  * Inputs: §1; `scripts/test.sh` (behaviour to mirror).
+  * Deliverables: `app/CMakeLists.txt`, `CMakePresets.json`, `app/cmake/*.cmake` (all pins
+    of §1.3 with SHA/hash), `app/LICENSE` (AGPL-3.0), empty `gc_core`, `gc_hosting` and `gc_ui`
+    libraries, a "hello window" `GuitarCompanion` app, `gc_tests` with one smoke test per
+    lib, `gc_test_plugin` (VST3 gain), `CheckCoreIncludes`, `scripts/test-juce.sh`
+    (configure → build → `gc_tests` with Catch2 JUnit report → localisation check stub
+    → `uv run pytest -q` unless `SKIP_PYTHON=1`; arguments pass through as Catch2 filters),
+    `.github/workflows/juce.yml` (macos-latest arm64, windows-latest + MSVC via
+    `ilammy/msvc-dev-cmd` + Ninja, ubuntu-24.04 with ALSA/JACK/X11/freetype/fontconfig/curl
+    dev packages and `xvfb-run`; caches `build/juce/_deps` and uv), `.gitignore` entries.
+  * Verification items closed here: JUCE `8.0.18-security` builds with CLT clang 21 and the
+    27.2 SDK (else pin the 26.5 SDK); `juce_add_gui_app` + Ninja produce a launchable `.app`
+    without Xcode; VST3/AU/LV2 hosting flags compile; pffft + signalsmith-linear (PFFFT
+    mode) link; reproc builds on MSVC.
+  * Test spec: smoke tests only (`SmokeTests.cpp`: JUCE version string, SQLite version,
+    Stretch instantiation, pffft 1024-point round trip).
+  * Owns: `app/**` scaffold files, `scripts/test-juce.sh`, `.github/workflows/juce.yml`, `.gitignore`.
+  * Size: ~700 lines.
+
+- [ ] **WP1 — Domain model and the Swift-compatible JSON codec**
+  * Goal: every persisted type plus its codec, proven byte-compatible both ways.
+  * Inputs: §2.1 Domain rows, §4.2, §4.7; Swift `Domain/*`, `Analysis/{MusicTheory,Meter,SongAnalysis(data)}.swift`, `Studio/RigSettings.swift`, `Support/AppPaths.swift`.
+  * Deliverables: `core/domain/*` (Song, StemKind, MixerState, PracticeData, LoopRegion, Take,
+    PracticeStats incl. PracticeTracker/PracticeDuration, PracticeSessionState,
+    PracticePreset, SongInfo/WebMetadata), `core/analysis/{MusicTheory,Meter}.*`,
+    `core/analysis/SongAnalysis.h` (fields only), `core/studio/RigSettings.*`,
+    `core/library/AppPaths.*` (per-OS roots, §4.6), `core/persist/SongCodec.*`,
+    `core/persist/JsonNumbers.*` (float shortest, date epoch helpers), `core/support/Uuid.*`
+    (upper/lower formatting, parse either case); fixtures `golden/song-full.json`,
+    `song-full.compact.json`, `song-legacy-minimal.json` (only required keys, legacy
+    `isMinor` chord), `rig-lead.json`. Golden files are produced by
+    `app/tools/swift-compat` (SwiftPM package with a path dependency on the repo root,
+    built in a temp dir; it also decodes the C++-written fixtures and exits non-zero on
+    failure; run by `scripts/test-juce.sh` on macOS when `swift` is available, and in the macOS CI job).
+  * Test spec (port): MixerStateTests, PracticeDataTests (without `WaveformTests`), SavedMixTests
+    (without `ExportSelectionTests`), PracticePresetTests, PracticeStatsTests (without
+    `PracticeSessionStoreTests`), SongInfoTests (+ `WebMetadataTests`), `MusicTheoryTests`, `RigSettingsTests` (in
+    GuitarRigTests.swift), TakeTests `takesPersistAndOlderDocumentsDecode`, LibraryStoreTests
+    `layoutIsRootedAtTheGivenDirectory`; new `SongCodecTests` (golden round trip, required-key
+    enforcement, floats, dates, UUID case, unknown keys ignored, non-finite rejected).
+  * Owns: `app/core/{include/gc,src}/{domain,persist,support}/**` (except `domain/ModelSelection.*` → WP3, `support/{TextFold,Localization}.*` → WP2/WP12, `persist/{SettingsStore,LanguageSettings,AppearanceSettings}.*` → WP12), `analysis/{MusicTheory,Meter,SongAnalysis.h}`, `studio/RigSettings.*`, `library/AppPaths.*`, `app/tools/swift-compat/**`, `app/tests/{domain,persist}/**`, `app/tests/fixtures/golden/**`.
+  * Size: ~2.5k lines.
+
+- [ ] **WP2 — Library: SQLite store, manager, query**
+  * Goal: safe library operations on the shared format.
+  * Inputs: §4.1, §4.3; `Library/*.swift` (without SeparationService).
+  * Deliverables: `core/library/{LibraryStore,LibraryManager,LibraryQuery,TimeFormatting}.*`
+    (leveled-vocals method stubbed behind an interface, filled by WP7), utf8proc folding helpers
+    (`core/support/TextFold.*`), `golden/library.sqlite` created by the Swift app via
+    swift-compat and read by C++, plus the reverse check.
+  * Test spec: LibraryStoreTests, LibraryManagerTests (all except the 3 leveled-vocals tests),
+    LibraryQueryTests (+ `TimeFormattingTests`), `PracticeSessionStoreTests`,
+    PracticeExperienceTests (`takeBackupIsIndependentAndNeverOverwrites`,
+    `clearingFiltersRetainsSort`); new: practice_sessions epoch test, undecodable row skipped,
+    path-escape cases for Windows separators.
+  * Owns: `app/core/*/library/**` (except AppPaths), `core/*/support/TextFold.*`, `app/tests/library/**`.
+  * Size: ~1.8k lines.
+
+- [ ] **WP3 — Child processes and worker client**
+  * Goal: argv-only process wrapper and the full worker client.
+  * Inputs: §4.4, §4.6; `Worker/*.swift`, `Support/ToolLocator.swift`, `Domain/ModelSelection.swift`, `Fixtures/stub_worker.py`.
+  * Deliverables: `core/process/{ChildProcess,ToolLocator}.*` (reproc++; empty env + explicit
+    vars; stdin write/close; stderr to log file; kill; exit status), `core/worker/{WorkerProtocol,
+    LineBuffer,WorkerClient,WorkerLocator}.*`, `core/domain/ModelSelection.*`. The client
+    relaunches lazily, fails pending requests with `workerExited` on exit, and handles
+    one-shot and job routing like the Swift actor.
+  * Test spec: WorkerProtocolTests, WorkerClientTests (stub worker via the test machine's
+    `python3`; Windows CI uses the runner's Python), WorkerLocatorTests (per-OS expectations),
+    ModelSelectionTests, PracticeExperienceTests `goalsPickModeAndAudibleTracks`,
+    `quickMixChoicesRespectAvailableTracks`, ExportOptionsTests
+    `toolLocatorSearchesOnlyTheGivenDirectories`; new: `ChildProcessTests` (argument with
+    spaces, quotes and `;&|$` reaches the child verbatim; environment is exactly the given one;
+    non-ASCII path on Windows).
+  * Owns: `app/core/*/{process,worker}/**` (except SeparationService), `domain/ModelSelection.*`, `app/tests/{process,worker}/**`.
+  * Size: ~2k lines.
+
+- [ ] **WP4 — Audio foundations: file I/O, decoding, import, stretcher**
+  * Goal: everything that reads/writes audio files, plus the shared Stretcher.
+  * Inputs: §1.3 decoding table; `Import/{AudioImporter,AudioSniffer,Artwork}.swift`.
+  * Deliverables: `core/audio/AudioFileIO.*` (format manager per OS, WAV/FLAC writers with
+    explicit bit depths, float WAV scratch files), `core/import/{AudioSniffer,AudioDecoders,
+    MetadataReader,Artwork,AudioImporter}.*` (TagLib; FFmpeg fallback for M4A/AAC on Linux),
+    `core/audio/Stretcher.*` (Signalsmith wrapper: streaming mode for the engine, offline
+    `process(file→file, rate, semitones)` with latency compensation, returns peak).
+  * Test spec: AudioImporterTests (fixtures plain.mp3, plain.flac, tagged.m4a, corrupt.mp3),
+    AudioSnifferTests, ArtworkTests; new `StretcherTests` (length = in/rate ±1 block, pitch
+    shift by an octave measured with zero crossings, latency compensation aligns an impulse
+    within 2 ms).
+  * Owns: `app/core/*/{import,audio/AudioFileIO*,audio/Stretcher*}`, `app/tests/{import,audio/Stretcher*}`, `app/tests/fixtures/*.{mp3,flac,m4a}`.
+  * Size: ~2k lines.
+
+- [ ] **WP5a — Playback engine: lanes, transport, loops, mixer**
+  * Goal: sample-aligned multitrack rendering without speed/pitch.
+  * Inputs: `Audio/MultitrackPlayer.swift`, `Audio/StemMeter.swift`, decisions 9, 14, 16.
+  * Deliverables: `core/audio/{PlaybackEngine,Lane,LoopCrossfade,StemMeter,Limiter}.*`: load
+    (same rate/length checks), stems/click/takes lanes, gains/pan from `MixerState`
+    (equal-power pan identical to AVAudioMixer's? **verify by test against a recorded
+    expectation**), play/pause/stop/seek, loop wrap with 15 ms equal-power tails, end-of-song
+    callback, replaceStems without losing position, meters, offline `render(n)` test hook,
+    device restart handling. Realtime-safe: no allocation or locks in `render` (lock-free
+    command queue from the message thread).
+  * Test spec: MultitrackPlayerTests (all 11), PracticeTransportTests (loop and alignment
+    tests: `stemsStayAlignedAcrossLoopBoundaries`, `loopWrapsPlaybackBetweenAAndB`,
+    `playingFromOutsideTheLoopJumpsToItsStart`, `clearingTheLoopContinuesToTheEnd`,
+    `loopBoundaryIsCrossfadedWithoutAClick`, `invalidLoopsAreRejected`), RealtimeClockTests
+    (re-expressed), StudioExperienceTests `meterReadsBothChannelsAndAppliesFader`.
+  * Owns: `app/core/*/audio/{PlaybackEngine,Lane,LoopCrossfade,StemMeter,Limiter}*`, `app/tests/audio/{MultitrackPlayer,PracticeTransport,RealtimeClock}Tests.cpp`.
+  * Size: ~2.5k lines.
+
+- [ ] **WP5b — Playback engine: speed/pitch, click lane, count-in, takes lanes, audible clock**
+  * Goal: decision 13 and 20 on top of WP5a.
+  * Inputs: WP4 Stretcher, WP6b CountIn/MetronomeBeat/ChordGuide.
+  * Deliverables: stretcher stage after the submix (rate 0.5–1.5, ±12 st, `reset`/pre-roll on
+    start/seek, re-anchoring on rate change), `audibleFrame`, `songTime(atSample:)` for take
+    alignment, `metronomeBeat(for:)`, `chordGuide(for:)`, `lyricIndex`, count-in scheduling,
+    `setClickTrack`, `setTakes`, `setTakeVolumes`, `core/audio/ClickTrack.*`.
+  * Test spec: PracticeTransportTests (rate/pitch tests), MetronomeTests (player-level tests;
+    the pure grid/`MetronomeBeat` tests belong to WP6b), TakeTests
+    (`playsATakeInTimeWithTheSong`, `mutedTakeIsSilent`, `rejectsATakeOfTheWrongLength`,
+    `mapsClockTimeToSongTime`, `reportsLooping`).
+  * Owns: `app/core/*/audio/{PlaybackEngineStretch*,ClickTrack*}`, additions to `PlaybackEngine.*` (WP5a must be merged), `app/tests/audio/{Metronome,PracticeTransportRate}Tests.cpp`.
+  * Size: ~2k lines.
+
+- [ ] **WP6a — Analysis estimators**
+  * Goal: tempo, beats, key, chords, meter from audio, same algorithms and constants.
+  * Inputs: `Analysis/{SpectralFrames,TempoEstimator,BeatTracker,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.swift`; pffft scaling note §1.3.
+  * Deliverables: `core/analysis/{SpectralFrames,TempoEstimator,BeatTracker,Chromagram,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.*`.
+  * Test spec: AnalysisTests, AdaptiveBeatTests, ChordAccuracyTests, ExtendedChordTests
+    (estimation), MeterTests (estimator tests), SongAnalysisTests (`AudioAnalyzer.analyze`
+    tests). ChordBenchmarkTests is **not ported** (needs the macOS General MIDI DLS bank;
+    the Swift benchmark stays the reference).
+  * Owns: the files above, `app/tests/analysis/{Analysis,AdaptiveBeat,ChordAccuracy,MeterEstimator}Tests.cpp`.
+  * Size: ~2.8k lines (split into two sessions if needed: Tempo+Beat / Key+Chord+Meter).
+
+- [ ] **WP6b — Musical model logic**
+  * Goal: everything that turns a stored analysis into grids, guides and shapes.
+  * Inputs: `Analysis/{SongAnalysis,BeatMap,MetronomeBeat,ChordGuide,GuitarShape,TapTempo}.swift`, `Audio/ClickTrack.swift` (`CountIn`).
+  * Deliverables: `core/analysis/{SongAnalysisLogic,BeatMap,MetronomeBeat,ChordGuide,GuitarShape,TapTempo,CountIn}.*` (click file name hash byte-identical; golden list of names computed by swift-compat).
+  * Test spec: SongAnalysisTests (non-audio), ChordGuideTests, ExtendedChordTests (shapes),
+    MeterTests (model tests), MetronomeTests (pure `MetronomeBeat`/grid tests),
+    PracticeExperienceTests `practiceTempoAndChordFollowCorrectionsAndLoop`,
+    `draggingLoopHandlesClampsToSongAndKeepsOppositeEnd`, AppLanguageTests (Greek chord names).
+  * Owns: the files above, `app/tests/analysis/{SongAnalysis,ChordGuide,ExtendedChord,MeterModel,MetronomeModel}Tests.cpp`.
+  * Size: ~2k lines.
+
+- [ ] **WP7 — Offline processing and export**
+  * Goal: vocal leveling, backing stabilizer, waveform, mixdown and export.
+  * Inputs: `Audio/{VocalLeveler,BackingStabilizer,Waveform}.swift`, `Export/*.swift`, WP4 Stretcher, WP3 ChildProcess.
+  * Deliverables: `core/audio/{VocalLeveler,BackingStabilizer,Waveform}.*`,
+    `core/export/{ExportSelection,MixdownExporter,TimePitchRenderer}.*`,
+    `LibraryManager::leveledVocals` implementation (file in `core/library/LeveledVocals.cpp`).
+  * Test spec: VocalLevelerTests, BackingStabilizerTests, MixdownExporterTests,
+    ExportOptionsTests (MP3 tests use a stand-in "ffmpeg" Python script), SavedMixTests
+    (`ExportSelectionTests`), LibraryManagerTests (3 leveled-vocals tests), `WaveformTests`.
+  * Owns: the files above, `app/tests/{export,audio/{VocalLeveler,BackingStabilizer,Waveform}Tests.cpp}`.
+  * Size: ~2.2k lines.
+
+- [ ] **WP8 — Studio core: rig DSP, tuner, takes**
+  * Goal: everything for the guitar studio that needs no device or plug-in.
+  * Inputs: `Studio/{GuitarRig(DSP),PitchDetector,Takes,GuitarInputSession}.swift`, decisions 21–23, WP4 Stretcher.
+    Alignment math is a pure function here; WP5b's `songTime(atSample:)` and WP9's AudioHost use it.
+  * Deliverables: `core/studio/{RigChain,PitchDetector,TakeRecorder,TakeRenderer,InputSession,TakeAlignment}.*`
+    (RigChain has an offline-input test hook like `GuitarRig(offlineInput:)`; TakeRecorder writes
+    through a lock-free FIFO and a writer thread; TakeRenderer = Stretcher 1/rate & −semitones →
+    resample → pad → 24-bit mono partial → rename).
+  * Test spec: GuitarRigTests (all except `insertsAnAudioUnitPlugin`), TunerTests, TakeTests
+    (renderer/recorder/alignment: the parametrised alignment test, `takeEntirelyOutsideTheSongIsRejected`,
+    `writesMonoAndRemembersTheFirstTimestamp`, `emptyRecordingThrows`), GuitarInputSessionTests,
+    StudioExperienceTests `presetTracksEditsAndKeepsInputAndListeningLevel`,
+    PracticeExperienceTests `recordingAvailabilityExplainsLoop`.
+  * Owns: `app/core/*/studio/**` (except RigSettings), `app/tests/studio/**`.
+  * Size: ~2.2k lines.
+
+- [ ] **WP9 — Hosting: audio device, plug-ins**
+  * Goal: real-time I/O and third-party effects.
+  * Inputs: decision 21 re-decision; `Studio/{GuitarRig(plug-in/device),AudioDevices}.swift`.
+  * Deliverables: `hosting/{AudioHost,DeviceList,PluginCatalog,PluginSlot,PluginScanProcess}.*`.
+    AudioHost owns one AudioDeviceManager and one callback that renders PlaybackEngine plus
+    RigChain plus PluginSlot and feeds TakeRecorder and the tuner FIFO. It also sets the
+    input channel, buffer size and latency figures. PluginCatalog scans VST3 (all OSes),
+    AU (macOS) and LV2 (Linux). Scanning runs in a child process of the app binary
+    (`--gc-scan-plugin <format> <id>`), so a crashing plug-in cannot take the app down,
+    and results are cached in `<root>/plugins.xml`. PluginSlot hot-swaps the instance
+    without blocking the audio thread.
+  * Test spec: GuitarRigTests `insertsAnAudioUnitPlugin` (macOS: Apple's built-in AUDelay; all
+    OSes: `gc_test_plugin` VST3), AudioDevicesTests (skip when there are no devices), new
+    `AudioHostTests` with JUCE's dummy/offline device: player plays with 0 input channels;
+    the rig is mixed into the output; device restart keeps the position.
+  * Owns: `app/hosting/**`, `app/tests/hosting/**`.
+  * Size: ~2k lines.
+
+- [ ] **WP10 — Web import, lyrics services, transcription grouping**
+  * Inputs: `Import/{URLDownloader,LyricsSearch}.swift`, `Domain/{Lyrics,Transcription}.swift`.
+  * Deliverables: `core/import/{URLDownloader,LyricsSearch}.*`, `core/analysis/{Lyrics,Transcription}.*`.
+  * Test spec: URLDownloaderTests (stand-in executable as a Python script with a platform
+    launcher), LyricsTests, TranscriptionTests. LRCLIB network calls are never made in tests
+    (request building and response parsing only).
+  * Owns: the files above, `app/tests/{import/{URLDownloader,LyricsSearch}Tests.cpp,analysis/{Lyrics,Transcription}Tests.cpp}`.
+  * Size: ~1.5k lines.
+
+- [ ] **WP11a — Worker: backend abstraction, per-backend catalog, protocol fields**
+  * Goal: make the worker start and answer `hello`/`list_models` on all OSes without MLX.
+  * Deliverables: `gc_worker/backends.py` (select by flag/platform), `catalog.py` per backend,
+    `server.py`/`__main__.py` changes of §2.3, MLX import probe moved into `mlx_backend.py`,
+    a fake backend for tests. AGENTS.md gets a new rule (proposed wording): "Only
+    `worker/gc_worker/torch_backend.py` may import `audio_separator`; `torch` is imported at
+    module level only there. MLX-only modules (`mlx_backend.py`, `transcription.py`) are
+    imported lazily so the worker starts on Windows and Linux."
+  * Test spec: existing pytest suite stays green; new tests for flags, `hello` fields,
+    transcription capability, per-backend catalog, worker start without `mlx` installed
+    (import blocker fixture). Swift WorkerProtocolTests remain valid (fields are additive).
+  * Owns: `worker/gc_worker/{__main__,server,catalog,backends,engine}.py`, `worker/tests/**`, `AGENTS.md` (one rule).
+  * Size: ~800 lines.
+
+- [ ] **WP11b — Worker: torch backend (python-audio-separator, CPU/CUDA)**
+  * Goal: separation on Windows/Linux (and optionally macOS CPU) with the same contract.
+  * First step: install python-audio-separator into `worker/.venv` (extra `torch-cpu`) and
+    verify against it: `Separator` constructor arguments (model dir, output dir,
+    output format, `normalization_threshold`), `load_model`, `separate` (custom output names),
+    which modules run tqdm loops, which catalog files correspond to ZFTurbo vocals v1,
+    BS-Roformer-SW, HT-Demucs/FT, Kim vocals and Becruily guitar. It is **not installed
+    today** (checked: `worker/.venv` contains mlx*, torch 2.15.0 and demucs 4.1.0, but no
+    `audio_separator`).
+  * Deliverables: `torch_backend.py`, `pyproject.toml` extras/markers/indices + `uv.lock`,
+    `scripts/setup-worker.sh` gets `--backend torch-cpu|torch-cuda` (no longer requires
+    arm64 for torch) plus a `setup-worker.ps1` equivalent for Windows, and
+    `test_integration_torch.py` (marker `integration_torch`, CPU, synthetic 10 s clip,
+    asserts the stem set, equal lengths and sample rates, and cancellation cleanup).
+  * Test spec: test_engine/test_studio with the torch fake; integration on CPU in an opt-in CI
+    job (`GC_TORCH_INTEGRATION=1`, cached models).
+  * Owns: `worker/gc_worker/torch_backend.py`, `worker/pyproject.toml`, `worker/uv.lock`, `scripts/setup-worker.*`, `worker/tests/test_*torch*.py`.
+  * Size: ~1k lines + verification notes.
+
+- [ ] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
+  * Goal: a running shell that every UI WP plugs into.
+  * Deliverables: `gui/{GuitarCompanionApplication,MainWindow,GcLookAndFeel,Theme,CommandRegistry,DisplayNames,ArtworkComponent}.*`,
+    `core/support/Localization.*` (`gc::tr`, placeholder substitution, live language switch
+    with a listener so open windows relabel), `core/persist/{SettingsStore,LanguageSettings,AppearanceSettings}.*`,
+    `scripts/convert-strings.py` + `app/resources/i18n/el.txt`, `scripts/check-localization-juce.py`
+    (wired into test-juce.sh), `gui/DebugFlags.*` (argument parsing for §5 WP19, both
+    `--gc-debug-root` and `-GCDebugRoot` spellings), `gui/Snapshot.*` (component → PNG at 2×
+    scale, light and dark).
+  * Test spec: AppLanguageTests (`selectionChangesStringsImmediatelyAndSurvivesRelaunch`),
+    AppearanceSettingsTests, new `CommandRegistryTests` (the PlaybackShortcutTests
+    expectations: Space toggles and ignores auto-repeat; Cmd/Ctrl-. stops; arrows seek ±5 s;
+    `[ ] \ - = k t b r` work; typing in a TextEditor is not intercepted; commands are
+    disabled without a loaded song), `SnapshotTests` (renders a component to PNG
+    headless), localisation coverage check.
+  * Owns: `app/gui/{GuitarCompanionApplication,MainWindow,GcLookAndFeel,Theme,CommandRegistry,DisplayNames,ArtworkComponent,DebugFlags,Snapshot}.*`, `core/*/support/Localization.*`, `core/*/persist/{SettingsStore,LanguageSettings,AppearanceSettings}.*`, `app/resources/**`, the two scripts, `app/tests/gui/{CommandRegistry,Snapshot}Tests.cpp`, `app/tests/persist/{AppLanguage,AppearanceSettings}Tests.cpp`.
+  * Size: ~2.2k lines.
+
+- [ ] **WP13 — AppController (non-GUI port of AppModel)**
+  * Goal: all app behaviour testable without components.
+  * Inputs: `App/AppModel*.swift`, `Library/SeparationService.swift`.
+  * Deliverables: `core/app/AppController*.cpp`, `core/worker/SeparationService.*`. Covers
+    import, web import, edit info, favourite, delete (stale-confirmation check),
+    backup-and-delete, delete stems, worker connect/status, separation job (bookmark restore),
+    load/unload player, waveform cache, rate/pitch/loops/saved loops/presets/mixes, debounced
+    saves, practice tracking, analysis (prepare/reanalyse/corrections/metronome/count-in/click
+    file), vocal leveling and backing, export (single and all stems), transcription call.
+    Threading: blocking work on a `ThreadPool`; results posted to the message thread.
+  * Test spec: SeparationServiceTests; PracticeExperienceTests
+    `interruptedSeparationOnlyRestoresSameSongWithStems`; new `AppControllerTests` for each
+    flow listed, using the stub worker and synthetic stems (mirrors DebugAutomation's checks).
+  * Owns: `app/core/*/app/AppController*`, `core/*/worker/SeparationService.*`, `app/tests/app/AppController*Tests.cpp`, `app/tests/worker/SeparationServiceTests.cpp`.
+  * Size: ~2.8k lines.
+
+- [ ] **WP14 — UI: library, sidebar, song detail, separation, export**
+  * Deliverables: `gui/library/*`, `gui/detail/*` (RootComponent, Sidebar with sections/artists/
+    statistics, WorkerStatusBadge, SongList/SongRow with artwork and stem count, EmptyLibrary,
+    drag & drop, SongInfoDialog, SeparationSetup (goals, quality, unavailable reasons,
+    download estimate), SeparationProgress (stage, fraction, cancel), ExportMenu,
+    WebImportDialog with permission confirmation).
+  * Test spec: component tests with a fake AppController (selection survives clicking blank
+    list area, delete clears selection, sort control stays within the list column: the
+    `checkSongList` assertions); snapshot `1-imported`, `1b-edit-info`, `1c-renamed`, `1d-setup`,
+    `2-separating` produced by WP19.
+  * Owns: `app/gui/{library,detail}/**`, `app/tests/gui/{library,detail}/**`.
+  * Size: ~2.5k lines.
+
+- [ ] **WP15 — UI: practice view, mixer, transport**
+  * Deliverables: `gui/practice/{PracticeView,QuickMixBar,WaveformView,ChordLane,TempoKeyBar,MetronomeLights,LoopControls,SpeedControl,PitchControl,SavedLoops}.*`, `gui/mixer/*` (Mixer, ChannelStrip with meter, ChannelButton, TransportBar).
+  * Test spec: WaveformView drag creates/moves loop edges (uses `LoopRegion.moving`); mixer
+    strip order = `practiceOrder`; snapshots `3-mixer-dark`, `4-mixer-light`.
+  * Owns: `app/gui/{practice,mixer}/**` except ChordGuide/FretDiagram, `app/tests/gui/{practice,mixer}/**`.
+  * Size: ~2.5k lines.
+
+- [ ] **WP16 — UI: chord guide, lyrics, focus mode, statistics**
+  * Deliverables: `gui/practice/{ChordGuide,FretDiagram}.*`, `gui/lyrics/*` (PracticeDisplay,
+    LyricsReader with click-to-seek, WordFlowLayout songbook, LyricsEditor with LRC/TXT import,
+    LRCLIB search, Transcribe Vocals when the worker reports the capability), Focus Mode
+    layout, `gui/library/Statistics.*`.
+  * Test spec: FretDiagram renders barre/muted/open strings from `GuitarShape` (snapshot
+    compare); snapshots `lyrics`, `lyrics-editor`, `songbook`, `songbook-focus`, `6-statistics`.
+  * Owns: those files, `app/tests/gui/{lyrics,chordguide,statistics}/**`.
+  * Size: ~2k lines.
+
+- [ ] **WP17 — StudioController + UI: guitar window, settings window**
+  * Deliverables: `core/app/StudioController.*` (port of StudioModel: input session, tuner
+    feed, recording toggle with alignment, plug-in load/editor, stats refresh, device list),
+    `gui/studio/*` (GuitarPanel, LevelMeter with clip, TunerView, CentsGauge, effects
+    controls with Clean/Crunch/Lead, plug-in picker + editor window, TakesView with
+    mute/volume/rename/delete/backup, RecordButton), `gui/settings/SettingsComponent.*`
+    (language, appearance, AI engine: backend + device choice, CPU option, models
+    folder/installed list, library folder, privacy text).
+  * Test spec: `StudioControllerTests` (record → stop produces an aligned take using the
+    offline host; recording blocked while looping; transport change ends the take);
+    snapshot `5-studio`.
+  * Owns: `app/core/*/app/StudioController*`, `app/gui/{studio,settings}/**`, matching tests.
+  * Size: ~2.5k lines.
+
+- [ ] **WP18 — Settings migration and polish (macOS)**
+  * Deliverables: optional import of Swift UserDefaults (CFPreferences) into `settings.json` on
+    first launch; microphone permission request on macOS (`RuntimePermissions` / AVCaptureDevice
+    authorization; `NSMicrophoneUsageDescription` in en + el `InfoPlist.strings`); Windows/Linux
+    menu bar; window size/position persistence.
+  * Test spec: migration unit test with a fixture plist; Info.plist contains the usage strings.
+  * Owns: `app/gui/platform/**`, `app/packaging/macos/Info.plist.in`, tests.
+  * Size: ~800 lines.
+
+- [ ] **WP19 — Debug automation walkthrough and shortcut self-test**
+  * Goal: the `-GCDebugRoot/-GCDebugImport/-GCDebugSnapshotDir` workflow on all OSes.
+  * Deliverables: `gui/DebugAutomation.cpp`. Flags: `--gc-debug-root <dir>`,
+    `--gc-debug-import <audio>`, `--gc-debug-snapshot-dir <dir>`, `--gc-debug-mode
+    <vocals|band4|band6>`, `--gc-debug-quality <tier>`, `--gc-debug-lyrics <file>`,
+    `--gc-debug-shortcut-test <fixture>`, `--gc-debug-language <el|en>`; the Apple-style
+    spellings are accepted too. The walkthrough is the same sequence and the same `[automation]`
+    report lines as the Swift file, with the same PNG names (`0-empty` … `6-statistics`,
+    `lyrics*`, `songbook*`, `FAIL`). Every window and dialog component is rendered with
+    `createComponentSnapshot`. Native file choosers and third-party plug-in editors cannot
+    be captured (§6). The shortcut test writes `shortcuts.txt` like the Swift version.
+  * Test spec: CI job (macOS + Linux under xvfb + Windows) runs the shortcut self-test with the
+    silent fixture and the walkthrough with the stub worker (no GPU), uploads PNGs as
+    artifacts, and fails on any `FAIL` line.
+  * Owns: `app/gui/DebugAutomation.*`, CI job additions (append-only section of `juce.yml`).
+  * Size: ~900 lines.
+
+- [ ] **WP20 — Packaging with embedded worker**
+  * Deliverables: `scripts/build-juce-app.sh`, `scripts/bundle-worker.py` (macOS arm64 MLX +
+    optional torch-cpu; Windows/Linux torch-cpu by default, see §6 CUDA decision), macOS `.app`
+    (ad-hoc signed; decision 26 RECORD refresh reused) + `.dmg` via `hdiutil`, Windows
+    installer (Inno Setup 6 `iscc` **(unverified on the runner image; fallback CPack NSIS)**),
+    Linux AppImage (linuxdeploy + appimagetool), `scripts/test-release-juce.py` (port of
+    test-release.py: no build paths, no external symlinks, no `.pyc`, worker answers `hello`
+    from a relocated copy with an empty environment), release workflow uploading artifacts.
+  * Test spec: test-release-juce on each OS's artifact in CI.
+  * Owns: `app/packaging/**`, the scripts above, `.github/workflows/juce-release.yml`.
+  * Size: ~1.5k lines.
+
+- [ ] **WP21 — Parity audit and documentation**
+  * Deliverables: a parity checklist against ROADMAP Phases 1–5 and the optional web import
+    (each item → test or snapshot evidence), swift-compat round trip on a copy of a real
+    library (owner-run, never the live one), `ARCHITECTURE.md` JUCE section, README/USER_GUIDE
+    (en + el) install sections per OS, `docs/WORKER_PROTOCOL.md` additive fields,
+    ROADMAP "Phase 6 — cross-platform" entry.
+  * Owns: docs only.
+  * Size: docs.
+
+---
+
+## 6. Risks and open verification items
+
+**Blocking or needing an owner decision**
+
+1. **CUDA package size.** CUDA PyTorch wheels alone are several GB once installed. A GitHub
+   release asset is limited to 2 GiB, and an installer of that size is impractical. Options:
+   (a) packages ship torch-cpu; the app offers "Install GPU support", which runs the bundled
+   `uv` with a hash-locked CUDA requirements file into `<root>/WorkerRuntime/` (network
+   access, user-initiated); (b) separate `-cuda` packages hosted outside GitHub Releases;
+   (c) CUDA only for developer builds (`setup-worker --backend torch-cuda`). Recommended: (a).
+   Until decided, WP20 ships torch-cpu.
+2. **Licensing.** Using JUCE under AGPLv3 makes the JUCE app (everything under `app/`) an
+   AGPLv3 work, while the repository and the Swift app are MIT. That means mixed licences in
+   one repo and README/LICENSE wording changes. Every dependency in §1.3 is AGPL-compatible.
+   The Python worker is a separate program.
+3. **python-audio-separator is unverified** (not installed). Open: model availability and
+   names for each catalog entry (ZFTurbo vocals v1 has no obvious torch twin; BS-Roformer-SW
+   and Becruily need checking), output sample format and length equality, tqdm modules for
+   cancellation, M4A decoding, Windows CUDA DLL loading in an isolated `-I` interpreter. Stems
+   will not be bit-identical to the MLX ones; Studio Quality for torch may be dropped.
+4. **Transcription is MLX-only** (`mlx_audio.stt`). On Windows/Linux the "Transcribe
+   Vocals" button stays hidden (the worker reports `transcription: false`) unless a torch STT
+   backend is added (out of scope).
+5. **Strings that mention "Mac"** (e.g. the privacy text, "on this Mac") need OS-neutral
+   or per-OS variants. That changes keys, so the owner must approve the new wording (en + el).
+
+**Technical risks**
+
+6. JUCE `8.0.18-security` with the macOS 27.2 SDK and Apple clang 21 has not been built yet
+   (WP0). JUCE 9 is current; staying on 8 limits us to its maintenance tags.
+7. Two physical devices for input and output (decision 21 re-decided): JUCE combines them
+   internally on macOS without sample-rate conversion → possible drift and glitches. Recommend
+   the same interface for input and output (as ROADMAP already advises). On Windows,
+   WASAPI shared mode adds latency; ASIO needs the Steinberg SDK (licence check before
+   enabling).
+8. Plug-ins run in-process (the Swift app loads AUs out-of-process). A crashing plug-in
+   crashes the app; scanning is isolated (WP9), but processing is not.
+9. Time-stretch differences: Signalsmith latency and timbre differ from
+   AVAudioUnitTimePitch. Metronome, chord guide and take alignment tests have tight
+   tolerances, so the audible-clock formula must be derived from measured stretcher
+   latency.
+10. The built-in rig effects (Apple distortion, reverb presets) cannot be reproduced exactly;
+    the presets will sound different.
+11. Text folding and sorting: Foundation's `diacriticInsensitive` and
+    `localizedStandardCompare` will differ slightly from utf8proc + natural sort (e.g. Greek
+    final sigma, ligatures).
+12. Analysis numerics: Accelerate vs pffft/loops will change floating-point rounding; Viterbi
+    and tracker decisions near ties could flip. Tests carry tolerances; any re-tuning is
+    recorded.
+13. Decoders: MP3 sample counts (encoder delay/padding) may differ from AVAudioFile, so
+    `durationSeconds` of new imports can differ by a few ms; Windows Media Foundation `.m4a`
+    support and Linux FFmpeg fallback need verification (WP4).
+14. Running both apps on the same library at the same time: no locking in the Swift app; last
+    write wins and Swift drops unknown keys. Document "one app at a time"; the JUCE app writes
+    no unknown keys (§4.2).
+15. Unsigned packages: macOS Gatekeeper blocks a downloaded unsigned app (README already
+    documents this for ad-hoc builds); Windows SmartScreen warns; embedded Python on macOS
+    needs ad-hoc signing of every Mach-O.
+16. Snapshots cannot capture native dialogs (FileChooser, OS alerts), third-party plug-in
+    editors, or the macOS global menu bar. Linux snapshots need `xvfb-run`.
+17. FetchContent downloads (JUCE is large) slow down fresh configures; CI caches `_deps`.
+    Offline local builds need a populated `build/juce/_deps` (or `FETCHCONTENT_FULLY_DISCONNECTED`).
+18. Windows paths: long paths (>260) under `%LOCALAPPDATA%\GuitarCompanion\Songs\<uuid>\stems\<uuid>\stable-backing-v1\…`
+    are close to the limit only for deep user profiles; enable `longPathAware` in the app manifest.
+
+**Needs real hardware (cannot be closed in CI)**
+
+* Monitoring and recording latency with real interfaces on macOS (CoreAudio), Windows (WASAPI,
+  optionally ASIO) and Linux (ALSA/JACK/PipeWire); multi-input channel routing; latency
+  correction default.
+* CUDA separation on an NVIDIA GPU (Windows and Linux); CPU separation timing on typical
+  laptops (3-minute song, 6 stems).
+* Third-party VST3/AU/LV2 plug-ins and their editors; HiDPI scaling on Windows/Linux.
+* MLX separation through the embedded worker launched by the JUCE app on Apple Silicon
+  (`GC_INTEGRATION=1` end-to-end test port).
+* Swift ↔ JUCE round trip on a copy of a real, long-used library (older documents, legacy
+  `isMinor` chords, analyses from version < 5).
