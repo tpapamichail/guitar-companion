@@ -324,6 +324,160 @@ func checkLibrary(_ file: URL, storedLike reference: URL? = nil) throws -> Bool 
     return true
 }
 
+// MARK: - Analysis estimates (WP6a)
+
+/// The Swift estimators on deterministic synthetic signals. The C++ port reads
+/// golden/analysis-estimates.json and compares within tolerances: Accelerate and
+/// pffft round differently, so `verify` does not byte-check this file.
+struct EstimateRow: Encodable {
+    struct Segment: Encodable { let start: Double; let end: Double; let chord: String?; let confidence: Double }
+    struct Key: Encodable { let tonic: Int; let isMinor: Bool; let confidence: Double }
+    struct MeterRow: Encodable { let meter: String; let offset: Int; let division: Int; let confidence: Double }
+    let name: String
+    var bpm: Double? = nil
+    var confidence: Double? = nil
+    var firstBeat: Double? = nil
+    var beats: [Double]? = nil
+    var key: Key? = nil
+    var chords: [Segment]? = nil
+    var meter: MeterRow? = nil
+}
+
+enum Signals {
+    static let sr = 44_100.0
+
+    static func clickTrack(bpm: Double, firstBeat: Double, seconds: Double) -> [Float] {
+        var x = [Float](repeating: 0, count: Int(seconds * sr))
+        var t = firstBeat, n = 0
+        while t < seconds {
+            let start = Int(t * sr)
+            let freq: Float = n % 4 == 0 ? 1_500 : 1_000
+            for i in 0..<Int(0.03 * sr) where start + i < x.count {
+                let tt = Float(i) / Float(sr)
+                x[start + i] += 0.8 * sin(2 * .pi * freq * tt) * exp(-tt * 120)
+            }
+            t += 60 / bpm; n += 1
+        }
+        return x
+    }
+
+    static func hits(_ beats: [Double]) -> [Float] {
+        var samples = [Float](repeating: 0, count: Int((beats.last! + 0.2) * sr))
+        for (i, time) in beats.enumerated() {
+            let start = Int((time * sr).rounded())
+            let level: Float = i.isMultiple(of: 4) ? 0.9 : 0.6
+            for j in 0..<1200 {
+                let t = Float(j) / Float(sr)
+                samples[start + j] += level * sin(2 * .pi * 1000 * t) * exp(-120 * t)
+            }
+        }
+        return samples
+    }
+
+    static func notes(_ midi: [Int], seconds: Double) -> [Float] {
+        let count = Int(seconds * sr)
+        var x = [Float](repeating: 0, count: count)
+        for m in midi {
+            let f = 440 * pow(2, Float(m - 69) / 12)
+            for h in 1...4 {
+                let amp = 0.15 / Float(h)
+                let w = 2 * Float.pi * f * Float(h) / Float(sr)
+                for i in 0..<count { x[i] += amp * sin(w * Float(i)) }
+            }
+        }
+        let fade = Int(0.01 * sr)
+        for i in 0..<fade { x[i] *= Float(i) / Float(fade); x[count - 1 - i] *= Float(i) / Float(fade) }
+        return x
+    }
+
+    static func strum(_ notes: [Int], seconds: Double) -> [Float] {
+        var samples = [Float](repeating: 0, count: Int(seconds * sr))
+        for (string, midi) in notes.enumerated() {
+            let start = Int(Double(string) * 0.009 * sr)
+            let frequency = 440 * pow(2, Double(midi - 69) / 12)
+            for i in start..<samples.count {
+                let t = Double(i - start) / sr
+                let phase = 2 * Double.pi * frequency * t
+                let tone = sin(phase) + 0.6 * sin(2 * phase) + 0.4 * sin(3 * phase) + 0.2 * sin(5 * phase)
+                samples[i] += Float(0.08 * exp(-3 * t) * tone)
+            }
+        }
+        return samples
+    }
+
+    /// MeterTests.swift `analyse` drum stem, 22.05 kHz.
+    static func meterDrums(units: Int, accents: [Int], period: Double, pickup: Int) -> [Float] {
+        let rate = 22_050.0
+        let count = max(24, units * 5)
+        return (0..<Int(Double(count) * period * rate)).map { i in
+            let time = Double(i) / rate - 0.08
+            guard time >= 0 else { return 0 }
+            let n = Int(time / period)
+            let phase = time - Double(n) * period
+            guard phase < 0.05 else { return 0 }
+            let pos = (n + units - pickup) % units
+            let level = pos == 0 ? 0.95 : accents.contains(pos) ? 0.6 : 0.24
+            return Float(level * exp(-95 * phase) * sin(2 * .pi * 450 * phase))
+        }
+    }
+}
+
+func tempoRow(_ name: String, _ signal: [Float]) -> EstimateRow {
+    let tempo = TempoEstimator.estimate(signal, sampleRate: Signals.sr)
+    return EstimateRow(name: name, bpm: tempo.bpm, confidence: tempo.confidence, firstBeat: tempo.firstBeat,
+                       beats: tempo.beats)
+}
+
+func chordRow(_ name: String, _ signal: [Float], beats: [Double]?) -> EstimateRow {
+    let segments = ChordEstimator.estimate(signal, sampleRate: Signals.sr, beatTimes: beats)
+    let key = KeyEstimator.estimate(signal, sampleRate: Signals.sr)
+    return EstimateRow(name: name,
+                       key: .init(tonic: key.key.tonic, isMinor: key.key.isMinor, confidence: key.confidence),
+                       chords: segments.map { .init(start: $0.start, end: $0.end, chord: $0.chord?.name,
+                                                    confidence: $0.confidence) })
+}
+
+func analysisEstimates() throws -> Data {
+    var tempoChange = [0.2]
+    for i in 0..<48 { tempoChange.append(tempoChange.last! + (i < 16 ? 0.5 : (i < 32 ? 0.42 : 0.56))) }
+    let pad = [[48, 60, 64, 67], [43, 59, 62, 67], [45, 60, 64, 69], [41, 60, 65, 69]]
+        .flatMap { Signals.notes($0, seconds: 2) }
+    let sevenths = [[48, 52, 55, 59], [45, 52, 55, 60, 64], [50, 57, 62, 64], [50, 57, 62, 67],
+                    [50, 57, 62, 66], [43, 47, 50, 55, 59, 65], [28, 48, 55, 59, 64]]
+        .flatMap { Signals.strum($0, seconds: 1) }
+    var rows = [
+        tempoRow("click-120", Signals.clickTrack(bpm: 120, firstBeat: 0.25, seconds: 20)),
+        tempoRow("click-75", Signals.clickTrack(bpm: 75, firstBeat: 0, seconds: 20)),
+        tempoRow("tempo-change", Signals.hits(tempoChange)),
+        chordRow("pad", pad, beats: nil),
+        chordRow("pad-grid", pad, beats: stride(from: 0.0, to: 8, by: 0.5).map { $0 }),
+        chordRow("sevenths", sevenths, beats: nil),
+        chordRow("sevenths-grid", sevenths, beats: (0..<7).map(Double.init)),
+    ]
+    // MeterEstimator is internal; go through AudioAnalyzer with a stem file.
+    let dir = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let drums = Signals.meterDrums(units: 7, accents: [3, 5], period: 0.38, pickup: 1)
+    let url = dir.appendingPathComponent("drums.wav")
+    let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 2)!
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(drums.count))!
+    buffer.frameLength = AVAudioFrameCount(drums.count)
+    for (i, sample) in drums.enumerated() {
+        buffer.floatChannelData![0][i] = sample
+        buffer.floatChannelData![1][i] = sample
+    }
+    let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 22_050.0,
+                                   AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true]
+    try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        .write(from: buffer)
+    let song = try AudioAnalyzer.analyze(stems: [.drums: url], stemsFolder: "test")
+    rows.append(EstimateRow(name: "meter-7-8", bpm: song.detectedBPM, confidence: song.bpmConfidence,
+                            firstBeat: song.detectedFirstBeat, beats: song.detectedBeats,
+                            meter: song.detectedMeter.map { .init(meter: $0.meter.rawValue, offset: $0.offset,
+                                                                  division: $0.division, confidence: $0.confidence) }))
+    return try encoder(pretty: true).encode(rows) + Data("\n".utf8)
+}
+
 // MARK: - Commands
 
 func generate(_ dir: URL) throws {
@@ -334,6 +488,8 @@ func generate(_ dir: URL) throws {
     }
     try swiftLibrary().write(to: dir.appendingPathComponent("library.sqlite"))
     print("wrote library.sqlite")
+    try analysisEstimates().write(to: dir.appendingPathComponent("analysis-estimates.json"))
+    print("wrote analysis-estimates.json")
 }
 
 func verify(_ dir: URL) throws -> [String] {
