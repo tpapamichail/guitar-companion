@@ -459,8 +459,10 @@ TEST_CASE ("The detail header has the Guitar button of the Swift toolbar", "[gui
     auto* guitar = findChild<juce::Button> (detail, "detail.guitar");
     REQUIRE (guitar != nullptr);
     CHECK (guitar->isVisible());
-    CHECK (guitar->getWidth() >= 60);
-    CHECK (guitar->getButtonText() == "Guitar");
+    // A macOS toolbar item shows its icon only; the name is the accessible title.
+    CHECK (guitar->getButtonText().isEmpty());
+    CHECK (guitar->getWidth() == 40);
+    CHECK (guitar->getTitle() == "Guitar");
     CHECK (guitar->getTooltip() == "Guitar input, tuner and effects");
     auto* favorite = findChild<juce::Button> (detail, "detail.favorite");
     REQUIRE (favorite != nullptr);

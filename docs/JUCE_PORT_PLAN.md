@@ -2205,7 +2205,7 @@ named in §7.1 and `gui/{library,detail,practice,mixer,lyrics,chordguide,statist
 
 | Swift | JUCE | Status |
 |---|---|---|
-| Toolbar "Guitar" button (RootView) | `SongDetail` header `detail.guitar` (`DetailViewsTests`) | ✅ closed in WP21 (song header only; the statistics and empty views reach the window through ⇧⌘G / the Playback menu) |
+| Toolbar "Guitar" button (RootView) | `SongDetail` header `detail.guitar`, icon only like a macOS toolbar item (`DetailViewsTests`) | ✅ closed in WP21 (song header only; the statistics and empty views reach the window through ⇧⌘G / the Playback menu) |
 | Show Guitar Panel opens or raises the window | `AppControllerCommands` + `onShowGuitarPanel` (`AppControllerCommandsTests`) | ✅ closed in WP21 (it toggled) |
 | No playback shortcuts while a sheet is attached | `CommandState::sheetPresented` (`CommandRegistryTests`, `AppControllerCommandsTests`) | ✅ closed in WP21 (command-key shortcuts still act, like menu key equivalents) |
 | Window title = song title, subtitle = artist | `RootComponent::updateWindowTitle` "Title — Artist" (`RootComponentTests`) | ✅ closed in WP21 |

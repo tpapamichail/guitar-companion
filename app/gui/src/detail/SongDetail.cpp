@@ -52,6 +52,7 @@ public:
         options.setButtonText (juce::String::fromUTF8 ("•••"));
         guitar.setBordered (true);
         guitar.setTint (accentColourId);
+        guitar.setGlyphSize (18.0f);
         title.setFont (juce::FontOptions (21.0f, juce::Font::bold));
         subtitle.setFont (juce::FontOptions (13.5f));
         for (auto* c : std::initializer_list<juce::Component*> { &artwork, &title, &subtitle, &favorite, &options, &guitar })
@@ -201,9 +202,9 @@ void SongDetail::languageChanged()
 void SongDetail::relabel()
 {
     content->options.setTooltip (gc::tr ("Song options"));
-    content->guitar.setText (gc::tr ("Guitar"));
+    // Icon only, like a macOS toolbar item; the name is the accessible title.
+    content->guitar.setTitle (gc::tr ("Guitar"));
     content->guitar.setTooltip (gc::tr ("Guitar input, tuner and effects"));
-    content->guitar.setTitle (content->guitar.getTooltip());
 }
 
 void SongDetail::update()
@@ -333,7 +334,7 @@ void SongDetail::layoutContent()
     };
     if (c.focus.isVisible())
         place (c.focus, c.focus.preferredWidth());
-    place (c.guitar, c.guitar.idealWidth());
+    place (c.guitar, 40);
     place (c.options, 40);
     if (c.exportMenu != nullptr)
         place (*c.exportMenu, juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (13.0f), gc::tr ("Export")) + 32);
