@@ -2,6 +2,7 @@
 
 #include "gc/gui/CommandRegistry.h"
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/library/TimeFormatting.h"
 
@@ -15,8 +16,8 @@ constexpr int masterWidth = 100;
 constexpr int bannerHeight = 30;
 const juce::Colour inputOrange (0xffff9500);
 
-const juce::Font timeFont() { return juce::FontOptions (13.0f); }
-const juce::Font rateFont() { return juce::FontOptions (11.0f); }
+juce::Font timeFont() { return Typography::font (TextStyle::callout); }
+juce::Font rateFont() { return Typography::font (TextStyle::caption); }
 
 juce::String clock (double seconds) { return juce::String::fromUTF8 (TimeFormatting::clock (seconds).c_str()); }
 } // namespace
@@ -29,9 +30,12 @@ TransportBar::TransportBar (app::AppController& controller, CommandRegistry* com
       record ("record", [] (juce::Rectangle<float> r) { return practice::glyphs::record (r, false); })
 {
     setComponentID ("transportBar");
-    playPause.setGlyphSize (20.0f);
-    stop.setGlyphSize (16.0f);
-    record.setGlyphSize (18.0f);
+    // Borderless SwiftUI buttons take the tint; .title2 / .title3 symbols.
+    playPause.setTint (accentColourId);
+    stop.setTint (accentColourId);
+    playPause.setGlyphSize (19.0f);
+    stop.setGlyphSize (15.0f);
+    record.setGlyphSize (17.0f);
     playPause.onClick = [this] { perform (CommandIds::playPause, [this] { app.togglePlayback(); }); };
     stop.onClick = [this] { perform (CommandIds::stop, [this] { app.stopPlayback(); }); };
     record.onClick = [this] { perform (CommandIds::toggleRecording, [this] { app.studioHooks().toggleRecording(); }); };
@@ -244,7 +248,7 @@ void TransportBar::paint (juce::Graphics& g)
         g.fillEllipse (icon.reduced (4.0f));
         banner.removeFromLeft (6);
         g.setColour (Theme::colour (*this, primaryTextColourId));
-        g.setFont (juce::FontOptions (13.0f));
+        g.setFont (Typography::font (TextStyle::callout));
         g.drawFittedText (blockReason, banner, juce::Justification::centredLeft, 1);
         g.setColour (Theme::colour (*this, separatorColourId));
         g.fillRect (0, bannerArea.getBottom(), getWidth(), 1);
@@ -256,7 +260,7 @@ void TransportBar::paint (juce::Graphics& g)
     g.fillPath (practice::glyphs::speaker (speakerArea.toFloat()));
 
     const auto changed = ! juce::exactlyEqual (app.practice().rate, 1.0f);
-    g.setColour (changed ? Theme::colour (*this, accentColourId) : secondary.withMultipliedAlpha (0.6f));
+    g.setColour (Theme::colour (*this, changed ? accentColourId : tertiaryTextColourId));
     g.setFont (rateFont());
     g.drawText (rate, rateArea, juce::Justification::centred, false);
 }

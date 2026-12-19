@@ -2,6 +2,7 @@
 
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/support/Localization.h"
@@ -128,10 +129,11 @@ void ChannelStrip::resized()
     bounds.removeFromRight (spacing);
 
     // Volume above a thin meter.
-    auto column = bounds.withSizeKeepingCentre (bounds.getWidth(), 28);
-    volume.setBounds (column.removeFromTop (22));
+    // VStack(spacing: 2) { Slider; 4 pt capsule }, the slider's track inset.
+    auto column = bounds.withSizeKeepingCentre (bounds.getWidth(), 26);
+    volume.setBounds (column.removeFromTop (20));
     column.removeFromTop (2);
-    meterArea = column.removeFromTop (4).reduced (8, 0);
+    meterArea = column.removeFromTop (4);
 }
 
 void ChannelStrip::paint (juce::Graphics& g)
@@ -145,7 +147,7 @@ void ChannelStrip::paint (juce::Graphics& g)
     g.fillPath (stemGlyph (stem, iconArea.toFloat().withSizeKeepingCentre (16.0f, 16.0f)));
 
     g.setColour (Theme::colour (*this, primaryTextColourId));
-    g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
+    g.setFont (Typography::font (TextStyle::body, FontWeight::medium));
     g.drawFittedText (displayName (stem), nameArea, juce::Justification::centredLeft, 1, 0.9f);
 
     const auto secondary = Theme::colour (*this, secondaryTextColourId);
@@ -159,9 +161,9 @@ void ChannelStrip::paint (juce::Graphics& g)
     }
 
     g.setColour (secondary);
-    g.setFont (juce::FontOptions (11.0f));
+    g.setFont (Typography::font (TextStyle::caption));
     g.drawText (gain, gainArea, juce::Justification::centredRight, false);
-    g.setColour (secondary.withMultipliedAlpha (0.6f));
+    g.setColour (Theme::colour (*this, tertiaryTextColourId)); // .foregroundStyle(.tertiary)
     g.fillPath (practice::glyphs::dial (panIconArea.toFloat()));
 }
 } // namespace gc::gui

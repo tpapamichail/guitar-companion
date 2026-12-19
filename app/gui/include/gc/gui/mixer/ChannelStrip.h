@@ -13,7 +13,7 @@ namespace gc::gui
 class ChannelStrip final : public juce::Component
 {
 public:
-    static constexpr int preferredHeight = 34;
+    static constexpr int preferredHeight = 32;
 
     ChannelStrip (app::AppController& controller, StemKind kind);
 
