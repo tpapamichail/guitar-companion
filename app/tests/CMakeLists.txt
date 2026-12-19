@@ -21,9 +21,9 @@ endforeach()
 # Tiny VST3 gain plug-in used to test hosting on every OS.
 add_subdirectory(plugin)
 add_dependencies(gc_tests gc_test_plugin_VST3)
-get_target_property(_gc_plugin_dir gc_test_plugin_VST3 LIBRARY_OUTPUT_DIRECTORY)
-target_compile_definitions(gc_tests PRIVATE
-    GC_TEST_PLUGIN_VST3="${_gc_plugin_dir}/GC Test Gain.vst3")
+# The .vst3 bundle path (may contain generator expressions, evaluated per config).
+get_target_property(_gc_plugin_bundle gc_test_plugin_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+target_compile_definitions(gc_tests PRIVATE GC_TEST_PLUGIN_VST3="${_gc_plugin_bundle}")
 
 add_test(NAME gc_tests
     COMMAND gc_tests --reporter console
