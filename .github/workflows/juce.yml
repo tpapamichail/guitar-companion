@@ -6,12 +6,14 @@ on:
     paths:
       - "app/**"
       - "scripts/test-juce.sh"
+      - "scripts/setup-worker.*"
       - ".github/workflows/juce.yml"
       - "worker/**"
   pull_request:
     paths:
       - "app/**"
       - "scripts/test-juce.sh"
+      - "scripts/setup-worker.*"
       - ".github/workflows/juce.yml"
       - "worker/**"
   workflow_dispatch:
@@ -29,20 +31,17 @@ jobs:
         include:
           - name: macOS (arm64)
             os: macos-latest
-            skip_python: "0"
           - name: Windows (x64, MSVC)
             os: windows-latest
-            skip_python: "1" # worker is MLX-only until WP11a
           - name: Linux (x64)
             os: ubuntu-24.04
-            skip_python: "1" # worker is MLX-only until WP11a
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     env:
       GC_PRESET: debug
-      SKIP_PYTHON: ${{ matrix.skip_python }}
+      SKIP_PYTHON: "1" # worker pytest runs in the worker job below
     steps:
       - uses: actions/checkout@v7
 
@@ -91,13 +90,6 @@ jobs:
           key: juce-downloads-${{ hashFiles('app/cmake/Dependencies.cmake') }}
           enableCrossOsArchive: true
 
-      - name: Set up uv
-        if: matrix.skip_python == '0'
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: worker/uv.lock
-
       - name: Build and test
         run: scripts/test-juce.sh
 
@@ -108,3 +100,41 @@ jobs:
           name: gc_tests-junit-${{ matrix.os }}
           path: build/juce/debug/gc_tests-junit.xml
           if-no-files-found: ignore
+
+  worker:
+    name: Worker pytest (${{ matrix.name }}, torch-cpu)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            os: macos-latest
+          - name: Windows x64
+            os: windows-latest
+          - name: Linux x64
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: worker/uv.lock
+
+      - name: Set up worker (torch-cpu)
+        if: runner.os != 'Windows'
+        run: scripts/setup-worker.sh --backend torch-cpu --without-converter
+
+      - name: Set up worker (torch-cpu, PowerShell)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/setup-worker.ps1 -Backend torch-cpu
+
+      - name: Worker unit tests
+        working-directory: worker
+        run: uv run --locked --extra torch-cpu pytest -q
