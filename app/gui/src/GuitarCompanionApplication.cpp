@@ -9,6 +9,7 @@
 #include "gc/gui/DebugWalkthrough.h"
 #include "gc/gui/MainWindow.h"
 #include "gc/gui/SettingsWindow.h"
+#include "gc/gui/ShortcutSelfTest.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/library/RootComponent.h"
 #include "gc/gui/studio/StudioRuntime.h"
@@ -67,6 +68,7 @@ struct GuitarCompanionApplication::State
     std::unique_ptr<MainWindow> mainWindow;
     std::unique_ptr<SettingsWindow> settingsWindow;
     std::unique_ptr<DebugWalkthrough> walkthrough;
+    std::unique_ptr<ShortcutSelfTestRunner> shortcutTest;
     UiTimer timer;
 #if JUCE_MAC
     juce::PopupMenu appleMenu;
@@ -207,7 +209,23 @@ void GuitarCompanionApplication::initialise (const juce::String&)
     s.timer.startTimerHz (30);
 
 #if GC_DEBUG_AUTOMATION
-    if (s.flags.snapshotDir || s.flags.importAudio)
+    if (s.flags.root && s.flags.shortcutTest)
+    {
+        // Like the Swift app: <root>/shortcuts.txt lists the failures, then quit.
+        auto imports = std::make_shared<int> (0);
+        s.handler->onImportAudio = [imports] { ++*imports; }; // no native chooser during the test
+        ShortcutSelfTest::Environment env;
+        env.clockRuns = [this] {
+            return state->studio != nullptr && state->studio->audioHost().deviceManager().getCurrentAudioDevice() != nullptr;
+        };
+        env.settingsShown = [this] { return state->settingsWindow != nullptr && state->settingsWindow->isVisible(); };
+        env.closeSettings = [this] { state->settingsWindow.reset(); };
+        env.importRequests = [imports] { return *imports; };
+        s.shortcutTest = std::make_unique<ShortcutSelfTestRunner> (
+            std::make_unique<ShortcutSelfTest> (*s.controller, *s.mainWindow, *s.flags.shortcutTest, std::move (env)),
+            s.flags.root->getChildFile ("shortcuts.txt"), [] { quit(); });
+    }
+    else if (s.flags.snapshotDir || s.flags.importAudio)
     {
         DebugWalkthrough::Windows windows;
         windows.guitar = [this]() -> juce::Component* {
@@ -220,6 +238,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
             return state->settingsWindow.get();
         };
         windows.closeSettings = [this] { state->settingsWindow.reset(); };
+        windows.stats = [this]() -> const PracticeStats* { return &state->studio->studio().stats(); };
         s.walkthrough = std::make_unique<DebugWalkthrough> (*s.controller, *s.theme, *s.mainWindow, s.flags,
                                                             [] { quit(); }, std::move (windows));
     }
@@ -233,6 +252,7 @@ void GuitarCompanionApplication::shutdown()
     auto& s = *state;
     s.timer.stopTimer();
     s.walkthrough.reset();
+    s.shortcutTest.reset();
 #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu (nullptr);
 #endif

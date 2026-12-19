@@ -1,6 +1,8 @@
 #include "gc/gui/DebugWalkthrough.h"
 
 #include "gc/gui/Snapshot.h"
+#include "gc/analysis/Lyrics.h"
+#include "gc/domain/PracticePreset.h"
 #include "gc/gui/detail/DetailViews.h"
 
 #include <iostream>
@@ -33,6 +35,21 @@ void DebugWalkthrough::snapshot (const juce::String& name)
 {
     if (flags.snapshotDir)
         writeThemedSnapshots (window, theme, *flags.snapshotDir, name);
+}
+
+void DebugWalkthrough::snapshotIn (AppearanceMode mode, const juce::String& name)
+{
+    if (! flags.snapshotDir)
+        return;
+    const auto previous = theme.mode();
+    theme.apply (mode);
+    writePng (renderSnapshot (window), flags.snapshotDir->getChildFile (name + ".png"));
+    theme.apply (previous);
+}
+
+juce::String DebugWalkthrough::yesNo (bool value, const char* yes, const char* no)
+{
+    return value ? yes : no;
 }
 
 void DebugWalkthrough::snapshotOf (juce::Component* component, const juce::String& name)
@@ -163,6 +180,168 @@ void DebugWalkthrough::buildSteps()
                            snapshot ("3-loaded");
                        },
                        800 });
+    buildPracticeSteps();
+    if (flags.lyrics)
+        buildLyricsSteps();
+    buildTourSteps();
+}
+
+void DebugWalkthrough::buildPracticeSteps()
+{
+    const auto always = [] { return true; };
+    // Playing: practice settings with a guitar stem, else steady backing and vocal leveling.
+    steps.push_back ({ always, [this] { app.togglePlayback(); }, 0 });
+    steps.push_back ({ always,
+                       [this] {
+                           const auto song = app.selectedSong();
+                           hasGuitar = song && song->stems.count (StemKind::guitar) > 0;
+                           if (hasGuitar)
+                           {
+                               app.applyPreset (PracticePreset::guitarPractice);
+                               app.setRate (0.75f);
+                               app.setPitch (-2);
+                               app.setLoop (LoopRegion::make (8, 16));
+                               app.saveCurrentLoop();
+                               app.seek (9);
+                               return;
+                           }
+                           app.updateMixer ([] (MixerState& mixer) {
+                               mixer[StemKind::instrumental].isMuted = true;
+                               mixer[StemKind::vocals].volume = 0.7f;
+                           });
+                           timeBefore = app.currentTime();
+                           app.updateMixer ([] (MixerState& mixer) { mixer.stabilizeBacking = true; });
+                       },
+                       1500 });
+    steps.push_back ({ [this] { return hasGuitar || ! app.backingInProgress(); },
+                       [this] {
+                           if (hasGuitar)
+                               return;
+                           report ("steady backing on=" + yesNo (app.mixer() && app.mixer()->stabilizeBacking, "true", "false")
+                                   + " playing=" + yesNo (app.isPlaying(), "true", "false"));
+                           app.setVocalLeveling (true);
+                       },
+                       100, 10'000 });
+    steps.push_back ({ always, [this] { levelingSeen = app.isLevelingVocals(); }, 100 });
+    steps.push_back ({ [this] { return hasGuitar || ! app.isLevelingVocals(); },
+                       [this] {
+                           if (hasGuitar)
+                               return;
+                           const auto song = app.selectedSong();
+                           const auto vocals = song && song->stems.count (StemKind::vocals) > 0
+                                                   ? app.paths().songDirectory (song->id).getChildFile (
+                                                         juce::String::fromUTF8 (song->stems.at (StemKind::vocals).c_str()))
+                                                   : juce::File();
+                           const auto leveled = vocals.getSiblingFile ("vocals.leveled.wav");
+                           report ("vocal leveling on=" + yesNo (app.mixer() && app.mixer()->vocalLeveling)
+                                   + " busySeen=" + yesNo (levelingSeen)
+                                   + " file=" + yesNo (vocals != juce::File() && leveled.existsAsFile())
+                                   + " playing=" + yesNo (app.isPlaying()) + " t " + juce::String (timeBefore, 2)
+                                   + "→" + juce::String (app.currentTime(), 2));
+                           snapshot ("3b-vocal-leveling");
+                       },
+                       0, 10'000 });
+    steps.push_back ({ always,
+                       [this] {
+                           report ("playing=" + yesNo (app.isPlaying()) + " t=" + juce::String (app.currentTime(), 2));
+                       },
+                       1200 });
+    // Analysis, then the metronome with a one-bar count-in.
+    steps.push_back ({ [this] { return app.analysis().has_value(); },
+                       [this] {
+                           const auto& a = app.analysis();
+                           if (! a)
+                           {
+                               report ("FAIL analysis did not finish");
+                               return;
+                           }
+                           juce::StringArray chords;
+                           for (const auto& segment : a->chords)
+                               if (segment.chord && chords.size() < 12)
+                                   chords.add (juce::String::fromUTF8 (segment.chord->name().c_str()));
+                           int chordCount = 0;
+                           for (const auto& segment : a->chords)
+                               chordCount += segment.chord ? 1 : 0;
+                           const auto key = a->key();
+                           report ("analysis bpm=" + juce::String (a->bpm(), 1) + " (conf " + juce::String (a->bpmConfidence, 2)
+                                   + ") firstBeat=" + juce::String (a->firstBeat(), 3) + " key="
+                                   + (key ? juce::String::fromUTF8 (key->name().c_str()) : juce::String ("-")) + " (conf "
+                                   + juce::String (a->keyConfidence, 2) + ") chords=" + juce::String (chordCount) + ": "
+                                   + chords.joinIntoString (" "));
+                           app.setMetronome (true);
+                           app.setCountIn (1);
+                       },
+                       0, 30'000 });
+    steps.push_back ({ always,
+                       [this] {
+                           report ("metronome=" + yesNo (app.practice().metronome, "true", "false")
+                                   + " countIn=" + juce::String (app.practice().countInBars));
+                       },
+                       1500 });
+}
+
+void DebugWalkthrough::buildLyricsSteps()
+{
+    const auto always = [] { return true; };
+    steps.push_back ({ always,
+                       [this] {
+                           app.stopPlayback();
+                           lyricsLoop = app.loop();
+                           app.setLoop (std::nullopt);
+                           auto track = app.selectedSong();
+                           if (! track)
+                               return;
+                           try
+                           {
+                               track->lyrics = Lyrics::read (*flags.lyrics);
+                           }
+                           catch (const std::exception& error)
+                           {
+                               report ("FAIL lyrics: " + juce::String::fromUTF8 (error.what()));
+                           }
+                           app.save (*track);
+                           app.seek (9);
+                           app.setPracticeDisplay (app::PracticeDisplay::lyrics);
+                       },
+                       0 });
+    steps.push_back ({ always,
+                       [this] {
+                           snapshot ("lyrics");
+                           app.setEditingLyrics (true);
+                       },
+                       700 });
+    steps.push_back ({ always,
+                       [this] {
+                           snapshot ("lyrics-editor");
+                           app.setEditingLyrics (false);
+                           app.setPracticeDisplay (app::PracticeDisplay::songbook);
+                           app.setPitch (2);
+                       },
+                       700 });
+    steps.push_back ({ always,
+                       [this] {
+                           snapshot ("songbook");
+                           app.setFocusMode (true);
+                           app.seek (15);
+                       },
+                       700 });
+    steps.push_back ({ always,
+                       [this] {
+                           snapshot ("songbook-focus");
+                           const auto song = app.selectedSong();
+                           report ("lyrics: " + yesNo (song && song->lyrics.has_value(), "true", "false"));
+                           // The Swift walkthrough quits here; this one goes on with the tour.
+                           app.setFocusMode (false);
+                           app.setPracticeDisplay (app::PracticeDisplay::diagrams);
+                           app.setPitch (hasGuitar ? -2.0f : 0.0f);
+                           app.setLoop (lyricsLoop);
+                       },
+                       700 });
+}
+
+void DebugWalkthrough::buildTourSteps()
+{
+    const auto always = [] { return true; };
     steps.push_back ({ always, [this] { scrollDetail (true); }, 0 });
     steps.push_back ({ always,
                        [this] {
@@ -175,13 +354,14 @@ void DebugWalkthrough::buildSteps()
                        [this] {
                            snapshot ("3c-focus");
                            app.setFocusMode (false);
+                           savedLoop = app.loop();
                            app.setLoop (LoopRegion::make (1.0, 3.0));
                        },
                        800 });
     steps.push_back ({ always,
                        [this] {
                            snapshot ("3d-loop");
-                           app.setLoop (std::nullopt);
+                           app.setLoop (savedLoop);
                        },
                        800 });
     if (windows.guitar)
@@ -189,15 +369,43 @@ void DebugWalkthrough::buildSteps()
         steps.push_back ({ always, [this] { guitarWindow = windows.guitar(); }, 0 });
         steps.push_back ({ always,
                            [this] {
-                               snapshotOf (guitarWindow, "5-guitar");
+                               snapshotOf (guitarWindow, "5-studio");
                                if (windows.closeGuitar)
                                    windows.closeGuitar();
                                guitarWindow = nullptr;
                            },
                            1000 });
     }
-    steps.push_back ({ always, [this] { app.setSidebarSelection (app::SidebarItem::statistics()); }, 0 });
-    steps.push_back ({ always, [this] { snapshot ("6-statistics"); }, 600 });
+    // The mixer in each theme (Swift: 3-mixer-dark, 4-mixer-light).
+    steps.push_back ({ always, [this] { scrollDetail (true); }, 0 });
+    steps.push_back ({ always,
+                       [this] {
+                           snapshotIn (AppearanceMode::dark, "3-mixer-dark");
+                           snapshotIn (AppearanceMode::light, "4-mixer-light");
+                           scrollDetail (false);
+                           const auto& loop = app.loop();
+                           const auto preset = app.mixer() ? matchingPreset (*app.mixer()) : std::nullopt;
+                           report ("rate=" + juce::String (app.practice().rate, 2) + " pitch="
+                                   + juce::String (app.practice().pitchSemitones, 0) + " loop="
+                                   + (loop ? juce::String (loop->start()) + "-" + juce::String (loop->end()) : juce::String ("none"))
+                                   + " preset=" + (preset ? juce::String (std::string (toString (*preset))) : juce::String ("custom"))
+                                   + " waveform=" + juce::String (static_cast<int> (app.waveform().size())));
+                           app.stopPlayback();
+                           app.studioHooks().finishSession();
+                           app.setShowGuitarPanel (false);
+                           app.setSidebarSelection (app::SidebarItem::statistics());
+                       },
+                       600 });
+    steps.push_back ({ always,
+                       [this] {
+                           snapshot ("6-statistics");
+                           if (windows.stats)
+                               if (const auto* stats = windows.stats())
+                                   report ("stats week=" + juce::String (stats->thisWeekSeconds, 0) + "s streak="
+                                           + juce::String (stats->streakDays) + " top="
+                                           + juce::String (static_cast<int> (stats->topSongs.size())));
+                       },
+                       1000 });
     if (windows.settings)
     {
         steps.push_back ({ always, [this] { settingsWindow = windows.settings(); }, 0 });
@@ -215,7 +423,7 @@ void DebugWalkthrough::buildSteps()
                            report ("done");
                            quit();
                        },
-                       0 });
+                       600 }); // let the debounced mixer save land
 }
 
 void DebugWalkthrough::timerCallback()
@@ -229,7 +437,10 @@ void DebugWalkthrough::timerCallback()
     const auto now = juce::Time::getMillisecondCounterHiRes();
     if (readySince < 0)
     {
-        if (! step.ready())
+        if (waitingSince < 0)
+            waitingSince = now;
+        const auto gaveUp = step.timeoutMs > 0 && now - waitingSince > step.timeoutMs;
+        if (! gaveUp && ! step.ready())
         {
             if (now - started > 30 * 60 * 1000.0)
             {
@@ -239,6 +450,7 @@ void DebugWalkthrough::timerCallback()
             return;
         }
         readySince = now;
+        waitingSince = -1;
     }
     if (now - readySince < step.delayMs)
         return;

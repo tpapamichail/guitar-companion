@@ -150,6 +150,8 @@ void ShortcutSelfTest::buildSteps()
             finish();
             return;
         }
+        // Like NSApp.activate in the Swift test: focus needs the frontmost app.
+        juce::Process::makeForegroundProcess();
         window.toFront (true);
         // Two separate library entries exercise both blank and populated rows.
         app.importFiles ({ fixture, fixture });
@@ -257,6 +259,7 @@ void ShortcutSelfTest::buildSteps()
             fail ("Record shortcut acted while recording is blocked");
         if (app.studioHooks().isRecording())
             app.studioHooks().toggleRecording();
+        app.stopPlayback(); // a take starts playback
     }, [this] { recordingEnabled = ! app.studioHooks().isRecordingBlocked(); });
 
     keyStep (command ('f', true), [this] {
@@ -295,12 +298,14 @@ void ShortcutSelfTest::buildSteps()
 
     // Typing in a text field is never intercepted.
     step ([this] {
+        app.stopPlayback();
         auto* content = &window;
         if (auto* resizable = dynamic_cast<juce::ResizableWindow*> (&window); resizable && resizable->getContentComponent())
             content = resizable->getContentComponent();
         field = std::make_unique<juce::TextEditor>();
         field->setBounds (0, 0, 120, 24);
         content->addAndMakeVisible (*field);
+        window.toFront (true);
         field->grabKeyboardFocus();
         if (! field->hasKeyboardFocus (false))
         {
@@ -315,7 +320,8 @@ void ShortcutSelfTest::buildSteps()
         if (field == nullptr)
             return;
         if (field->getText() != " k" || app.isPlaying() || ! app.practice().metronome)
-            fail ("Playback shortcuts interfered with typing");
+            fail ("Playback shortcuts interfered with typing (text \"" + field->getText().toStdString() + "\", playing "
+                  + (app.isPlaying() ? "yes" : "no") + ", metronome " + (app.practice().metronome ? "on" : "off") + ")");
         field.reset();
     });
 
