@@ -58,7 +58,8 @@ TransportBar::TransportBar (app::AppController& controller, CommandRegistry* com
         app.seek (target);
     };
 
-    inputOn.setComponentID ("inputOn");
+    inputOn.setBordered (true);
+    inputOn.setFixedTint (inputOrange);
     inputOn.onClick = [this] {
         app.studioHooks().setInput (false);
         refresh();
@@ -140,10 +141,9 @@ void TransportBar::refresh()
     record.setTooltip (blockReason.isNotEmpty() ? blockReason : gc::tr ("Record a take (R)"));
     lastStudio = { studio.isInputOn(), recording, blockReason };
 
-    inputOn.setButtonText (gc::tr ("Input on"));
+    inputOn.setText (gc::tr ("Input on"));
     inputOn.setTooltip (gc::tr ("Turn off guitar input and monitoring"));
     inputOn.setTitle (inputOn.getTooltip());
-    inputOn.setColour (juce::TextButton::textColourOffId, inputOrange);
     inputOn.setVisible (studio.isInputOn() && ! recording);
     clearLoop.setButtonText (gc::tr ("Clear Loop"));
     clearLoop.setVisible (blockReason.isNotEmpty() && app.loop().has_value());
@@ -206,8 +206,7 @@ void TransportBar::resized()
     bounds.removeFromLeft (spacing);
     if (inputOn.isVisible())
     {
-        const auto w = juce::GlyphArrangement::getStringWidthInt (getLookAndFeel().getTextButtonFont (inputOn, 26),
-                                                                  inputOn.getButtonText()) + 24;
+        const auto w = inputOn.idealWidth();
         inputOn.setBounds (bounds.removeFromLeft (w).withSizeKeepingCentre (w, 26));
         bounds.removeFromLeft (spacing);
     }

@@ -176,6 +176,14 @@ public:
     void toggleRecording() override;
     /** Ends the take; called on any transport change that would break its alignment. */
     void stopRecording() override;
+    /** Debug automation (Swift `debugRecordSynthetic`): records `seconds` of a
+        48 kHz capture without a device, silent except a 50 ms 440 Hz burst at
+        `burstAt` seconds, through the real alignment and rendering path. The
+        take starts at the player's current song time (playback starts if
+        needed) and is saved like a recorded one (isProcessingTake() until
+        then). Returns the song time (s) at the take's start, or nullopt when a
+        take cannot start now. */
+    std::optional<double> recordSyntheticTake (double seconds, double burstAt);
 
     // MARK: Statistics (StudioHooks)
 

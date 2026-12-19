@@ -5,6 +5,7 @@
 #include "gc/domain/PracticePreset.h"
 #include "gc/gui/detail/DetailViews.h"
 
+#include <cmath>
 #include <iostream>
 
 namespace gc::gui
@@ -335,8 +336,68 @@ void DebugWalkthrough::buildLyricsSteps()
                            app.setPracticeDisplay (app::PracticeDisplay::diagrams);
                            app.setPitch (hasGuitar ? -2.0f : 0.0f);
                            app.setLoop (lyricsLoop);
+                           if (! app.isPlaying()) // the Swift run never paused here
+                               app.togglePlayback();
                        },
                        700 });
+}
+
+void DebugWalkthrough::buildTakeSteps()
+{
+    if (! windows.studio)
+        return;
+    const auto always = [] { return true; };
+    // Phase 4: a synthetic take through the real alignment path (Swift debugRecordSynthetic).
+    steps.push_back ({ always,
+                       [this] {
+                           takeLoop = app.loop();
+                           app.setLoop (std::nullopt);
+                           app.seek (2.0);
+                           auto* studio = windows.studio();
+                           takeStart = studio != nullptr ? studio->recordSyntheticTake (3, 1) : std::nullopt;
+                           if (! takeStart)
+                               report ("FAIL no take: recording could not start");
+                       },
+                       0 });
+    steps.push_back ({ [this] {
+                          auto* studio = windows.studio();
+                          return ! takeStart || studio == nullptr || ! studio->isProcessingTake();
+                      },
+                       [this] {
+                           if (! takeStart)
+                               return;
+                           const auto song = app.selectedSong();
+                           if (! song || song->takes.empty())
+                           {
+                               report ("FAIL no take");
+                               return;
+                           }
+                           const auto& take = song->takes.back();
+                           const auto file = app.paths().songDirectory (song->id)
+                                                 .getChildFile (juce::String::fromUTF8 (take.fileName.c_str()));
+                           const auto rate = take.rate;
+                           report ("take " + juce::String::fromUTF8 (take.name.c_str()) + " " + juce::String (take.start, 3)
+                                   + juce::String::fromUTF8 ("–") + juce::String (take.end, 3) + " s burst at "
+                                   + juce::String (firstOnset (file), 3) + " s (expected "
+                                   + juce::String (*takeStart + 1.0 * rate, 3) + " s)");
+                           app.setLoop (takeLoop);
+                       },
+                       3000, 15'000 });
+}
+
+double DebugWalkthrough::firstOnset (const juce::File& take)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (take));
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+        return -1;
+    juce::AudioBuffer<float> buffer (1, static_cast<int> (reader->lengthInSamples));
+    reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, false);
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+        if (std::abs (buffer.getSample (0, i)) > 0.05f)
+            return i / reader->sampleRate;
+    return -1;
 }
 
 void DebugWalkthrough::buildTourSteps()
@@ -364,6 +425,7 @@ void DebugWalkthrough::buildTourSteps()
                            app.setLoop (savedLoop);
                        },
                        800 });
+    buildTakeSteps();
     if (windows.guitar)
     {
         steps.push_back ({ always, [this] { guitarWindow = windows.guitar(); }, 0 });
@@ -401,7 +463,7 @@ void DebugWalkthrough::buildTourSteps()
                            snapshot ("6-statistics");
                            if (windows.stats)
                                if (const auto* stats = windows.stats())
-                                   report ("stats week=" + juce::String (stats->thisWeekSeconds, 0) + "s streak="
+                                   report ("stats week=" + juce::String (juce::roundToInt (stats->thisWeekSeconds)) + "s streak="
                                            + juce::String (stats->streakDays) + " top="
                                            + juce::String (static_cast<int> (stats->topSongs.size())));
                        },

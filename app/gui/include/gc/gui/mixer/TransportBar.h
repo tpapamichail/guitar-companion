@@ -56,7 +56,8 @@ private:
     app::AppController& app;
     CommandRegistry* registry;
     practice::IconButton playPause, stop, record;
-    juce::TextButton inputOn, clearLoop;
+    practice::IconButton inputOn { "inputOn", practice::glyphs::microphone };
+    juce::TextButton clearLoop;
     juce::Slider position, master;
     juce::String current, total, rate, blockReason;
     std::optional<double> scrubbing;

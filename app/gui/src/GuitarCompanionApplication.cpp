@@ -289,6 +289,7 @@ void GuitarCompanionApplication::initialise (const juce::String&)
         };
         windows.closeSettings = [this] { state->settingsWindow.reset(); };
         windows.stats = [this]() -> const PracticeStats* { return &state->studio->studio().stats(); };
+        windows.studio = [this]() -> app::StudioController* { return &state->studio->studio(); };
         s.walkthrough = std::make_unique<DebugWalkthrough> (*s.controller, *s.theme, *s.mainWindow, s.flags,
                                                             [] { quit(); }, std::move (windows));
     }

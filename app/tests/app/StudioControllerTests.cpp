@@ -423,3 +423,63 @@ TEST_CASE ("StudioController: listeners hear app changes that decide whether rec
     CHECK (changes > afterLoad);
     f.studio->removeListener (&counter);
 }
+
+TEST_CASE ("StudioController: a synthetic take lands where the song was at 75 % and -2 semitones", "[app][studio-controller][takes]")
+{
+    // Swift StudioModel.debugRecordSynthetic: a 50 ms burst `burstAt` capture
+    // seconds into a take recorded without a device lands at
+    // song time = song time at start + burstAt × speed.
+    StudioFixture f;
+    const auto song = f.loadedSong();
+    f.app().setRate (0.75f);
+    f.app().setPitch (-2);
+    f.app().seek (1.0);
+    f.executor.drain();
+
+    const auto start = f.studio->recordSyntheticTake (3, 1);
+    REQUIRE (start.has_value());
+    CHECK (*start == Approx (1.0));
+    CHECK (f.app().isPlaying()); // like a real take, it starts the transport
+    CHECK (f.studio->isProcessingTake());
+    f.executor.drain();
+    CHECK_FALSE (f.studio->isProcessingTake());
+    CHECK_FALSE (f.app().alert().has_value());
+
+    const auto stored = f.stored (song.id);
+    REQUIRE (stored.takes.size() == 1);
+    CHECK (stored.takes[0].rate == Approx (0.75));
+    const auto file = f.paths.songDirectory (song.id).getChildFile (stored.takes[0].fileName);
+    REQUIRE (file.existsAsFile());
+    CHECK (onset (file) == Approx (1.0 + 1.0 * 0.75).margin (0.003));
+    CHECK (f.root.child ("tmp").findChildFiles (juce::File::findFiles, false).isEmpty());
+}
+
+TEST_CASE ("StudioController: no synthetic take while recording is blocked", "[app][studio-controller][takes]")
+{
+    StudioFixture f;
+    CHECK_FALSE (f.studio->recordSyntheticTake (3, 1).has_value()); // no song loaded
+    const auto song = f.loadedSong();
+    f.app().setLoop (gc::LoopRegion::make (1.0, 2.0));
+    CHECK_FALSE (f.studio->recordSyntheticTake (3, 1).has_value());
+    f.executor.drain();
+    CHECK (f.stored (song.id).takes.empty());
+}
+
+TEST_CASE ("StudioController: playing through the app transport counts as practice without an audio device", "[app][studio-controller][stats]")
+{
+    // The walkthrough reported week=0s: practice time follows the app's
+    // transport and the wall clock, not rendered audio.
+    StudioFixture f;
+    const auto song = f.loadedSong();
+    f.app().togglePlayback();
+    REQUIRE (f.app().isPlaying());
+    f.clock = f.clock.adding (15);
+    f.app().stopPlayback();
+    f.studio->finishSession();
+
+    const auto sessions = f.app().manager().store().sessions();
+    REQUIRE (sessions.size() == 1);
+    CHECK (sessions[0].songID == std::optional<gc::Uuid> (song.id));
+    CHECK (sessions[0].seconds == Approx (15));
+    CHECK (f.studio->stats().totalSeconds == Approx (15));
+}
