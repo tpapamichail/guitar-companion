@@ -2257,3 +2257,34 @@ named in §7.1 and `gui/{library,detail,practice,mixer,lyrics,chordguide,statist
   keeps a visible search field under the toolbar (Swift's `.searchable` sits in the toolbar), so rows start
   42 pt lower. The dark detail backdrop (#262626) is estimated, not measured. Practice, mixer, studio and
   detail views keep their own sizes (phase B); they pick up the UI typeface through the default sans-serif.
+
+### 8.2 Phase B — views, controls, measured colours (`feature/juce-port-look-b`)
+
+* Method: the Swift debug walkthrough (`-GCDebugRoot` in a temp root, stub worker) with the live window
+  captured from outside every 0.5 s (`CGWindowListCreateImage` by window number; composited, so it shows
+  the real control tints, which `cacheDisplay` snapshots do not), against `GC_WALKTHROUGH_MODE=band6`
+  JUCE snapshots; side-by-side PNGs per state, en/el, light/dark.
+* Measured colours: dark detail backdrop **#28282b** (active and inactive; was the #262626 guess), dark cards
+  #1e1e1e; light active backdrop #f1f1f0. `Theme::secondary (component, opacity)` multiplies the secondary
+  label alpha like SwiftUI `Color.secondary.opacity(x)` (several views used `withAlpha`, which dropped the
+  label's own alpha and drew fills too dark).
+* Text styles everywhere (`Typography::font (TextStyle…)` or point sizes); no view builds fonts from JUCE
+  heights any more except the monospaced and the chord-guide metrics.
+* Controls: `practice::IconButton` gained menu indicators (borderless chevron; bordered pull-down with the
+  tinted 16 pt chevron badge — Export, key, mix preset, count-in) and white content on the tint when a
+  bordered toggle is on (Click). `practice::Stepper` is the stacked NSStepper (transpose, A4 reference,
+  latency). `practice::ChoiceButton` is the plain tinted/grey choice of the preset row and the guitar tones.
+  Linear progress bars are the 6 pt macOS capsule; the lyrics Auto-scroll is a small switch; the display
+  picker is the 20 pt segmented bezel; sheets use 22 pt fields and natural-width buttons.
+* Detail header: Export pull-down with badge, ⋯ options pull-down, Focus Mode with its icon; the duplicate
+  guitar button is gone (the toolbar has it). Separation setup uses the wand Separate button and the
+  disclosure chevron; progress follows `SeparationProgressView` (14 pt rows, callout stage line, regular
+  Cancel). Guitar window: guitars icon, tilted tuning fork, plain white-knob sliders.
+* Walkthrough: the mixer snapshots are taken unscrolled (like Swift), and the loop stays cleared after the
+  synthetic take (the Swift log shows `loop=none`).
+* Deviations: no sidebar vibrancy. JUCE paints an opaque peer; an `NSVisualEffectView` behind it would need a
+  non-opaque window and per-frame transparent regions in the JUCE renderer, would not show in snapshots, and
+  only the active dark sidebar differs (#444446 over the wallpaper), so the measured colours stay. Swift's
+  rounded design (`.rounded`) for chord/lyric text is drawn with SF (no rounded system face via JUCE).
+  Badges are teal as in the live app (system blue in Swift's own `cacheDisplay` snapshots only). Remaining
+  offsets: a few points of vertical drift in the practice card, the list keeps its search field.
