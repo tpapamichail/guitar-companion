@@ -92,10 +92,12 @@ TEST_CASE ("LoopControls: A and B at the playhead, save and clear", "[gui][pract
     f.app().seek (2.5);
     press (require<juce::Button> (loops, "loopA"));
     REQUIRE (f.app().loop().has_value());
-    f.app().seek (5.5);
+    loops.refresh();
+    CHECK (loops.statusText() == juce::String::fromUTF8 ("0:02 – 0:06")); // B defaults to A + 4 s
+    f.app().seek (7);
     press (require<juce::Button> (loops, "loopB"));
     loops.refresh();
-    CHECK (loops.statusText() == juce::String::fromUTF8 ("0:02 – 0:05"));
+    CHECK (loops.statusText() == juce::String::fromUTF8 ("0:02 – 0:07"));
     CHECK (save.isVisible());
     CHECK (clear.isVisible());
 
