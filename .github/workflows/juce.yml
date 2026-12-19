@@ -93,7 +93,7 @@ jobs:
 
       - name: Set up uv
         if: matrix.skip_python == '0'
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: worker/uv.lock
