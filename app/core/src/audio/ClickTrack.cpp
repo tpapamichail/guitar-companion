@@ -29,9 +29,8 @@ juce::AudioBuffer<float> ClickTrack::buffer (const std::vector<double>& beats, c
                                              const std::set<int>& groups, juce::int64 frames, double sampleRate)
 {
     const auto length = static_cast<int> (std::max<juce::int64> (frames, 0));
-    juce::AudioBuffer<float> result (2, std::max (length, 1));
+    juce::AudioBuffer<float> result (2, length);
     result.clear();
-    result.setSize (2, length, true, true, true);
     const auto normal = click (1000, 0.45f, sampleRate);
     const auto group = click (1300, 0.52f, sampleRate);
     const auto accent = click (1600, 0.6f, sampleRate);

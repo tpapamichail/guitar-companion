@@ -5,8 +5,13 @@
 // needed: the device callbacks are driven directly. New: the render callback is
 // independent of the block size, coalesces message-thread requests, and never
 // allocates (counted with a replaced global operator new on the render thread).
+// WP5b adds the same checks with the stretcher, the click and take lanes and a
+// count-in, a device restart at another sample rate during a count-in, and the
+// block-size independence of the playhead while stretching.
 #include <catch2/catch_test_macros.hpp>
 
+#include "gc/analysis/CountIn.h"
+#include "gc/audio/ClickTrack.h"
 #include "gc/audio/PlaybackEngine.h"
 #include "support/AudioTestSupport.h"
 
@@ -306,5 +311,181 @@ TEST_CASE ("stems stay aligned while the message thread changes everything durin
 
     // Every block of every request rendered the two stems from one shared frame.
     CHECK (worst < 1e-5f);
+    CHECK (blocks.load() > 8);
+}
+
+// MARK: - WP5b: stretcher, click, takes and count-in
+
+namespace
+{
+/** Cancelling stems plus a click lane and a silent take, both song-length. */
+std::map<gc::Uuid, juce::File> addClickAndTake (PlaybackEngine& engine, const TempDirectory& dir, double seconds)
+{
+    const auto click = dir / "click.wav";
+    std::vector<double> beats;
+    for (double t = 0.25; t < seconds; t += 0.5)
+        beats.push_back (t);
+    gc::audio::ClickTrack::write (click, beats, { 0 }, {}, static_cast<juce::int64> (std::llround (seconds * rate)), rate);
+    engine.setClickTrack (click);
+    const auto take = dir / "take.wav";
+    writeTone (take, seconds, rate, 1, [] (juce::int64, double) { return 0.0f; });
+    std::map<gc::Uuid, juce::File> takes { { gc::Uuid::random(), take } };
+    engine.setTakes (takes);
+    return takes;
+}
+} // namespace
+
+TEST_CASE ("the render callback does not allocate while stretching, counting in or with click and take lanes",
+           "[audio][clock][rate]")
+{
+    TempDirectory dir;
+    const auto stems = cancellingStems (dir);
+    PlaybackEngine engine;
+    engine.load (stems);
+    const auto takes = addClickAndTake (engine, dir, 5);
+    engine.setMetronomeEnabled (true);
+    engine.setCountIn (gc::CountIn (2, 120));
+    engine.prepareToPlay (48000, 512); // a device rate other than the song's: always stretching
+    juce::AudioBuffer<float> out (2, 512);
+    engine.play();
+    {
+        AllocationCounter counter; // count-in, output seek, stretching, click lane
+        for (int i = 0; i < 200; ++i)
+            engine.render (out, 0, 512);
+        CHECK (counter.count() == 0);
+    }
+    CHECK (engine.currentTime() > 0.5); // past the 1 s count-in
+    engine.setRate (0.6f);
+    engine.setPitchSemitones (-5);
+    engine.setLoop (LoopRegion::make (1.0, 1.4));
+    engine.seek (1.2);
+    engine.setTakeVolumes ({ { takes.begin()->first, 0.5f } });
+    engine.setClickVolume (0.3f);
+    {
+        AllocationCounter counter; // re-anchoring, slewed lead, loop passes, new output seek
+        for (int i = 0; i < 300; ++i)
+        {
+            if (i == 100)
+                engine.setRate (1.4f); // mid-block speed changes are message-thread atomics
+            engine.render (out, 0, 512);
+        }
+        CHECK (counter.count() == 0);
+    }
+    engine.setTakes (takes);
+    engine.setClickTrack (std::nullopt);
+    engine.pause();
+    {
+        AllocationCounter counter;
+        for (int i = 0; i < 4; ++i)
+            engine.render (out, 0, 512);
+        CHECK (counter.count() == 0);
+    }
+    engine.dispatchNotifications();
+    CHECK_FALSE (engine.isPlaying());
+}
+
+TEST_CASE ("a device restart at another rate during a count-in keeps the count-in", "[audio][clock][rate]")
+{
+    TempDirectory dir;
+    PlaybackEngine engine;
+    engine.load (cancellingStems (dir));
+    engine.setCountIn (gc::CountIn (4, 120)); // 2 s
+    engine.seek (1.0);
+    engine.prepareToPlay (rate, 512);
+    engine.play();
+    (void) runDevice (engine, 22050, 512); // 0.5 s of count-in
+    const auto before = engine.songTime (engine.renderClock());
+    REQUIRE (before.has_value());
+    CHECK (std::abs (*before - -0.5) < 0.001);
+    engine.releaseResources();
+    engine.prepareToPlay (48000, 256);
+    CHECK (engine.currentTime() == 1.0);
+    (void) runDevice (engine, 48000, 256); // 1 s more: still counting in
+    CHECK (engine.currentTime() == 1.0);
+    (void) runDevice (engine, 48000, 256); // 1 s more: 0.5 s into the song
+    CHECK (std::abs (engine.currentTime() - 1.5) < 0.002);
+}
+
+TEST_CASE ("the playhead does not depend on the block size while stretching", "[audio][clock][rate]")
+{
+    TempDirectory dir;
+    const auto stems = cancellingStems (dir);
+    const auto playhead = [&stems] (int block)
+    {
+        PlaybackEngine engine;
+        engine.load (stems);
+        engine.setRate (0.8f);
+        engine.setLoop (LoopRegion::make (0.5, 1.7));
+        engine.prepareToPlay (rate, block);
+        engine.play();
+        (void) runDevice (engine, 30000, block);
+        engine.setRate (1.3f);
+        (void) runDevice (engine, 50000, block);
+        return std::pair { engine.currentFrame(), *engine.songTime (engine.renderClock()) };
+    };
+    const auto reference = playhead (4096);
+    for (const int block : { 64, 333, 1024 })
+    {
+        INFO ("block " << block);
+        const auto other = playhead (block);
+        CHECK (other.first == reference.first);
+        CHECK (std::abs (other.second - reference.second) < 1e-9);
+    }
+}
+
+TEST_CASE ("stems stay aligned while speed, pitch, click and takes change during rendering", "[audio][clock][rate]")
+{
+    TempDirectory dir;
+    const auto stems = cancellingStems (dir, 3);
+    PlaybackEngine engine;
+    engine.load (stems);
+    engine.prepareToPlay (rate, 256);
+    engine.setRate (0.7f);
+    engine.setClickVolume (0); // silent count-in
+    engine.play();
+
+    std::atomic<bool> running { true };
+    std::atomic<int> blocks { 0 };
+    float worst = 0;
+    std::thread device (
+        [&]
+        {
+            juce::AudioBuffer<float> out (2, 256);
+            while (running.load())
+            {
+                engine.render (out, 0, 256);
+                worst = std::max ({ worst, out.getMagnitude (0, 0, 256), out.getMagnitude (1, 0, 256) });
+                ++blocks;
+            }
+        });
+
+    juce::Random random (7);
+    for (int i = 0; i < 300; ++i)
+    {
+        switch (random.nextInt (8))
+        {
+            case 0: engine.seek (random.nextDouble() * 3); break;
+            case 1: engine.setRate (0.5f + random.nextFloat()); break;
+            case 2: engine.setPitchSemitones (random.nextFloat() * 24 - 12); break;
+            case 3: engine.setLoop (LoopRegion::make (random.nextDouble() * 2, 2.3 + random.nextDouble() * 0.7)); break;
+            case 4: engine.setCountIn (gc::CountIn (2, 240)); break;
+            case 5: engine.pause(); break;
+            case 6: engine.play(); break;
+            default: engine.dispatchNotifications(); break;
+        }
+        (void) engine.currentTime();
+        (void) engine.songTime (engine.renderClock());
+        if (i % 16 == 0)
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+    }
+    const auto target = blocks.load() + 8;
+    while (blocks.load() < target)
+        std::this_thread::yield();
+    running = false;
+    device.join();
+    engine.dispatchNotifications();
+
+    // The stems cancel in the submix before the stretcher: silent through every change.
+    CHECK (worst < 1e-4f);
     CHECK (blocks.load() > 8);
 }

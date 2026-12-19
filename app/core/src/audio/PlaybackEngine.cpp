@@ -1,12 +1,16 @@
 #include "gc/audio/PlaybackEngine.h"
 
+#include "gc/audio/ClickTrack.h"
 #include "gc/audio/LoopCrossfade.h"
+#include "gc/audio/PlaybackEngineStretch.h"
+#include "gc/export/TimePitchRenderer.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <set>
 #include <type_traits>
 
 GC_BEGIN_EXACT_FLOAT_COMPARE
@@ -38,6 +42,13 @@ namespace detail
         std::vector<GraphLane> lanes;
         std::optional<LoopBounds> loop;
         juce::int64 tailLength = 0;
+        std::shared_ptr<StretchStage> stage; ///< nullptr while the engine is not prepared
+    };
+
+    /** The count-in clicks of one play(), played before the song's first frame. */
+    struct CountInClip
+    {
+        juce::AudioBuffer<float> audio; ///< stereo, `lead` frames
     };
 } // namespace detail
 
@@ -101,7 +112,8 @@ private:
 struct PlaybackEngine::Retired
 {
     std::unique_ptr<Graph> graph;
-    std::uint64_t supersededAt = 0; ///< seq of the first request without this graph
+    std::unique_ptr<detail::CountInClip> countIn;
+    std::uint64_t supersededAt = 0; ///< seq of the first request without them
 };
 
 // MARK: - Errors
@@ -161,6 +173,7 @@ void PlaybackEngine::load (const std::map<StemKind, juce::File>& stems)
     laneSources = std::move (files);
     laneMixes.clear();
     meters.clear();
+    clickFile.reset();
     std::vector<StemKind> kinds;
     for (const auto& [id, source] : laneSources)
     {
@@ -179,6 +192,7 @@ void PlaybackEngine::unload()
     laneSources.clear();
     laneMixes.clear();
     meters.clear();
+    clickFile.reset();
     songLength = 0;
     publish (nullptr, { false, false, 0 });
 }
@@ -255,8 +269,32 @@ void PlaybackEngine::play()
     const auto expected = expectedTransport();
     if (expected.playing)
         return;
-    // Count-in (WP5b) starts here.
-    publish ({ true, false, expected.frame >= songLength ? 0 : expected.frame });
+    const TransportIntent intent { true, false, expected.frame >= songLength ? 0 : expected.frame };
+
+    // Count-in: the clicks fill [start − lead, start) of the run, before every lane.
+    std::unique_ptr<detail::CountInClip> clip;
+    const auto target = resolve (latestGraph.get(), {}, intent);
+    if (countInSetting && target.playing)
+    {
+        const auto count = countInSetting->starting (static_cast<double> (target.frame) / songRate);
+        const auto lead = count.bpm > 0 && count.beats > 0 ? count.frames (songRate) : 0;
+        if (lead > 0 && lead <= std::numeric_limits<int>::max())
+        {
+            const auto period = 60 / count.bpm;
+            std::vector<double> beats;
+            std::set<int> downbeats;
+            for (int beat = 0; beat < count.beats; ++beat)
+            {
+                beats.push_back (beat * period);
+                if (beat % count.beatsPerBar == 0)
+                    downbeats.insert (beat);
+            }
+            clip = std::make_unique<detail::CountInClip>();
+            clip->audio = ClickTrack::buffer (beats, downbeats, count.groups, lead, songRate);
+            scheduledCountIn = count;
+        }
+    }
+    publish (intent, std::move (clip));
 }
 
 void PlaybackEngine::pause()
@@ -304,6 +342,192 @@ void PlaybackEngine::dispatchNotifications()
         onPlaybackFinished();
 }
 
+// MARK: - Speed and pitch
+
+void PlaybackEngine::setRate (float rate)
+{
+    playbackRate = std::clamp (rate, MultitrackPlayerLimits::minRate, MultitrackPlayerLimits::maxRate);
+    rateValue.store (playbackRate, std::memory_order_relaxed);
+}
+
+void PlaybackEngine::setPitchSemitones (float semitones)
+{
+    transposition = std::clamp (semitones, MultitrackPlayerLimits::minPitch, MultitrackPlayerLimits::maxPitch);
+    pitchValue.store (transposition, std::memory_order_relaxed);
+}
+
+// MARK: - Metronome, count-in and takes
+
+void PlaybackEngine::setClickTrack (const std::optional<juce::File>& file)
+{
+    // The click file is keyed by the beat grid. Reattaching the very same track
+    // would restart playback and interrupt a count-in.
+    if (file == clickFile)
+        return;
+    std::shared_ptr<const LaneSource> source;
+    if (file)
+    {
+        source = LaneSource::open (*file);
+        if (source->length() != songLength || source->sampleRate() != songRate)
+            throw PlayerError (PlayerError::Kind::mismatchedStems, "click track does not match the stems");
+    }
+    clickFile = file;
+    laneSources.erase (LaneId::click());
+    laneMixes.erase (LaneId::click());
+    if (source != nullptr)
+    {
+        laneSources[LaneId::click()] = std::move (source);
+        laneMixes[LaneId::click()] = std::make_shared<LaneMix>();
+    }
+    applyClickVolume();
+    if (isLoaded())
+        publish (makeGraph (laneSources), continuing (expectedTransport().playing));
+}
+
+void PlaybackEngine::setMetronomeEnabled (bool enabled)
+{
+    metronomeOn = enabled;
+    applyClickVolume();
+}
+
+void PlaybackEngine::setClickVolume (float volume)
+{
+    clickGain = volume;
+    applyClickVolume();
+}
+
+void PlaybackEngine::applyClickVolume()
+{
+    const auto gain = std::max (0.0f, clickGain);
+    if (const auto mix = laneMixes.find (LaneId::click()); mix != laneMixes.end())
+        mix->second->gain.store (metronomeOn ? gain : 0.0f, std::memory_order_relaxed);
+    countInGain.store (gain, std::memory_order_relaxed);
+}
+
+void PlaybackEngine::setCountIn (const std::optional<CountIn>& countIn) { countInSetting = countIn; }
+
+void PlaybackEngine::setTakes (const std::map<Uuid, juce::File>& takes)
+{
+    std::map<LaneId, std::shared_ptr<const LaneSource>> files;
+    for (const auto& [id, file] : takes)
+    {
+        auto source = LaneSource::open (file);
+        if (source->length() != songLength || source->sampleRate() != songRate)
+            throw PlayerError (PlayerError::Kind::mismatchedStems, "a take does not match the stems");
+        files[LaneId::forTake (id)] = std::move (source);
+    }
+    const auto isTake = [] (const auto& entry) { return entry.first.type == LaneId::Type::take; };
+    std::erase_if (laneSources, isTake);
+    std::erase_if (laneMixes, isTake);
+    for (auto& [id, source] : files)
+    {
+        laneSources[id] = std::move (source);
+        laneMixes[id] = std::make_shared<LaneMix>();
+    }
+    applyTakeVolumes();
+    if (isLoaded())
+        publish (makeGraph (laneSources), continuing (expectedTransport().playing));
+}
+
+void PlaybackEngine::setTakeVolumes (const std::map<Uuid, float>& volumes)
+{
+    takeVolumes = volumes;
+    applyTakeVolumes();
+}
+
+void PlaybackEngine::applyTakeVolumes()
+{
+    for (const auto& [id, mix] : laneMixes)
+    {
+        if (id.type != LaneId::Type::take)
+            continue;
+        const auto volume = takeVolumes.find (id.take);
+        mix->gain.store (volume == takeVolumes.end() ? 1.0f : std::max (0.0f, volume->second), std::memory_order_relaxed);
+    }
+}
+
+// MARK: - Audible clock
+
+PlaybackEngine::Clock PlaybackEngine::clock() const
+{
+    const auto state = readPublished();
+    if (state.appliedSeq == lastRequest.seq)
+        return { state.playing, state.start, state.lead, state.anchorRaw, state.anchorSample, state.step, state.rendered };
+    // The render thread has not seen the newest request yet: it starts from here.
+    const auto expected = expectedTransport();
+    const auto lead = expected.playing && lastRequest.countIn != nullptr ? lastRequest.countIn->audio.getNumSamples() : 0;
+    const auto step = static_cast<double> (playbackRate) * (preparedRate > 0 ? songRate / preparedRate : 1.0);
+    return { expected.playing, expected.frame, lead, static_cast<double> (expected.frame - lead), state.rendered, step, state.rendered };
+}
+
+juce::int64 PlaybackEngine::audibleRaw (const Clock& c) const
+{
+    const auto latency = static_cast<double> (latencyFrames() + deviceLatency) * c.step;
+    const auto heard = static_cast<juce::int64> (std::floor (c.raw())) - std::llround (latency);
+    return std::max (heard, c.start - c.lead);
+}
+
+juce::int64 PlaybackEngine::wrapForClock (const Clock& c, juce::int64 raw) const
+{
+    return latestGraph != nullptr ? wrap (*latestGraph, c.start, raw) : std::clamp<juce::int64> (raw, 0, songLength);
+}
+
+std::optional<MetronomeBeat> PlaybackEngine::metronomeBeat (const SongAnalysis& analysis) const
+{
+    const auto c = clock();
+    if (! c.playing)
+        return std::nullopt;
+    const auto heard = audibleRaw (c);
+    // ClickTrack rounds each onset to its nearest sample.
+    if (heard < c.start)
+    {
+        if (c.lead <= 0 || ! scheduledCountIn)
+            return std::nullopt;
+        const auto elapsed = heard - c.start + c.lead;
+        return MetronomeBeat::at ((static_cast<double> (elapsed) + 0.5) / songRate, scheduledCountIn->bpm,
+                                  scheduledCountIn->beatsPerBar, 0, playbackRate, true);
+    }
+    if (! metronomeOn)
+        return std::nullopt;
+    return gc::metronomeBeat (analysis, (static_cast<double> (wrapForClock (c, heard)) + 0.5) / songRate, playbackRate);
+}
+
+ChordGuide PlaybackEngine::chordGuide (const SongAnalysis& analysis, int transpose) const
+{
+    const auto c = clock();
+    if (! c.playing)
+        return gc::chordGuide (analysis, currentTime(), { loopRegion, playbackRate, transpose, 0, false });
+    // Follow the sound at the output, including the count-in before a seek
+    // position. Apply the latency correction before wrapping the loop.
+    const auto heard = audibleRaw (c);
+    const auto sinceStart = static_cast<double> (heard - c.start) / songRate;
+    const auto time = static_cast<double> (wrapForClock (c, heard)) / songRate;
+    const auto countingIn = c.lead > 0;
+    return gc::chordGuide (analysis, time,
+                           { loopRegion, playbackRate, transpose, countingIn ? std::max (0.0, -sinceStart) : 0.0,
+                             countingIn && sinceStart >= 0 && sinceStart < 0.16 * playbackRate });
+}
+
+std::optional<std::size_t> PlaybackEngine::lyricIndex (const std::vector<Lyrics::Line>& rows) const
+{
+    // Round LRC boundaries to the same sample as seek().
+    const auto c = clock();
+    const auto frame = c.playing ? wrapForClock (c, audibleRaw (c)) : currentFrame();
+    return Lyrics::index (rows, (static_cast<double> (frame) + 0.5) / songRate);
+}
+
+std::optional<double> PlaybackEngine::songTime (juce::int64 renderSample) const
+{
+    const auto c = clock();
+    if (! c.playing)
+        return std::nullopt;
+    return (c.anchorRaw + static_cast<double> (renderSample - c.anchorSample) * c.step) / songRate;
+}
+
+juce::int64 PlaybackEngine::renderClock() const { return readPublished().rendered; }
+
+void PlaybackEngine::setDeviceLatencyFrames (int frames) { deviceLatency = std::max (0, frames); }
+
 // MARK: - Message thread internals
 
 PlaybackEngine::TransportState PlaybackEngine::resolve (const Graph* target, TransportState current,
@@ -318,6 +542,15 @@ PlaybackEngine::TransportState PlaybackEngine::resolve (const Graph* target, Tra
         frame = target->loop->start;
     const auto end = target->loop ? target->loop->end : target->length;
     return { frame < end, frame };
+}
+
+juce::int64 PlaybackEngine::wrap (const Graph& target, juce::int64 start, juce::int64 raw) noexcept
+{
+    if (raw < start)
+        return start; // counting in
+    if (target.loop && raw >= target.loop->end)
+        return target.loop->start + (raw - target.loop->end) % (target.loop->end - target.loop->start);
+    return std::min (raw, target.length);
 }
 
 PlaybackEngine::Published PlaybackEngine::readPublished() const { return published->read(); }
@@ -341,11 +574,21 @@ PlaybackEngine::TransportIntent PlaybackEngine::continuing (bool playing) const
     return { playing, false, expectedTransport().frame };
 }
 
-std::unique_ptr<Graph> PlaybackEngine::makeGraph (const std::map<LaneId, std::shared_ptr<const LaneSource>>& sources) const
+std::shared_ptr<detail::StretchStage> PlaybackEngine::currentStage()
+{
+    if (preparedRate <= 0)
+        return nullptr;
+    if (stage == nullptr || ! stage->matches (songRate, preparedRate, maxBlockFrames))
+        stage = std::make_shared<detail::StretchStage> (songRate, preparedRate, maxBlockFrames);
+    return stage;
+}
+
+std::unique_ptr<Graph> PlaybackEngine::makeGraph (const std::map<LaneId, std::shared_ptr<const LaneSource>>& sources)
 {
     auto result = std::make_unique<Graph>();
     result->sampleRate = songRate;
     result->length = songLength;
+    result->stage = currentStage();
     if (loopRegion)
         result->loop = LoopBounds::make (*loopRegion, songRate, songLength);
     if (result->loop)
@@ -370,14 +613,18 @@ void PlaybackEngine::publish (std::unique_ptr<Graph> next, const TransportIntent
 {
     const auto seq = lastRequest.seq + 1;
     if (latestGraph != nullptr)
-        retired.push_back ({ std::move (latestGraph), seq });
+        retired.push_back ({ std::move (latestGraph), nullptr, seq });
     latestGraph = std::move (next);
     publish (intent);
 }
 
-void PlaybackEngine::publish (const TransportIntent& intent)
+void PlaybackEngine::publish (const TransportIntent& intent, std::unique_ptr<detail::CountInClip> countIn)
 {
-    lastRequest = { lastRequest.seq + 1, latestGraph.get(), intent };
+    const auto seq = lastRequest.seq + 1;
+    if (latestCountIn != nullptr)
+        retired.push_back ({ nullptr, std::move (latestCountIn), seq });
+    latestCountIn = std::move (countIn);
+    lastRequest = { seq, latestGraph.get(), latestCountIn.get(), intent };
     requests->write (lastRequest);
     // Nobody renders while unprepared: apply the request here, so that the state
     // and the garbage collection never wait for a device.
@@ -396,14 +643,20 @@ void PlaybackEngine::collectGarbage()
 
 void PlaybackEngine::prepareToPlay (double deviceSampleRate, int maximumBlockFrames)
 {
-    // Device sample rates other than the song's are converted by WP5b's stretcher stage.
+    prepared = false; // the device is stopped while this runs
     preparedRate = deviceSampleRate;
     maxBlockFrames = std::max (1, maximumBlockFrames);
-    submix.setSize (2, maxBlockFrames);
-    laneScratch.setSize (2, maxBlockFrames);
+    mixOut.setSize (2, maxBlockFrames);
     limiter.prepare (deviceSampleRate, 2);
     rampFrames = std::max (1, static_cast<int> (std::lround (gainRampSeconds * deviceSampleRate)));
     adoptPendingRequest();
+    // Nothing renders now, so the render thread's graph (the latest one) may take
+    // the stage for this song rate, device rate and block size directly; the run
+    // restarts at its playhead and keeps a count-in that is under way.
+    if (latestGraph != nullptr)
+        latestGraph->stage = currentStage();
+    resyncRun();
+    publishState();
     prepared = true;
 }
 
@@ -443,15 +696,15 @@ void PlaybackEngine::render (juce::AudioBuffer<float>& output, int startSample, 
         const auto at = startSample + done;
         if (outputs == 1)
         {
-            output.copyFrom (0, at, submix.getReadPointer (0), n, 0.5f);
-            output.addFrom (0, at, submix.getReadPointer (1), n, 0.5f);
+            output.copyFrom (0, at, mixOut.getReadPointer (0), n, 0.5f);
+            output.addFrom (0, at, mixOut.getReadPointer (1), n, 0.5f);
         }
         else
         {
             for (int c = 0; c < outputs; ++c)
             {
                 if (c < 2)
-                    output.copyFrom (c, at, submix, c, 0, n);
+                    output.copyFrom (c, at, mixOut, c, 0, n);
                 else
                     output.clear (c, at, n);
             }
@@ -489,23 +742,129 @@ void PlaybackEngine::adoptPendingRequest() noexcept
     }
     transport = resolve (graph, transport, request.intent);
     appliedSeq = request.seq;
-    // From here on the previous graph is never touched again.
+    // From here on the previous graph and count-in are never touched again.
+    startRun (request.countIn);
     publishState();
+}
+
+void PlaybackEngine::startRun (const detail::CountInClip* countIn) noexcept
+{
+    run = {};
+    run.start = transport.frame;
+    if (transport.playing && countIn != nullptr)
+    {
+        run.countIn = countIn;
+        run.lead = countIn->audio.getNumSamples();
+        countInRamp.jumpTo (countInGain.load (std::memory_order_relaxed));
+    }
+    run.read = run.start - run.lead;
+    run.anchorRaw = static_cast<double> (run.read);
+    run.anchorSample = rendered;
+    const auto ratio = graph != nullptr && graph->stage != nullptr ? graph->stage->ratio() : 1.0;
+    run.step = static_cast<double> (rateValue.load (std::memory_order_relaxed)) * ratio;
+    // The stretcher (if needed) starts with the first rendered block.
+}
+
+void PlaybackEngine::resyncRun() noexcept
+{
+    const auto playhead = static_cast<juce::int64> (std::floor (playheadAt (rendered)));
+    const auto ratio = graph != nullptr && graph->stage != nullptr ? graph->stage->ratio() : 1.0;
+    run.read = playhead;
+    run.anchorRaw = static_cast<double> (playhead);
+    run.anchorSample = rendered;
+    run.step = static_cast<double> (rateValue.load (std::memory_order_relaxed)) * ratio;
+    run.stretching = false; // a new output seek with the next block
+}
+
+double PlaybackEngine::playheadAt (juce::int64 sample) const noexcept
+{
+    return run.anchorRaw + static_cast<double> (sample - run.anchorSample) * run.step;
+}
+
+void PlaybackEngine::beginStretching (float semitones) noexcept
+{
+    // Output seek: reset, then pre-roll the frames from the playhead so that the
+    // stretcher's next output is exactly the playhead's frame (no added latency).
+    auto& unit = *graph->stage;
+    unit.stretcher.setTransposeSemitones (semitones);
+    const auto seekLength = std::min (unit.stretcher.outputSeekLength (run.step), unit.capacity());
+    unit.input.clear (0, seekLength);
+    renderSong (seekLength, unit.input);
+    unit.stretcher.outputSeek (unit.input.getArrayOfReadPointers(), seekLength);
+    run.stretching = true;
+    run.stretchLead = static_cast<double> (seekLength);
+    run.semitones = semitones;
 }
 
 void PlaybackEngine::renderBlock (int numFrames) noexcept
 {
     adoptPendingRequest();
-    submix.clear (0, numFrames);
-    if (graph != nullptr && transport.playing)
-        renderSong (numFrames);
+    mixOut.clear (0, numFrames);
+    const auto playing = graph != nullptr && graph->stage != nullptr && transport.playing;
+    if (playing)
+    {
+        for (auto& lane : graph->lanes)
+            lane.blockPeak = 0;
+        auto& unit = *graph->stage;
+        const auto step = static_cast<double> (rateValue.load (std::memory_order_relaxed)) * unit.ratio();
+        const auto semitones = pitchValue.load (std::memory_order_relaxed) + unit.compensation();
+        if (step != run.step)
+        {
+            // Re-anchor: the playhead so far stays, it moves at the new step from here.
+            run.anchorRaw = playheadAt (rendered);
+            run.anchorSample = rendered;
+            run.step = step;
+        }
+        if (! run.stretching && (step != 1.0 || semitones != 0.0f))
+            beginStretching (semitones); // until the next request, even back at unity
+        if (run.stretching)
+        {
+            if (semitones != run.semitones)
+            {
+                unit.stretcher.setTransposeSemitones (semitones);
+                run.semitones = semitones;
+            }
+            // Keep the input the settled lead ahead of the playhead; after a speed
+            // change the lead moves there by at most a quarter of the block.
+            const auto maxChange = 0.25 * numFrames * step;
+            run.stretchLead += std::clamp (unit.settledLead (step) - run.stretchLead, -maxChange, maxChange);
+            const auto wanted = static_cast<juce::int64> (std::floor (playheadAt (rendered + numFrames) + run.stretchLead));
+            const auto inputFrames = static_cast<int> (std::clamp<juce::int64> (wanted - run.read, 0, unit.capacity()));
+            unit.input.clear (0, inputFrames);
+            renderSong (inputFrames, unit.input);
+            unit.stretcher.process (unit.input.getArrayOfReadPointers(), inputFrames, mixOut.getArrayOfWritePointers(),
+                                     numFrames);
+        }
+        else
+        {
+            renderSong (numFrames, mixOut); // step 1: the playhead is the read position
+        }
+    }
+    rendered += numFrames;
+    if (playing)
+    {
+        const auto playhead = static_cast<juce::int64> (std::floor (playheadAt (rendered)));
+        if (! graph->loop && playhead >= graph->length)
+        {
+            transport = { false, graph->length };
+            ++finishedCount;
+            finishedSeq = appliedSeq;
+        }
+        else
+        {
+            transport.frame = wrap (*graph, run.start, playhead);
+        }
+        for (auto& lane : graph->lanes)
+            if (lane.meter != nullptr)
+                lane.meter->storePeak (lane.blockPeak);
+    }
 
-    // Master volume, then [WP5b: the stretcher], then clip protection.
+    // Master volume, then clip protection.
     masterRamp.setTarget (masterGain.load (std::memory_order_relaxed), rampFrames);
     if (! (masterRamp.isSteady() && masterRamp.current == 1.0f))
     {
-        auto* left = submix.getWritePointer (0);
-        auto* right = submix.getWritePointer (1);
+        auto* left = mixOut.getWritePointer (0);
+        auto* right = mixOut.getWritePointer (1);
         for (int i = 0; i < numFrames; ++i)
         {
             const auto gain = masterRamp.next();
@@ -513,56 +872,61 @@ void PlaybackEngine::renderBlock (int numFrames) noexcept
             right[i] *= gain;
         }
     }
-    limiter.process (submix.getArrayOfWritePointers(), 2, numFrames);
+    limiter.process (mixOut.getArrayOfWritePointers(), 2, numFrames);
     publishState();
 }
 
-void PlaybackEngine::renderSong (int numFrames) noexcept
+void PlaybackEngine::renderSong (int numFrames, juce::AudioBuffer<float>& destination) noexcept
 {
-    for (auto& lane : graph->lanes)
-        lane.blockPeak = 0;
-
     // Every lane renders the same frames [frame, frame + count) into the same
     // offset of the submix: alignment holds by construction.
-    const auto finish = [this]
-    {
-        transport = { false, graph->length };
-        ++finishedCount;
-        finishedSeq = appliedSeq;
-    };
     int offset = 0;
-    while (offset < numFrames && transport.playing)
+    while (offset < numFrames)
     {
-        const auto end = graph->loop ? graph->loop->end : graph->length;
-        if (transport.frame >= end)
+        const auto remaining = numFrames - offset;
+        if (run.read < run.start)
         {
-            if (! graph->loop)
+            // Count-in clicks before the song's first frame.
+            const auto count = static_cast<int> (std::min<juce::int64> (remaining, run.start - run.read));
+            if (run.countIn != nullptr)
             {
-                finish();
-                break;
+                const auto from = static_cast<int> (run.read - (run.start - run.lead));
+                countInRamp.setTarget (countInGain.load (std::memory_order_relaxed), rampFrames);
+                const auto* inLeft = run.countIn->audio.getReadPointer (0, from);
+                const auto* inRight = run.countIn->audio.getReadPointer (1, from);
+                auto* outLeft = destination.getWritePointer (0, offset);
+                auto* outRight = destination.getWritePointer (1, offset);
+                for (int i = 0; i < count; ++i)
+                {
+                    const auto gain = countInRamp.next();
+                    outLeft[i] += gain * inLeft[i];
+                    outRight[i] += gain * inRight[i];
+                }
             }
-            transport.frame = graph->loop->start;
+            run.read += count;
+            offset += count;
+            continue;
         }
-        const auto count = static_cast<int> (std::min<juce::int64> (numFrames - offset, end - transport.frame));
+        const auto frame = wrap (*graph, run.start, run.read);
+        const auto end = graph->loop ? graph->loop->end : graph->length;
+        if (frame >= end)
+        {
+            run.read += remaining; // past the end of the song: silence
+            break;
+        }
+        const auto count = static_cast<int> (std::min<juce::int64> (remaining, end - frame));
         for (auto& lane : graph->lanes)
-            renderLane (lane, transport.frame, count, offset);
-        transport.frame += count;
+            renderLane (lane, frame, count, offset, destination);
+        run.read += count;
         offset += count;
-        if (graph->loop && transport.frame >= graph->loop->end)
-            transport.frame = graph->loop->start;
     }
-    if (transport.playing && ! graph->loop && transport.frame >= graph->length)
-        finish();
-
-    for (auto& lane : graph->lanes)
-        if (lane.meter != nullptr)
-            lane.meter->storePeak (lane.blockPeak);
 }
 
-void PlaybackEngine::renderLane (GraphLane& lane, juce::int64 frame, int count, int offset) noexcept
+void PlaybackEngine::renderLane (GraphLane& lane, juce::int64 frame, int count, int offset,
+                                 juce::AudioBuffer<float>& destination) noexcept
 {
     const auto channels = lane.source->numChannels();
-    auto* const* scratch = laneScratch.getArrayOfWritePointers();
+    auto* const* scratch = graph->stage->lanes.getArrayOfWritePointers();
 
     // Inside the loop's last tailLength frames, the crossfaded tail replaces the file.
     const auto tailStart = graph->tailLength > 0 ? graph->loop->end - graph->tailLength
@@ -597,8 +961,8 @@ void PlaybackEngine::renderLane (GraphLane& lane, juce::int64 frame, int count, 
 
     const auto* inLeft = scratch[0];
     const auto* inRight = channels > 1 ? scratch[1] : scratch[0];
-    auto* outLeft = submix.getWritePointer (0, offset);
-    auto* outRight = submix.getWritePointer (1, offset);
+    auto* outLeft = destination.getWritePointer (0, offset);
+    auto* outRight = destination.getWritePointer (1, offset);
     for (int i = 0; i < count; ++i)
     {
         outLeft[i] += lane.left.next() * inLeft[i];
@@ -608,26 +972,8 @@ void PlaybackEngine::renderLane (GraphLane& lane, juce::int64 frame, int count, 
 
 void PlaybackEngine::publishState() noexcept
 {
-    published->write ({ appliedSeq, finishedSeq, finishedCount, transport.frame, transport.playing });
+    published->write ({ appliedSeq, finishedSeq, finishedCount, transport.frame, transport.playing, run.start, run.lead,
+                        run.anchorSample, run.anchorRaw, run.step, rendered });
 }
 } // namespace gc::audio
 GC_END_EXACT_FLOAT_COMPARE
-
-// WP5b stubs
-namespace gc::audio
-{
-void PlaybackEngine::setRate (float) {}
-void PlaybackEngine::setPitchSemitones (float) {}
-void PlaybackEngine::setClickTrack (const std::optional<juce::File>&) {}
-void PlaybackEngine::setMetronomeEnabled (bool) {}
-void PlaybackEngine::setClickVolume (float) {}
-void PlaybackEngine::setCountIn (const std::optional<CountIn>&) {}
-void PlaybackEngine::setTakes (const std::map<Uuid, juce::File>&) {}
-void PlaybackEngine::setTakeVolumes (const std::map<Uuid, float>&) {}
-std::optional<MetronomeBeat> PlaybackEngine::metronomeBeat (const SongAnalysis&) const { return std::nullopt; }
-ChordGuide PlaybackEngine::chordGuide (const SongAnalysis&, int) const { return {}; }
-std::optional<std::size_t> PlaybackEngine::lyricIndex (const std::vector<Lyrics::Line>&) const { return std::nullopt; }
-std::optional<double> PlaybackEngine::songTime (juce::int64) const { return std::nullopt; }
-juce::int64 PlaybackEngine::renderClock() const { return 0; }
-void PlaybackEngine::setDeviceLatencyFrames (int) {}
-} // namespace gc::audio

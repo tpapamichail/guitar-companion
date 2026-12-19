@@ -197,20 +197,40 @@ TEST_CASE ("lyrics follow sample-rounded seeks, playback speed and the loop wrap
 TEST_CASE ("unity speed and pitch leave the audio untouched", "[audio][transport][rate]")
 {
     TempDirectory dir;
-    PlaybackEngine stretched, plain;
-    loadTone (stretched, dir);
-    loadTone (plain, dir);
+    PlaybackEngine player;
+    loadTone (player, dir);
     // Away from unity and back again before playing: no stretcher is left in the chain.
-    stretched.setRate (0.8f);
-    stretched.setPitchSemitones (3);
-    stretched.setRate (1);
-    stretched.setPitchSemitones (0);
-    stretched.play();
-    plain.play();
-    const auto a = stretched.renderOffline (0.5), b = plain.renderOffline (0.5);
-    for (int i = 0; i < a.getNumSamples(); ++i)
-        REQUIRE (a.getSample (0, i) == b.getSample (0, i));
-    CHECK (rms (a) > 0.1f);
+    player.setRate (0.8f);
+    player.setPitchSemitones (3);
+    player.setRate (1);
+    player.setPitchSemitones (0);
+    player.play();
+    const auto out = player.renderOffline (0.5);
+    const auto source = gc::test::readAll (dir / "tone.wav").buffer;
+    const auto latency = player.latencyFrames(); // the limiter delays, bit-exact below its ceiling
+    for (int i = latency; i < out.getNumSamples(); ++i)
+        REQUIRE (out.getSample (0, i) == source.getSample (0, i - latency));
+    CHECK (rms (out) > 0.1f);
+}
+
+TEST_CASE ("the device latency delays the audible clock by latency × speed", "[audio][transport][rate]")
+{
+    TempDirectory dir;
+    PlaybackEngine player;
+    loadTone (player, dir);
+    const auto rows = Lyrics ("[00:00.50]A\n[00:01.00]B").lines();
+    player.setDeviceLatencyFrames (static_cast<int> (0.4 * sr));
+    player.setRate (0.5f);
+    player.play();
+    (void) player.renderOffline (2.2); // playhead 1.1 s; heard 1.1 − 0.4 · 0.5 = 0.9 s
+    CHECK (std::abs (player.currentTime() - 1.1) < 0.001);
+    CHECK (player.lyricIndex (rows) == std::optional<std::size_t> (0));
+    (void) player.renderOffline (0.4); // playhead 1.3 s; heard 1.1 s
+    CHECK (player.lyricIndex (rows) == std::optional<std::size_t> (1));
+    // songTime is the render clock's song time: the latency is the caller's (TakeAlignment).
+    const auto now = player.songTime (player.renderClock());
+    REQUIRE (now.has_value());
+    CHECK (std::abs (*now - 1.3) < 0.001);
 }
 
 TEST_CASE ("the audible clock matches the sound at reduced speed", "[audio][transport][rate]")
@@ -251,12 +271,13 @@ TEST_CASE ("a speed change while playing keeps the playhead on the sound", "[aud
     player.play();
     (void) player.renderOffline (1.0);
     player.setRate (0.5f);
-    (void) player.renderOffline (1.0); // settle at the new speed
+    (void) player.renderOffline (0.9); // settle at the new speed: 1.25 + 0.45 = 1.7 s
     const auto from = player.currentTime();
+    CHECK (std::abs (from - 1.7) < 0.001);
     const auto out = player.renderOffline (1.2);
     // The next clicks at song times 0.25 + 0.5 k after `from` arrive where the playhead says.
     auto next = 0.25;
-    while (next <= from + 0.01)
+    while (next <= from)
         next += 0.5;
     const auto found = onsetFrames (out);
     REQUIRE (! found.empty());
@@ -329,4 +350,19 @@ TEST_CASE ("a seek while stretching restarts the stretcher at the new position",
     REQUIRE (found.size() == 1);
     CHECK (std::abs (found.front() - (0.1 * sr + player.latencyFrames())) < 0.003 * sr);
     CHECK (std::abs (player.currentTime() - 2.35) < 0.002);
+}
+
+TEST_CASE ("stretched playback starts and seeks without a gap", "[audio][transport][rate]")
+{
+    TempDirectory dir;
+    PlaybackEngine player;
+    loadTone (player, dir);
+    player.setRate (0.75f);
+    player.play();
+    // The output seek pre-rolls the stretcher: sound from the first frame after the limiter.
+    const auto first = player.renderOffline (0.03);
+    CHECK (rms (first, player.latencyFrames() + 16) > 0.25f);
+    player.seek (2.0);
+    const auto afterSeek = player.renderOffline (0.03);
+    CHECK (rms (afterSeek, player.latencyFrames() + 16) > 0.25f);
 }

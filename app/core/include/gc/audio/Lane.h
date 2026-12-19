@@ -10,7 +10,7 @@
 
 namespace gc::audio
 {
-/** Identifies a song-aligned lane: a stem, the metronome click (WP5b) or a take (WP5b).
+/** Identifies a song-aligned lane: a stem, the metronome click or a recorded take.
     Ordering is the render order: stems in display order, then the click, then takes
     by id. */
 struct LaneId
