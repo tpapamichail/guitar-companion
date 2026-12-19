@@ -1518,7 +1518,54 @@ G9  WP21
   * Owns: `app/gui/{GuitarCompanionApplication,MainWindow,GcLookAndFeel,Theme,CommandRegistry,DisplayNames,ArtworkComponent,DebugFlags,Snapshot}.*`, `core/*/support/Localization.*`, `core/*/persist/{SettingsStore,LanguageSettings,AppearanceSettings}.*`, `app/resources/**`, the two scripts, `app/tests/gui/{CommandRegistry,Snapshot}Tests.cpp`, `app/tests/persist/{AppLanguage,AppearanceSettings}Tests.cpp`.
   * Size: ~2.2k lines.
 
-- [ ] **WP13 — AppController (non-GUI port of AppModel)**
+- [x] **WP13 — AppController (non-GUI port of AppModel)**
+  * Done (branch `feature/juce-port-wp13`). API: `gc::app::AppController (paths, PlaybackEngine&, Executor&,
+    AppControllerOptions)` in `app/AppController.h` (sources `AppController.cpp` library/worker/separation/playback,
+    `AppControllerAnalysis.cpp`, `AppControllerMix.cpp` leveling/backing/mixes/export, `AppControllerImport.cpp`
+    web import, `AppControllerExecutor.cpp`); seams in `app/AppControllerSupport.h`: `Executor` (`background`,
+    `post`, `postAfter`, `waitForBackgroundWork`; the app uses `ThreadPoolExecutor` = `juce::ThreadPool` +
+    `MessageManager::callAsync`/`Timer::callAfterDelay`), `StudioHooks` (what AppModel calls on StudioModel:
+    stopRecording, finishSession, playbackStarted/Stopped, refreshStats, isRecording, isProcessingTake,
+    isRecordingBlocked, toggleRecording; no-op defaults) and `AudioOutput` (`songLoaded(rate)`/`songUnloaded()`
+    for the audio host). `gc::worker::SeparationService` + the `WorkerConnection` interface (`ClientConnection`
+    owns a `WorkerClient`) in `worker/SeparationService.h`. GUI glue: `gc::gui::AppControllerCommands`
+    (`gui/AppControllerCommands.*`) implements `CommandHandler` from the controller's state and calls
+    `CommandRegistry::stateChanged()` (via `attach`) only when the `CommandState` changes.
+  * Threading: every public method is message-thread only; listeners (`AppController::Listener::appControllerChanged`)
+    run there. Blocking work (import, hello/list/separate/transcribe, analysis, click file, waveform, leveling,
+    backing, export, yt-dlp, LRCLIB) goes through `Executor::background`; background lambdas never touch the
+    controller, results come back through a `MainThread` poster guarded by a weak "alive" token, and stale results
+    are dropped by per-flow generation counters (Swift task cancellation). Debounced saves (mixer, practice) are
+    `postAfter(400)` with a generation check. The destructor cancels the separation/backing/web-import tokens and
+    waits for the background work. Tests drive a `ManualExecutor` (queues + manual clock) and an in-process
+    `FakeWorker` that writes real stems.
+  * Red/green: SeparationService 6/6 red against a stub (+1 escape test red), AppController 60/60 red against a
+    generated no-op stub (4 negative tests passed at first and got positive preconditions), the executor test was
+    proven by a mutation (no wait); full suite `test cases: 705 | 704 passed | 1 skipped`
+    (`SKIP_PYTHON=1`; the skip is the worker integration test), swift-compat and the localisation check pass.
+  * Deviations: `importFiles`, `backupAndDelete`, `exportSong`/`exportAllStems` take the files/folders the GUI
+    chose (panels are WP14); the reveal is the `onReveal` callback. `importFromWeb` takes the user's
+    `DownloadPermission` and the downloader is injectable (`AppControllerOptions::webDownloader`, default
+    `URLDownloader::download`); tools are argv prefixes from `ToolLocator` (yt-dlp only together with FFmpeg).
+    Deleting a song (and a take) stops playing its files first because Windows cannot delete mapped files (Swift
+    deleted, then unloaded). SeparationService removes previous stems folders only when they resolve inside
+    `stems/` (no `..`, `\`, `:`, symlinks). Export folder and file names replace `/ \ :` in the title with `-`.
+    `WorkerClientError::transcriptionUnavailable` becomes `TranscriptionError::unavailable`. Worker backend/device
+    (`workerBackend`/`workerDevice` in settings.json) are read at start and `setWorkerOptions` saves them and
+    restarts the worker (after a running separation). One `LyricsSearch` is shared (`searchLyrics`). Waveform
+    cache JSON uses `persist::jsonNumber(float)`.
+  * Files outside the "Owns" list, kept minimal: `gui/{include/gc/gui,src}/AppControllerCommands.*` and one line
+    in `gui/CMakeLists.txt` (the CommandHandler adapter must live in gc_ui), `core/src/worker/CMakeLists.txt`
+    and `tests/worker/CMakeLists.txt` (one line each), new `core/src/app/CMakeLists.txt`,
+    `tests/app/{CMakeLists.txt,AppControllerTestSupport.h,AppControllerExecutorTests.cpp}`.
+  * For later WPs: WP14/15/16 read state from the controller and listen with `AppController::Listener`; call
+    `dispatchNotifications()` from the 30 Hz UI timer (end-of-song). Create `AppControllerCommands`, `attach` it to
+    the `CommandRegistry` and set `onImportAudio`/`onImportFromWeb`/`onShowSettings`. WP9: implement
+    `AudioOutput` (open the device at `songLoaded`'s rate keeps unity playback bit-exact) and pass it with
+    `setAudioOutput`. WP17: implement `StudioHooks` in StudioController and `setStudio` it (StudioModel used
+    `app.songs`, `save`, `reloadTakes`, `showError`, `engine()`, all public here). The app wires
+    `WorkerFactory` as `WorkerLocator::launch (paths, WorkerLocator::currentContext(), options)` →
+    `std::make_shared<worker::ClientConnection>`, or nullptr when not configured.
   * Goal: all app behaviour testable without components.
   * Inputs: `App/AppModel*.swift`, `Library/SeparationService.swift`.
   * Deliverables: `core/app/AppController*.cpp`, `core/worker/SeparationService.*`. Covers

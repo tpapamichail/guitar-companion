@@ -731,3 +731,22 @@ TEST_CASE ("AppController: destroying the controller cancels running work", "[ap
     f.executor.drainMain();
     CHECK (f.worker->cancelled.size() == 1);
 }
+
+TEST_CASE ("AppController: the audio output hears when a song is loaded and unloaded", "[app]")
+{
+    struct Output final : app::AudioOutput
+    {
+        std::vector<double> loaded;
+        int unloaded = 0;
+        void songLoaded (double sampleRate) override { loaded.push_back (sampleRate); }
+        void songUnloaded() override { ++unloaded; }
+    } output;
+    AppFixture f;
+    f.app().setAudioOutput (&output);
+    const auto song = f.addSeparatedSong();
+    f.app().loadPlayer (song);
+    CHECK (output.loaded == std::vector<double> { 44100.0 });
+    f.app().unloadPlayer();
+    CHECK (output.unloaded == 1);
+    f.app().setAudioOutput (nullptr);
+}
