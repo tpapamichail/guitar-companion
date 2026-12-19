@@ -7,14 +7,35 @@
 
 #include "AnalysisSignals.h"
 
+#include "gc/analysis/ChordEstimator.h"
+#include "gc/analysis/Chromagram.h"
+#include "gc/analysis/KeyEstimator.h"
 #include "gc/analysis/SpectralFrames.h"
 #include "gc/analysis/TempoEstimator.h"
 
 #include <cmath>
 #include <numbers>
+#include <optional>
+#include <string>
 #include <vector>
 
 using gc::test::analysisRate;
+using gc::test::notes;
+using gc::test::progression;
+
+namespace
+{
+const std::vector<int> cMajor { 48, 60, 64, 67 }, fMajor { 41, 60, 65, 69 }, gMajor { 43, 59, 62, 67 };
+const std::vector<int> aMinor { 45, 60, 64, 69 }, dMinor { 50, 62, 65, 69 }, eMajor { 40, 59, 64, 68 };
+
+std::vector<std::optional<std::string>> names (const std::vector<gc::ChordSegment>& segments)
+{
+    std::vector<std::optional<std::string>> result;
+    for (const auto& segment : segments)
+        result.push_back (segment.chord ? std::optional (segment.chord->name()) : std::nullopt);
+    return result;
+}
+} // namespace
 
 TEST_CASE ("SpectralFrames: frame layout matches the Swift helper", "[analysis][spectral]")
 {
@@ -67,4 +88,81 @@ TEST_CASE ("TempoEstimator: silence has no confident tempo", "[analysis][tempo]"
 {
     const std::vector<float> silence (static_cast<size_t> (10 * analysisRate), 0.0f);
     CHECK (gc::TempoEstimator::estimate (silence, analysisRate).confidence < 0.2);
+}
+
+TEST_CASE ("KeyEstimator: a major progression gives its tonic", "[analysis][key]")
+{
+    const auto audio = progression ({ cMajor, fMajor, gMajor, cMajor }, 1.5, 2);
+    const auto estimate = gc::KeyEstimator::estimate (audio, analysisRate);
+    CAPTURE (estimate.key.name(), estimate.confidence);
+    CHECK (estimate.key == gc::MusicalKey (0, false));
+    CHECK (estimate.confidence > 0.3);
+}
+
+TEST_CASE ("KeyEstimator: a harmonic minor progression is minor", "[analysis][key]")
+{
+    const auto audio = progression ({ aMinor, dMinor, eMajor, aMinor }, 1.5, 2);
+    const auto estimate = gc::KeyEstimator::estimate (audio, analysisRate);
+    CAPTURE (estimate.key.name());
+    CHECK (estimate.key == gc::MusicalKey (9, true));
+}
+
+TEST_CASE ("KeyEstimator: silence has no key", "[analysis][key]")
+{
+    const std::vector<float> silence (static_cast<size_t> (3 * analysisRate), 0.0f);
+    const auto estimate = gc::KeyEstimator::estimate (silence, analysisRate);
+    CHECK (estimate.confidence == 0);
+}
+
+TEST_CASE ("Chromagram: estimates the tuning offset of a detuned track", "[analysis][chroma]")
+{
+    const auto [tuning, expected] = GENERATE (table<double, double> ({ { 449.0, 0.35 }, { 432.0, -0.318 }, { 440.0, 0.0 } }));
+    CAPTURE (tuning);
+    std::vector<float> audio;
+    for (const auto& shape : { std::vector<int> { 45, 52, 57, 60, 64 }, std::vector<int> { 43, 47, 50, 55, 59, 67 } })
+        gc::test::append (audio, gc::test::strum (shape, tuning, 1));
+    const gc::Chromagram chroma (audio, analysisRate);
+    CHECK (std::abs (chroma.tuning - expected) < 0.03);
+    CHECK (chroma.frames.size() == chroma.times.size());
+    CHECK (chroma.bassNotes.size() == chroma.times.size());
+    CHECK (chroma.lowNotes.size() == chroma.times.size());
+    CHECK (std::abs (chroma.hopSeconds - 4096 / analysisRate) < 1e-12);
+}
+
+TEST_CASE ("ChordEstimator: recognises a progression with boundaries", "[analysis][chords]")
+{
+    const auto audio = progression ({ cMajor, gMajor, aMinor, fMajor }, 2);
+    const auto segments = gc::ChordEstimator::estimate (audio, analysisRate, std::nullopt);
+    std::vector<gc::ChordSegment> named;
+    for (const auto& segment : segments)
+        if (segment.chord)
+            named.push_back (segment);
+    CHECK (names (named) == std::vector<std::optional<std::string>> { "C", "G", "Am", "F" });
+    const double starts[] = { 0.0, 2, 4, 6 };
+    for (size_t i = 0; i < std::min<size_t> (named.size(), 4); ++i)
+    {
+        CHECK (std::abs (named[i].start - starts[i]) < 0.5);
+        CHECK (named[i].confidence > 0.2);
+    }
+}
+
+TEST_CASE ("ChordEstimator: silence is no chord", "[analysis][chords]")
+{
+    std::vector<float> audio (static_cast<size_t> (3 * analysisRate), 0.0f);
+    gc::test::append (audio, notes (cMajor, 3));
+    const auto segments = gc::ChordEstimator::estimate (audio, analysisRate, std::nullopt);
+    REQUIRE (! segments.empty());
+    CHECK (! segments.front().chord.has_value());
+    REQUIRE (segments.back().chord.has_value());
+    CHECK (segments.back().chord->name() == "C");
+}
+
+TEST_CASE ("ChordEstimator: segments follow the beat grid when given", "[analysis][chords]")
+{
+    const auto audio = progression ({ cMajor, gMajor }, 2);
+    const auto beats = gc::test::strideTo (0.0, 4.0, 0.5);
+    const auto segments = gc::ChordEstimator::estimate (audio, analysisRate, beats);
+    CHECK (names (segments) == std::vector<std::optional<std::string>> { "C", "G" });
+    REQUIRE (segments.size() == 2);
+    CHECK (std::abs (segments[1].start - 2.0) < 0.01);
 }
