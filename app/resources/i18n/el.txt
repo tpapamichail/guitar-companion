@@ -366,3 +366,4 @@ countries: gr cy
 "File" = "Αρχείο"
 "Quit" = "Έξοδος"
 "Settings…" = "Ρυθμίσεις…"
+"Settings" = "Ρυθμίσεις"

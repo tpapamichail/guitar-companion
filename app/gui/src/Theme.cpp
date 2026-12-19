@@ -73,6 +73,51 @@ bool Theme::resolvesToDark (AppearanceMode mode, bool systemIsDark)
     return systemIsDark;
 }
 
+juce::Path Theme::guitarGlyph (juce::Rectangle<float> area)
+{
+    // Designed in a 10 × 12 unit box: two overlapping bouts, neck and head.
+    // Non-zero winding fills the overlaps; the sound hole is wound the other
+    // way inside the lower bout only, so it is cut out.
+    juce::Path guitar;
+    guitar.addEllipse (0.0f, 6.0f, 10.0f, 6.0f);
+    guitar.addEllipse (1.5f, 3.2f, 7.0f, 5.0f);
+    guitar.addRectangle (4.4f, 0.8f, 1.2f, 4.0f);
+    guitar.addRoundedRectangle (3.8f, 0.0f, 2.4f, 1.5f, 0.4f);
+    juce::Path hole;
+    hole.addEllipse (4.1f, 8.4f, 1.8f, 1.8f);
+    hole.applyTransform (juce::AffineTransform::scale (-1.0f, 1.0f, 5.0f, 0.0f));
+    guitar.addPath (hole);
+    guitar.setUsingNonZeroWinding (true);
+    guitar.applyTransform (guitar.getTransformToScaleToFit (area, true));
+    return guitar;
+}
+
+juce::Colour Theme::colour (const juce::Component& component, ThemeColourIds id)
+{
+    if (component.isColourSpecified (id) || component.getLookAndFeel().isColourSpecified (id))
+        return component.findColour (id);
+    const auto p = Palette::light();
+    switch (id)
+    {
+        case windowBackgroundColourId: return p.window;
+        case sidebarBackgroundColourId: return p.sidebar;
+        case panelBackgroundColourId: return p.panel;
+        case controlBackgroundColourId: return p.control;
+        case primaryTextColourId: return p.text;
+        case secondaryTextColourId: return p.secondaryText;
+        case separatorColourId: return p.separator;
+        case accentColourId: return p.accent;
+        case inkColourId: return p.ink;
+        case onAccentTextColourId: return p.onAccent;
+    }
+    return p.text;
+}
+
+void Theme::setStyle (juce::Component& component, const char* style)
+{
+    component.getProperties().set (styleProperty, juce::String (style));
+}
+
 ThemeController::ThemeController (std::function<bool()> query, bool makeDefault)
     : systemIsDark (std::move (query)), laf (std::make_unique<GcLookAndFeel>())
 {

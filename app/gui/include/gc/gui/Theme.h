@@ -49,6 +49,18 @@ namespace Theme
     juce::Colour stemColour (StemKind stem);
     /** Whether `mode` shows the dark palette when the OS is (not) in dark mode. */
     bool resolvesToDark (AppearanceMode mode, bool systemIsDark);
+    /** A theme colour for `component`: from its LookAndFeel when that is a
+        themed one, otherwise the light palette (components may be painted
+        before the app installs its LookAndFeel, e.g. in tests). */
+    juce::Colour colour (const juce::Component& component, ThemeColourIds id);
+    /** The app's guitar glyph (SF Symbol "guitars" stand-in), fitted into `area`. */
+    juce::Path guitarGlyph (juce::Rectangle<float> area);
+
+    /** Button styles read by GcLookAndFeel from the button's "gcStyle" property. */
+    inline constexpr const char* styleProperty = "gcStyle";
+    inline constexpr const char* sidebarStyle = "sidebar";       ///< flat, left-aligned, highlighted when on
+    inline constexpr const char* prominentStyle = "prominent";   ///< accent fill (borderedProminent)
+    void setStyle (juce::Component& component, const char* style);
 } // namespace Theme
 
 /** Owns the app's LookAndFeel and switches it between light and dark

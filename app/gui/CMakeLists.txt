@@ -4,7 +4,27 @@ gc_target_defaults(gc_ui)
 target_include_directories(gc_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(gc_ui PUBLIC gc_hosting)
 target_compile_definitions(gc_ui PUBLIC GC_DEBUG_AUTOMATION=$<BOOL:${GC_DEBUG_AUTOMATION}>)
-target_sources(gc_ui PRIVATE src/MainComponent.cpp src/MainWindow.cpp src/Theme.cpp src/GcLookAndFeel.cpp src/CommandRegistry.cpp)
+target_sources(gc_ui PRIVATE
+    src/GuitarCompanionApplication.cpp
+    src/MainComponent.cpp
+    src/MainWindow.cpp
+    src/SettingsWindow.cpp
+    src/Theme.cpp
+    src/GcLookAndFeel.cpp
+    src/CommandRegistry.cpp
+    src/DisplayNames.cpp
+    src/ArtworkComponent.cpp
+    src/DebugFlags.cpp
+    src/Snapshot.cpp)
+target_compile_definitions(gc_ui PRIVATE GC_APP_VERSION="${PROJECT_VERSION}")
+
+# Translations (and later other resources) embedded in the app.
+juce_add_binary_data(gc_resources
+    HEADER_NAME GcBinaryData.h
+    NAMESPACE gc_binary
+    SOURCES "${PROJECT_SOURCE_DIR}/resources/i18n/el.txt")
+set_target_properties(gc_resources PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+target_link_libraries(gc_ui PRIVATE gc_resources)
 
 # The application: Main.cpp only; everything else lives in gc_ui.
 juce_add_gui_app(GuitarCompanion

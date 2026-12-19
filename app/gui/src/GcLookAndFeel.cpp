@@ -78,27 +78,83 @@ void GcLookAndFeel::setPalette (const Palette& p)
         setColour (id, colour);
 }
 
+namespace
+{
+juce::String styleOf (const juce::Component& component)
+{
+    return component.getProperties()[Theme::styleProperty].toString();
+}
+} // namespace
+
 void GcLookAndFeel::drawButtonBackground (juce::Graphics& g,
                                           juce::Button& button,
                                           const juce::Colour& backgroundColour,
                                           bool isMouseOverButton,
                                           bool isButtonDown)
 {
+    const auto style = styleOf (button);
     const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
-    auto fill = backgroundColour.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f);
+
+    if (style == Theme::sidebarStyle)
+    {
+        // Flat rows; the selected one gets a tinted capsule like the macOS sidebar.
+        if (button.getToggleState())
+            g.setColour (findColour (accentColourId).withAlpha (currentPalette.isDark ? 0.35f : 0.22f));
+        else if (isMouseOverButton)
+            g.setColour (findColour (primaryTextColourId).withAlpha (0.06f));
+        else
+            return;
+        g.fillRoundedRectangle (bounds.reduced (2.0f, 1.0f), controlCorner);
+        return;
+    }
+
+    auto fill = style == Theme::prominentStyle ? findColour (accentColourId) : backgroundColour;
+    fill = fill.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f);
     if (isButtonDown)
         fill = fill.contrasting (0.12f);
     else if (isMouseOverButton)
         fill = fill.contrasting (0.05f);
 
+    // Segmented controls join their neighbours with square inner corners.
+    const auto left = ! (button.isConnectedOnLeft());
+    const auto right = ! (button.isConnectedOnRight());
+    juce::Path shape;
+    shape.addRoundedRectangle (bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
+                               controlCorner, controlCorner, left, right, left, right);
     g.setColour (fill);
-    g.fillRoundedRectangle (bounds, controlCorner);
+    g.fillPath (shape);
 
-    if (! button.getToggleState())
+    if (style != Theme::prominentStyle && ! button.getToggleState())
     {
         g.setColour (findColour (separatorColourId));
-        g.drawRoundedRectangle (bounds, controlCorner, 1.0f);
+        g.strokePath (shape, juce::PathStrokeType (1.0f));
     }
+}
+
+void GcLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool)
+{
+    const auto style = styleOf (button);
+    const auto font = getTextButtonFont (button, button.getHeight());
+    g.setFont (font);
+
+    juce::Colour colour;
+    if (style == Theme::prominentStyle)
+        colour = findColour (onAccentTextColourId);
+    else if (style == Theme::sidebarStyle)
+        colour = findColour (primaryTextColourId);
+    else
+        colour = button.findColour (button.getToggleState() ? juce::TextButton::textColourOnId
+                                                            : juce::TextButton::textColourOffId);
+    g.setColour (colour.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f));
+
+    if (style == Theme::sidebarStyle)
+    {
+        g.drawFittedText (button.getButtonText(), button.getLocalBounds().reduced (12, 0),
+                          juce::Justification::centredLeft, 1);
+        return;
+    }
+    g.drawFittedText (button.getButtonText(), button.getLocalBounds().reduced (8, 2),
+                      juce::Justification::centred, 2);
 }
 
 juce::Font GcLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
