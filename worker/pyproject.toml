@@ -22,6 +22,9 @@ torch-cpu = [
     "audio-separator[cpu]==0.49.1",
     # audio-separator imports audioread but does not declare it.
     "audioread>=3",
+    # Whisper lyrics transcription (capability "transcription").
+    "huggingface-hub>=0.30",
+    "transformers>=5",
     "torch>=2.6",
 ]
 # PyTorch backend on NVIDIA GPUs (Linux x64, Windows x64): CUDA wheels from
@@ -31,6 +34,9 @@ torch-cuda = [
     "audio-separator[cpu]==0.49.1",
     # audio-separator imports audioread but does not declare it.
     "audioread>=3",
+    # Whisper lyrics transcription (capability "transcription").
+    "huggingface-hub>=0.30",
+    "transformers>=5",
     "torch>=2.6",
 ]
 

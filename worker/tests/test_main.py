@@ -74,7 +74,10 @@ def test_worker_starts_and_answers_without_any_backend(tmp_path):
 def test_worker_never_imports_mlx_for_the_torch_backend(tmp_path):
     events, _ = run_worker(tmp_path, "--backend", "torch", blocked=("mlx", "mlx_audio_separator", "mlx_audio"))
     hello, models = events[:2]
-    assert hello["backend"] == "torch" and hello["transcription"] is False
+    assert hello["backend"] == "torch" and hello["mlx_device"] == "unavailable"
+    # Whisper transcription needs transformers, never mlx-audio.
+    from gc_worker.torch_backend import _transcription_available
+    assert hello["transcription"] is (hello["device"] != "unavailable" and _transcription_available())
     from gc_worker.catalog import CATALOGS
     assert [m["id"] for m in models["models"]] == [m.id for m in CATALOGS["torch"]]
 

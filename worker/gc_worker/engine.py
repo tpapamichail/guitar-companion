@@ -55,7 +55,10 @@ class SeparationEngine:
             self.backend.unload()
             self._loaded = None
         try:
-            from .transcription import transcribe
+            backend_transcribe = getattr(self.backend, "transcribe", None)
+            if backend_transcribe is not None:
+                return backend_transcribe(input_path, language, token)
+            from .transcription import transcribe  # MLX (mlx-audio)
             return transcribe(self.model_dir, input_path, language, token)
         except JobCancelled:
             raise
