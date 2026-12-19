@@ -2,6 +2,7 @@
 
 #include "gc/gui/DisplayNames.h"
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/practice/PracticeFormat.h"
 
 namespace gc::gui
@@ -15,13 +16,13 @@ constexpr int toggleHeight = 22;
 constexpr int spinnerSize = 14;
 
 const juce::Font titleFont() { return juce::FontOptions (17.0f, juce::Font::bold); }
-const juce::Font toggleFont() { return juce::FontOptions (12.5f); }
 
 juce::String utf8 (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 
 int toggleWidth (const juce::ToggleButton& button)
 {
-    return practice::textWidth (toggleFont(), button.getButtonText()) + 30;
+    // Label, then the switch (GcLookAndFeel draws switch-style toggles in the body font).
+    return practice::textWidth (Typography::font (TextStyle::body), button.getButtonText()) + 44;
 }
 
 void paintSpinner (juce::Graphics& g, juce::Rectangle<int> area, juce::Colour colour)
@@ -56,6 +57,8 @@ Mixer::Mixer (app::AppController& controller)
 
     stabilize.setComponentID ("stabilizeBacking");
     leveling.setComponentID ("vocalLeveling");
+    Theme::setStyle (stabilize, Theme::switchStyle); // .toggleStyle(.switch)
+    Theme::setStyle (leveling, Theme::switchStyle);
     stabilize.onClick = [this] {
         const auto on = stabilize.getToggleState();
         app.updateMixer ([on] (MixerState& state) { state.stabilizeBacking = on; });

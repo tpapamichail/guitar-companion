@@ -2,6 +2,7 @@
 
 #include "gc/app/AppController.h"
 #include "gc/gui/ArtworkComponent.h"
+#include "gc/gui/Icons.h"
 #include "gc/gui/library/Dialogs.h"
 #include "gc/support/Localization.h"
 
@@ -31,6 +32,43 @@ inline int fittedLabelHeight (const juce::Label& label, int width)
     const auto lines = juce::jmax (1, juce::roundToInt (glyphs.getBoundingBox (0, -1, true).getHeight() / font.getHeight()));
     return static_cast<int> (std::ceil (static_cast<float> (lines) * font.getHeight())) + border.getTopAndBottom() + 1;
 }
+
+// MARK: Toolbar
+
+/** A borderless toolbar icon button (SwiftUI toolbar items), optionally with a
+    menu chevron after the icon; highlighted while hovered or pressed. */
+class ToolbarIconButton final : public juce::Button
+{
+public:
+    ToolbarIconButton (const juce::String& componentID, Icon icon, bool withMenuChevron = false);
+
+    void setIcon (Icon newIcon);
+    /** Tinted (the app accent) instead of the secondary label colour. */
+    void setTinted (bool shouldBeTinted);
+
+    void paintButton (juce::Graphics&, bool isMouseOver, bool isButtonDown) override;
+
+private:
+    Icon icon;
+    bool chevron, tinted = false;
+};
+
+/** A bordered push button with a leading symbol (SwiftUI `Label` in a button). */
+class SymbolButton final : public juce::TextButton
+{
+public:
+    SymbolButton() = default;
+    void setIcon (Icon newIcon);
+    void paintButton (juce::Graphics&, bool isMouseOver, bool isButtonDown) override;
+
+private:
+    std::optional<Icon> icon;
+};
+
+/** The toolbar band's mouse handling: drag the window by it, double-click to
+    zoom (macOS); returns whether the event was in the band and handled. */
+bool handleToolbarMouseDown (juce::Component& component, const juce::MouseEvent& event);
+bool handleToolbarDoubleClick (juce::Component& component, const juce::MouseEvent& event);
 
 // MARK: Worker status
 
@@ -80,6 +118,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
     class Row;
@@ -96,7 +136,7 @@ private:
     std::vector<std::string> shownArtists;
     juce::Viewport viewport;
     juce::Component rows;
-    juce::TextButton importButton, webButton;
+    SymbolButton importButton, webButton;
     WorkerStatusBadge status;
 };
 
@@ -150,7 +190,7 @@ class SongList final : public juce::Component,
                        private gc::Localization::Listener
 {
 public:
-    static constexpr int rowHeight = 50;
+    static constexpr int rowHeight = 52;
 
     SongList (app::AppController& controller, Dialogs& dialogs);
     ~SongList() override;
@@ -165,11 +205,20 @@ public:
     const std::vector<Song>& rows() const { return shown; }
     /** "No matches" / "No Songs" overlay text, empty when songs are listed. */
     juce::String emptyTitle() const;
+    /** The column's toolbar title (the Swift navigation title "Guitar Companion"). */
+    juce::String headerTitle() const;
+    /** Space kept free at the start of the toolbar row (the window controls and
+        sidebar toggle when the sidebar is collapsed). */
+    void setHeaderLeadingInset (int inset);
+    int headerLeadingInset() const { return leadingInset; }
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void focusOfChildComponentChanged (FocusChangeType) override;
 
 private:
     // ListBoxModel
@@ -192,8 +241,10 @@ private:
     app::AppController& app;
     Dialogs& dialogs;
     juce::TextEditor search;
-    juce::TextButton sort, clearFilters;
+    ToolbarIconButton sort;
+    juce::TextButton clearFilters;
     juce::ListBox list;
+    int leadingInset = 0;
     std::vector<Song> shown;
     std::map<std::string, juce::Image> artworkCache;
     bool syncing = false;

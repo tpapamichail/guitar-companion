@@ -2,6 +2,7 @@
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/detail/DetailViews.h"
+#include "gc/gui/platform/WindowChrome.h"
 
 namespace gc::gui
 {
@@ -38,6 +39,15 @@ RootComponent::RootComponent (app::AppController& controller, Dialogs& dialogsTo
     addAndMakeVisible (side);
     addAndMakeVisible (list);
 
+    // Toolbar items (Swift: the split view's sidebar toggle and the detail's
+    // primary action, the guitar window).
+    sidebarToggle.onClick = [this] { setSidebarShown (! sidebarShown); };
+    guitarButton.onClick = [this] { app.setShowGuitarPanel (true); };
+    addAndMakeVisible (sidebarToggle);
+    addAndMakeVisible (guitarButton);
+    languageChanged();
+    gc::Localization::shared().addListener (this);
+
     lastSelection = app.selectedSongID();
     app.addListener (this);
     setSize (defaultWidth, defaultHeight);
@@ -46,6 +56,7 @@ RootComponent::RootComponent (app::AppController& controller, Dialogs& dialogsTo
 
 RootComponent::~RootComponent()
 {
+    gc::Localization::shared().removeListener (this);
     app.removeListener (this);
     if (transport != nullptr)
         transport->removeComponentListener (this);
@@ -53,6 +64,23 @@ RootComponent::~RootComponent()
     retiredSheet.reset();
     detailView.reset();
     transport.reset();
+}
+
+void RootComponent::languageChanged()
+{
+    sidebarToggle.setTooltip (gc::tr ("Toggle Sidebar"));
+    sidebarToggle.setTitle (gc::tr ("Toggle Sidebar"));
+    guitarButton.setTitle (gc::tr ("Guitar"));
+    guitarButton.setTooltip (gc::tr ("Guitar input, tuner and effects"));
+}
+
+void RootComponent::setSidebarShown (bool shouldShow)
+{
+    if (sidebarShown == shouldShow)
+        return;
+    sidebarShown = shouldShow;
+    side.setVisible (sidebarShown && ! focus);
+    resized();
 }
 
 void RootComponent::showImportChooser()
@@ -94,8 +122,9 @@ void RootComponent::appControllerChanged()
     if (focus != app.focusMode())
     {
         focus = app.focusMode();
-        side.setVisible (! focus);
+        side.setVisible (! focus && sidebarShown);
         list.setVisible (! focus);
+        sidebarToggle.setVisible (! focus);
     }
     resized();
 }
@@ -266,18 +295,49 @@ void RootComponent::componentMovedOrResized (juce::Component&, bool, bool wasRes
         resized();
 }
 
-void RootComponent::paint (juce::Graphics& g) { g.fillAll (Theme::colour (*this, windowBackgroundColourId)); }
+int RootComponent::toolbarLeadingEdge()
+{
+    // macOS: clear of the traffic lights in the transparent title bar.
+    const auto lights = platform::trafficLightsTrailingEdge (*this);
+    return lights > 0 ? lights + 17 : 10;
+}
+
+void RootComponent::paint (juce::Graphics& g)
+{
+    g.fillAll (Theme::colour (*this, windowBackgroundColourId));
+    // The detail column's part of the toolbar band.
+    const auto detailX = detailView != nullptr ? detailView->getX() : 0;
+    auto band = juce::Rectangle<int> (detailX, 0, getWidth() - detailX, toolbarHeight);
+    g.setColour (Theme::colour (*this, toolbarBackgroundColourId));
+    g.fillRect (band);
+    g.setColour (Theme::colour (*this, separatorColourId));
+    g.fillRect (band.removeFromBottom (1));
+}
 
 void RootComponent::lookAndFeelChanged() { repaint(); }
+
+void RootComponent::mouseDown (const juce::MouseEvent& event) { handleToolbarMouseDown (*this, event); }
+
+void RootComponent::mouseDoubleClick (const juce::MouseEvent& event) { handleToolbarDoubleClick (*this, event); }
 
 void RootComponent::resized()
 {
     auto bounds = getLocalBounds();
+    const auto leading = toolbarLeadingEdge();
+    const auto toggle = juce::Rectangle<int> (leading, (toolbarHeight - 28) / 2, 30, 28);
+    sidebarToggle.setBounds (toggle);
     if (! focus)
     {
-        side.setBounds (bounds.removeFromLeft (sidebarWidth));
+        if (sidebarShown)
+            side.setBounds (bounds.removeFromLeft (sidebarWidth));
         list.setBounds (bounds.removeFromLeft (listWidth));
+        list.setHeaderLeadingInset (sidebarShown ? 0 : toggle.getRight() + 8);
     }
+    // The detail's toolbar: its first item at the column's leading edge (or
+    // after the window controls in focus mode).
+    const auto detailLeading = focus ? leading : bounds.getX() + 12;
+    guitarButton.setBounds (detailLeading, (toolbarHeight - 28) / 2, 30, 28);
+    bounds.removeFromTop (toolbarHeight);
     if (transport != nullptr)
     {
         transport->removeComponentListener (this);
@@ -288,5 +348,9 @@ void RootComponent::resized()
         detailView->setBounds (bounds);
     if (sheetView != nullptr)
         sheetView->setBounds (getLocalBounds());
+    sidebarToggle.toFront (false);
+    if (sheetView != nullptr)
+        sheetView->toFront (false);
+    repaint();
 }
 } // namespace gc::gui

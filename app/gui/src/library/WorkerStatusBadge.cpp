@@ -1,4 +1,5 @@
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/library/LibraryViews.h"
 
 namespace gc::gui
@@ -6,7 +7,8 @@ namespace gc::gui
 WorkerStatusBadge::WorkerStatusBadge (app::AppController& controller) : app (controller)
 {
     setName ("WorkerStatusBadge");
-    label.setFont (juce::FontOptions (11.5f));
+    label.setFont (Typography::font (TextStyle::caption));
+    label.setBorderSize ({});
     label.setMinimumHorizontalScale (0.8f);
     label.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (label);
@@ -62,13 +64,13 @@ void WorkerStatusBadge::paint (juce::Graphics& g)
 {
     const auto y = static_cast<float> (getHeight()) * 0.5f;
     g.setColour (dot);
-    g.fillEllipse (2.0f, y - 3.5f, 7.0f, 7.0f);
+    g.fillEllipse (0.0f, y - 3.5f, 7.0f, 7.0f);
 }
 
 void WorkerStatusBadge::resized()
 {
     auto bounds = getLocalBounds();
-    bounds.removeFromLeft (12);
+    bounds.removeFromLeft (13); // dot 7 + spacing 6
     if (retry.isVisible())
         retry.setBounds (bounds.removeFromRight (22).withSizeKeepingCentre (22, 20));
     label.setBounds (bounds);

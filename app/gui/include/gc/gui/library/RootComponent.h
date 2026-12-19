@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gc/app/AppController.h"
+#include "gc/gui/Theme.h"
 #include "gc/gui/detail/ViewSlots.h"
 #include "gc/gui/library/Dialogs.h"
 #include "gc/gui/library/LibraryViews.h"
@@ -78,10 +79,12 @@ class RootComponent final : public juce::Component,
                             private gc::Localization::Listener
 {
 public:
-    static constexpr int defaultWidth = 1100;
-    static constexpr int defaultHeight = 720;
-    static constexpr int sidebarWidth = 210;
+    // WindowGroup.defaultSize and the NavigationSplitView ideal column widths.
+    static constexpr int defaultWidth = 1320;
+    static constexpr int defaultHeight = 820;
+    static constexpr int sidebarWidth = 200;
     static constexpr int listWidth = 300;
+    static constexpr int toolbarHeight = Theme::toolbarHeight;
 
     RootComponent (app::AppController& controller, Dialogs& dialogs, ViewSlots slots = {});
     ~RootComponent() override;
@@ -102,9 +105,15 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
+    /** Shows or hides the sidebar column (the toolbar's sidebar toggle). */
+    void setSidebarShown (bool shouldShow);
+    bool isSidebarShown() const { return sidebarShown; }
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
     enum class SheetKind
@@ -116,7 +125,7 @@ private:
     };
 
     void appControllerChanged() override;
-    void languageChanged() override {}
+    void languageChanged() override;
     void componentMovedOrResized (juce::Component&, bool wasMoved, bool wasResized) override;
     void selectionChanged();
     void updateDetail();
@@ -126,7 +135,13 @@ private:
     /** The window shows the song's title and artist (Swift navigationTitle /
         navigationSubtitle), otherwise its original name. */
     void updateWindowTitle();
-    void parentHierarchyChanged() override { updateWindowTitle(); }
+    void parentHierarchyChanged() override
+    {
+        updateWindowTitle();
+        resized();
+    }
+    /** Where the toolbar's own items may start (clear of the window controls). */
+    int toolbarLeadingEdge();
     void showSheet (SheetKind kind, std::unique_ptr<juce::Component> content);
 
     app::AppController& app;
@@ -134,6 +149,9 @@ private:
     ViewSlots slots;
     Sidebar side;
     SongList list;
+    ToolbarIconButton sidebarToggle { "toolbar.sidebar", Icon::sidebarLeft };
+    ToolbarIconButton guitarButton { "toolbar.guitar", Icon::guitars };
+    bool sidebarShown = true;
     std::unique_ptr<juce::Component> detailView, transport;
     std::unique_ptr<SheetOverlay> sheetView, retiredSheet;
     std::optional<Uuid> sheetSong;

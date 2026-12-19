@@ -10,6 +10,7 @@ target_sources(gc_ui PRIVATE
     src/SettingsWindow.cpp
     src/Theme.cpp
     src/Typography.cpp
+    src/Icons.cpp
     src/Accessibility.cpp
     src/GcLookAndFeel.cpp
     src/CommandRegistry.cpp

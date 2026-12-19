@@ -24,8 +24,10 @@ public:
 
     void closeButtonPressed() override;
     void lookAndFeelChanged() override;
+    void visibilityChanged() override;
 
 private:
+    void applyChrome();
     void languageChanged() override;
 
     CommandRegistry& commands;

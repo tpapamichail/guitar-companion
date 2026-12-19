@@ -2,6 +2,7 @@
 
 #include "gc/gui/CommandRegistry.h"
 #include "gc/gui/Theme.h"
+#include "gc/gui/platform/WindowChrome.h"
 
 namespace gc::gui
 {
@@ -26,6 +27,23 @@ MainWindow::MainWindow (CommandRegistry& registry, std::unique_ptr<juce::Compone
     setResizeLimits (800, 520, 10000, 10000);
     centreWithSize (getWidth(), getHeight());
     lookAndFeelChanged();
+    applyChrome();
+}
+
+void MainWindow::applyChrome()
+{
+    // macOS: the toolbar row lives in a transparent, unified title bar (the
+    // Swift window's .toolbarBackground(.hidden) with a NavigationSplitView).
+    if (platform::applyUnifiedTitleBar (*this, Theme::toolbarHeight))
+        if (auto* content = getContentComponent())
+            content->resized();
+}
+
+void MainWindow::visibilityChanged()
+{
+    DocumentWindow::visibilityChanged();
+    if (isVisible() && ! platform::hasUnifiedTitleBar (*this))
+        applyChrome();
 }
 
 MainWindow::~MainWindow()

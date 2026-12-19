@@ -329,3 +329,95 @@ TEST_CASE ("The window title follows the shown song (Swift navigationTitle/Subti
     fixture.app().setSidebarSelection (app::SidebarItem::statistics());
     CHECK (window.getName() == "Guitar Companion");
 }
+
+TEST_CASE ("The window opens at the Swift app's default size with a unified toolbar row", "[gui][library][shell]")
+{
+    SharedLanguage english ("en");
+    AppFixture fixture;
+    FakeDialogs dialogs;
+    gui::RootComponent root (fixture.app(), dialogs);
+    // WindowGroup.defaultSize(width: 1320, height: 820).
+    CHECK (gui::RootComponent::defaultWidth == 1320);
+    CHECK (gui::RootComponent::defaultHeight == 820);
+    CHECK (gui::RootComponent::toolbarHeight == 52);
+    // NavigationSplitView ideal column widths.
+    CHECK (root.sidebar().getWidth() == 200);
+    CHECK (root.songList().getWidth() == 300);
+    // Sidebar and list run under the toolbar band; the detail starts below it.
+    CHECK (root.sidebar().getY() == 0);
+    CHECK (root.songList().getY() == 0);
+    REQUIRE (root.detail() != nullptr);
+    CHECK (root.detail()->getY() == gui::RootComponent::toolbarHeight);
+
+    // Toolbar items: the sidebar toggle over the sidebar, the guitar button at
+    // the start of the detail's toolbar.
+    auto* toggle = findChild<juce::Button> (root, "toolbar.sidebar");
+    auto* guitar = findChild<juce::Button> (root, "toolbar.guitar");
+    REQUIRE (toggle != nullptr);
+    REQUIRE (guitar != nullptr);
+    CHECK (toggle->getBounds().getBottom() <= gui::RootComponent::toolbarHeight);
+    CHECK (toggle->getRight() <= root.sidebar().getRight());
+    CHECK (guitar->getBounds().getBottom() <= gui::RootComponent::toolbarHeight);
+    CHECK (guitar->getX() >= root.songList().getRight());
+    CHECK (guitar->getX() < root.songList().getRight() + 40);
+    CHECK (guitar->getTooltip() == "Guitar input, tuner and effects");
+
+    guitar->onClick();
+    CHECK (fixture.app().showGuitarPanel());
+}
+
+TEST_CASE ("The sidebar toggle collapses and restores the sidebar", "[gui][library][shell]")
+{
+    AppFixture fixture;
+    FakeDialogs dialogs;
+    gui::RootComponent root (fixture.app(), dialogs);
+    auto* toggle = findChild<juce::Button> (root, "toolbar.sidebar");
+    REQUIRE (toggle != nullptr);
+
+    toggle->onClick();
+    CHECK_FALSE (root.sidebar().isVisible());
+    CHECK (root.songList().getX() == 0);
+    // The toggle stays put; the list's toolbar title moves clear of it.
+    CHECK (toggle->isVisible());
+    CHECK (root.songList().headerLeadingInset() >= toggle->getRight());
+
+    toggle->onClick();
+    CHECK (root.sidebar().isVisible());
+    CHECK (root.songList().getX() == root.sidebar().getRight());
+    CHECK (root.songList().headerLeadingInset() == 0);
+}
+
+TEST_CASE ("The song list's toolbar shows the app title and the sort menu", "[gui][library][shell]")
+{
+    SharedLanguage english ("en");
+    AppFixture fixture;
+    FakeDialogs dialogs;
+    gui::SongList list (fixture.app(), dialogs);
+    list.setSize (300, 700);
+    CHECK (list.headerTitle() == "Guitar Companion");
+    const auto sort = list.sortButton().getBounds();
+    CHECK (sort.getBottom() <= gui::RootComponent::toolbarHeight);
+    CHECK (sort.getRight() <= list.getWidth() - 8);
+    // The search field sits under the toolbar, the rows below it.
+    CHECK (list.searchField().getY() >= gui::RootComponent::toolbarHeight);
+    CHECK (list.listBox().getY() >= list.searchField().getBottom());
+    CHECK (gui::SongList::rowHeight == 52);
+}
+
+TEST_CASE ("Sidebar rows sit below the toolbar band at the macOS row height", "[gui][library][shell]")
+{
+    AppFixture fixture;
+    gui::Sidebar sidebar (fixture.app());
+    sidebar.setSize (200, 820);
+    auto* allSongs = findChild<juce::Button> (sidebar, "sidebar.allSongs");
+    auto* favorites = findChild<juce::Button> (sidebar, "sidebar.favorites");
+    REQUIRE (allSongs != nullptr);
+    REQUIRE (favorites != nullptr);
+    const auto top = allSongs->getScreenY() - sidebar.getScreenY();
+    CHECK (top >= gui::RootComponent::toolbarHeight);
+    CHECK (allSongs->getHeight() == 28);
+    CHECK (favorites->getY() - allSongs->getY() == 28);
+    auto* import = findChild<juce::Button> (sidebar, "sidebar.import");
+    REQUIRE (import != nullptr);
+    CHECK (import->getHeight() == 28); // .controlSize(.large)
+}

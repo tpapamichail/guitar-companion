@@ -56,6 +56,8 @@ namespace Theme
     juce::Colour accent();
     /** Corner radius of panels and cards. */
     inline constexpr float corner = 10.0f;
+    /** Height of the unified toolbar row (macOS: the transparent title bar). */
+    inline constexpr int toolbarHeight = 52;
     juce::Colour stemColour (StemKind stem);
     /** Whether `mode` shows the dark palette when the OS is (not) in dark mode. */
     bool resolvesToDark (AppearanceMode mode, bool systemIsDark);

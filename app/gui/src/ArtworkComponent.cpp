@@ -1,5 +1,6 @@
 #include "gc/gui/ArtworkComponent.h"
 
+#include "gc/gui/Icons.h"
 #include "gc/gui/Theme.h"
 
 namespace gc::gui
@@ -42,6 +43,7 @@ void ArtworkComponent::paint (juce::Graphics& g)
     g.fillRect (bounds);
 
     g.setColour (juce::Colours::white.withAlpha (0.85f));
-    g.fillPath (Theme::guitarGlyph (bounds.withSizeKeepingCentre (size * 0.4f, size * 0.4f)));
+    // Image(systemName: "guitars").font(.system(size: size * 0.4)).
+    drawIcon (g, Icon::guitars, bounds.withSizeKeepingCentre (size * 0.5f, size * 0.5f), juce::jmax (1.0f, size * 0.03f));
 }
 } // namespace gc::gui
