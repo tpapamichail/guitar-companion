@@ -6,7 +6,9 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "AnalysisSignals.h"
+#include "support/AudioTestSupport.h"
 
+#include "gc/analysis/AudioAnalyzer.h"
 #include "gc/analysis/ChordEstimator.h"
 #include "gc/analysis/Chromagram.h"
 #include "gc/analysis/KeyEstimator.h"
@@ -165,4 +167,64 @@ TEST_CASE ("ChordEstimator: segments follow the beat grid when given", "[analysi
     CHECK (names (segments) == std::vector<std::optional<std::string>> { "C", "G" });
     REQUIRE (segments.size() == 2);
     CHECK (std::abs (segments[1].start - 2.0) < 0.01);
+}
+
+TEST_CASE ("AnalysisSource: rhythm uses drums and harmony avoids drums and vocals", "[analysis][analyzer]")
+{
+    using gc::StemKind;
+    const std::vector<StemKind> six { StemKind::vocals, StemKind::drums, StemKind::bass, StemKind::guitar, StemKind::piano, StemKind::other };
+    CHECK (gc::AudioAnalyzer::rhythmStems (six) == std::vector<StemKind> { StemKind::drums });
+    CHECK (gc::AudioAnalyzer::harmonyStems (six) == std::vector<StemKind> { StemKind::bass, StemKind::guitar, StemKind::piano, StemKind::other });
+    const std::vector<StemKind> two { StemKind::vocals, StemKind::instrumental };
+    CHECK (gc::AudioAnalyzer::rhythmStems (two) == std::vector<StemKind> { StemKind::instrumental });
+    CHECK (gc::AudioAnalyzer::harmonyStems (two) == std::vector<StemKind> { StemKind::instrumental });
+    const std::vector<StemKind> vocalsOnly { StemKind::vocals };
+    CHECK (gc::AudioAnalyzer::rhythmStems (vocalsOnly) == vocalsOnly);
+    CHECK (gc::AudioAnalyzer::harmonyStems (vocalsOnly) == vocalsOnly);
+}
+
+TEST_CASE ("AudioAnalyzer: mono folds channels and sums files at the first file's length", "[analysis][analyzer]")
+{
+    gc::test::TempDirectory dir;
+    const auto a = dir / "a.wav", b = dir / "b.wav";
+    gc::test::writeTone (a, 1, 22050, 2, [] (juce::int64, double) { return 0.25f; });
+    gc::test::writeTone (b, 2, 22050, 1, [] (juce::int64, double) { return 0.5f; });
+    const auto mono = gc::AudioAnalyzer::mono ({ a, b });
+    CHECK (mono.sampleRate == 22050);
+    REQUIRE (mono.samples.size() == 22050);
+    CHECK (std::abs (mono.samples.front() - 0.75f) < 1e-6f);
+    CHECK (std::abs (mono.samples.back() - 0.75f) < 1e-6f);
+    CHECK_THROWS (gc::AudioAnalyzer::mono ({ dir / "missing.wav" }));
+}
+
+TEST_CASE ("AudioAnalyzer: analyses stem files", "[analysis][analyzer]")
+{
+    gc::test::TempDirectory dir;
+    const auto drums = dir / "drums.wav", other = dir / "other.wav";
+    const double beat = 60.0 / 100;
+    gc::test::writeTone (drums, 12, 44100, 2, [beat] (juce::int64 i, double sr)
+                         {
+                             const double t = static_cast<double> (i) / sr;
+                             const double phase = std::fmod (t - 0.2, beat);
+                             if (! (t >= 0.2 && phase < 0.03))
+                                 return 0.0f;
+                             return static_cast<float> (0.8 * std::sin (2 * std::numbers::pi * 1000 * phase) * std::exp (-phase * 120));
+                         });
+    // A minor triad pad throughout.
+    gc::test::writeTone (other, 12, 44100, 2, [] (juce::int64 i, double sr)
+                         {
+                             const float t = static_cast<float> (i) / static_cast<float> (sr);
+                             float sum = 0;
+                             for (int m : { 57, 60, 64 })
+                                 sum += 0.2f * std::sin (2 * std::numbers::pi_v<float> * 440 * std::pow (2.0f, static_cast<float> (m - 69) / 12) * t);
+                             return sum;
+                         });
+    const auto result = gc::AudioAnalyzer::analyze ({ { gc::StemKind::drums, drums }, { gc::StemKind::other, other } }, "stems/x");
+    CAPTURE (result.bpm());
+    CHECK (std::abs (result.bpm() - 100) < 1);
+    CHECK (std::any_of (result.chords.begin(), result.chords.end(),
+                        [] (const gc::ChordSegment& s) { return s.chord && s.chord->name() == "Am"; }));
+    REQUIRE (result.key().has_value());
+    CHECK ((result.key()->tonic == 9 || result.key()->tonic == 0)); // A minor / C major share the notes
+    CHECK ((result.stemsFolder == "stems/x" && result.version == gc::SongAnalysis::currentVersion));
 }
