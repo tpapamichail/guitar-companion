@@ -220,3 +220,17 @@ TEST_CASE ("TempoKeyBar: menus look like the Swift ones", "[gui][practice][tempo
     CHECK (key.getHeight() <= 24);
     CHECK (key.getX() > tempoMenu.getRight());
 }
+
+TEST_CASE ("TempoKeyBar: wrapped, the key pop-up fills the first row", "[gui][practice][tempo]")
+{
+    LoadedSongFixture f ({ StemKind::vocals, StemKind::instrumental }, 6, fixtureAnalysis (120));
+    gc::gui::TempoKeyBar bar (f.app());
+    bar.setSize (520, bar.preferredHeight (520));
+    bar.refresh();
+    auto& key = require<gc::gui::practice::IconButton> (bar, "key");
+    auto& meter = require<juce::Component> (bar, "meter");
+    CHECK (bar.preferredHeight (520) > 40); // two rows
+    CHECK (key.getX() > meter.getRight());
+    CHECK (key.getX() - meter.getRight() < 50); // the glyph sits between them
+    CHECK (key.getRight() >= bar.getWidth() - 1);
+}

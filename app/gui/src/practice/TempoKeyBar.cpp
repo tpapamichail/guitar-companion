@@ -299,10 +299,12 @@ void TempoKeyBar::resized()
     }
     else
     {
-        const auto keyWidth = juce::jmin (keyButton.idealWidth(), first.getWidth() - keyGlyphWidth - 6);
-        keyButton.setBounds (first.removeFromRight (keyWidth).withSizeKeepingCentre (keyWidth, controlHeight));
-        first.removeFromRight (6);
-        keyGlyphArea = first.removeFromRight (keyGlyphWidth).withSizeKeepingCentre (keyGlyphWidth, keyGlyphWidth);
+        // Swift's wrapped layout: the key's pop-up is not fixed-size, so it
+        // fills the rest of the first row after its glyph.
+        keyGlyphArea = first.removeFromLeft (keyGlyphWidth).withSizeKeepingCentre (keyGlyphWidth, keyGlyphWidth);
+        first.removeFromLeft (6);
+        const auto keyWidth = juce::jmax (0, first.getWidth());
+        keyButton.setBounds (first.withSizeKeepingCentre (keyWidth, controlHeight));
     }
 
     metronomeToggle.setBounds (centred (second, metronomeToggle.idealWidth(), controlHeight));

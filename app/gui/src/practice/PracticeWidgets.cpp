@@ -522,7 +522,10 @@ void IconButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool is
     const auto gap = glyph && label.isNotEmpty() ? 5.0f : 0.0f;
     const auto chevron = indicator == MenuIndicator::chevron ? chevronWidth + 4.0f : 0.0f;
     const auto contentWidth = glyphWidth + gap + static_cast<float> (textWidth (font, label)) + chevron;
-    auto content = area.withSizeKeepingCentre (juce::jmin (contentWidth, area.getWidth()), static_cast<float> (getHeight()));
+    // Pull-downs keep their label at the leading edge when they are wider than it.
+    auto content = indicator == MenuIndicator::badge
+                       ? area.withTrimmedLeft (isBordered ? 6.0f : 0.0f).withWidth (juce::jmin (contentWidth, area.getWidth()))
+                       : area.withSizeKeepingCentre (juce::jmin (contentWidth, area.getWidth()), static_cast<float> (getHeight()));
     if (chevron > 0.0f)
     {
         const auto slot = content.removeFromRight (chevronWidth);
