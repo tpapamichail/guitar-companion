@@ -201,7 +201,7 @@ TEST_CASE ("The sort control stays within the song list column", "[gui][library]
         CHECK_FALSE (sort.isEmpty());
         CHECK (list.searchField().getWidth() > 100);
         CHECK (list.getLocalBounds().contains (sort));
-        CHECK (list.searchField().getRight() <= sort.getX());
+        CHECK_FALSE (list.searchField().getBounds().intersects (sort));
     }
 }
 

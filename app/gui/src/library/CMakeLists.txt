@@ -5,4 +5,5 @@ target_sources(gc_ui PRIVATE
     SongList.cpp
     EmptyLibrary.cpp
     WebImportDialog.cpp
-    RootComponent.cpp)
+    RootComponent.cpp
+    Toolbar.cpp)

@@ -151,21 +151,22 @@ TEST_CASE ("Settings: long texts wrap instead of being squeezed", "[gui][setting
     f.language.setSelection (language);
     auto settings = f.make (true, true);
 
-    const auto textWidth = [] (const juce::String& text, float height) {
-        return juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (height), text);
+    // Measured with the font each view really draws in (the UI typeface with its tracking).
+    const auto textWidth = [] (const juce::String& text, const juce::Font& font) {
+        return juce::GlyphArrangement::getStringWidthInt (font, text);
     };
     for (const auto* id : { "deviceHelp", "audioInfo", "privacyText" })
     {
         INFO (id);
         auto& label = child<juce::Label> (*settings, id);
         CHECK (label.getMinimumHorizontalScale() == 1.0f);
-        const auto lines = (textWidth (label.getText(), label.getFont().getHeight()) + label.getWidth() - 1) / label.getWidth();
+        const auto lines = (textWidth (label.getText(), label.getFont()) + label.getWidth() - 1) / label.getWidth();
         CHECK (label.getHeight() >= (int) std::ceil ((float) lines * label.getFont().getHeight()));
     }
 
-    // The look and feel draws a 26 px button's text at 15.6 px.
+    // The button fits its text in the look and feel's button font, with margins.
     auto& log = child<juce::TextButton> (*settings, "workerLog");
-    CHECK (log.getWidth() >= textWidth (log.getButtonText(), 15.6f) + 24);
+    CHECK (log.getWidth() >= textWidth (log.getButtonText(), log.getLookAndFeel().getTextButtonFont (log, log.getHeight())) + 24);
 }
 
 TEST_CASE ("Settings: the worker's CUDA device (cuda:0) is offered as the NVIDIA GPU", "[gui][settings]")

@@ -27,14 +27,24 @@ enum ThemeColourIds : int
     separatorColourId,
     accentColourId,
     inkColourId, ///< high-contrast accent for text (chord names)
-    onAccentTextColourId
+    onAccentTextColourId,
+    toolbarBackgroundColourId,     ///< the unified toolbar band above the columns
+    contentBackgroundColourId,     ///< the song list column (controlBackgroundColor)
+    selectionColourId,             ///< focused list selection (system accent blue)
+    selectionUnfocusedColourId,    ///< list selection while the list is not focused
+    sidebarSelectionColourId,      ///< sidebar row selection (neutral tint)
+    tertiaryTextColourId,
+    controlBorderColourId,         ///< rim of bordered controls
+    linkColourId                   ///< link-style buttons ("Reset")
 };
 
-/** One appearance's colours (from Views/Theme.swift and the macOS system colours). */
+/** One appearance's colours: Views/Theme.swift (accent, ink) and the macOS 27
+    semantic colours the SwiftUI views show (measured in the Swift app). */
 struct Palette
 {
     bool isDark = false;
     juce::Colour window, sidebar, panel, control, text, secondaryText, separator, accent, ink, onAccent;
+    juce::Colour toolbar, content, selection, selectionUnfocused, sidebarSelection, tertiaryText, controlBorder, link;
 
     static Palette light();
     static Palette dark();
@@ -46,6 +56,8 @@ namespace Theme
     juce::Colour accent();
     /** Corner radius of panels and cards. */
     inline constexpr float corner = 10.0f;
+    /** Height of the unified toolbar row (macOS: the transparent title bar). */
+    inline constexpr int toolbarHeight = 52;
     juce::Colour stemColour (StemKind stem);
     /** Whether `mode` shows the dark palette when the OS is (not) in dark mode. */
     bool resolvesToDark (AppearanceMode mode, bool systemIsDark);
@@ -60,6 +72,9 @@ namespace Theme
     inline constexpr const char* styleProperty = "gcStyle";
     inline constexpr const char* sidebarStyle = "sidebar";       ///< flat, left-aligned, highlighted when on
     inline constexpr const char* prominentStyle = "prominent";   ///< accent fill (borderedProminent)
+    inline constexpr const char* toolbarStyle = "toolbar";       ///< borderless icon button, highlighted on hover
+    inline constexpr const char* linkStyle = "link";             ///< borderless link-coloured text (.buttonStyle(.link))
+    inline constexpr const char* switchStyle = "switch";         ///< ToggleButton drawn as a switch (.toggleStyle(.switch))
     void setStyle (juce::Component& component, const char* style);
 } // namespace Theme
 

@@ -1,5 +1,5 @@
 target_sources(gc_tests PRIVATE MainComponentTests.cpp)
-target_sources(gc_tests PRIVATE ThemeTests.cpp)
+target_sources(gc_tests PRIVATE ThemeTests.cpp TypographyTests.cpp LookAndFeelTests.cpp)
 target_sources(gc_tests PRIVATE CommandRegistryTests.cpp)
 target_sources(gc_tests PRIVATE AppShellTests.cpp SnapshotTests.cpp)
 # WP16

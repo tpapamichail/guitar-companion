@@ -1,4 +1,5 @@
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/library/LibraryViews.h"
 
 namespace gc::gui
@@ -6,9 +7,11 @@ namespace gc::gui
 EmptyLibrary::EmptyLibrary()
 {
     setName ("EmptyLibrary");
-    title.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+    title.setFont (Typography::font (TextStyle::title3, FontWeight::bold));
+    title.setBorderSize ({});
     title.setJustificationType (juce::Justification::centred);
-    text.setFont (juce::FontOptions (14.0f));
+    text.setFont (Typography::font (TextStyle::title3));
+    text.setBorderSize ({});
     text.setJustificationType (juce::Justification::centredTop);
     text.setMinimumHorizontalScale (1.0f); // wrap instead of squeezing
     addAndMakeVisible (title);
@@ -56,31 +59,37 @@ void EmptyLibrary::paint (juce::Graphics& g)
     // ContentUnavailableView's large symbol above the title.
     g.setColour (Theme::colour (*this, secondaryTextColourId));
     const auto area = title.getBounds().toFloat();
-    g.fillPath (Theme::guitarGlyph ({ area.getCentreX() - 28.0f, area.getY() - 72.0f, 56.0f, 60.0f }));
+    drawIcon (g, Icon::guitars, juce::Rectangle<float> (46.0f, 46.0f).withCentre ({ area.getCentreX(), area.getY() - 28.0f }), 2.2f);
 }
 
 void EmptyLibrary::lookAndFeelChanged()
 {
+    // ContentUnavailableView: title and description in the secondary label colour.
     text.setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
-    title.setColour (juce::Label::textColourId, Theme::colour (*this, primaryTextColourId));
+    title.setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
 }
 
 void EmptyLibrary::resized()
 {
-    auto content = getLocalBounds().reduced (30);
-    auto column = content.withSizeKeepingCentre (juce::jmin (460, content.getWidth()), 200);
-    column.removeFromTop (60); // room for the symbol drawn in paint
-    title.setBounds (column.removeFromTop (32));
-    text.setBounds (column.removeFromTop (48));
-    column.removeFromTop (12);
-    auto buttons = column.removeFromTop (30);
-    const auto font = text.getFont();
-    const auto importWidth = juce::jmax (140, juce::GlyphArrangement::getStringWidthInt (font, importButton.getButtonText()) + 40);
-    const auto webWidth = juce::jmax (200, juce::GlyphArrangement::getStringWidthInt (font, webButton.getButtonText()) + 40);
-    const auto total = juce::jmin (importWidth + 10 + webWidth, getWidth() - 20);
-    buttons = buttons.withSizeKeepingCentre (total, buttons.getHeight());
-    importButton.setBounds (buttons.removeFromLeft (importWidth * total / (importWidth + 10 + webWidth)));
-    buttons.removeFromLeft (10);
+    // Symbol 36, title, two description lines (20 pt), then the buttons
+    // (.controlSize(.regular)), the block centred in the detail column.
+    const auto width = juce::jmin (360, getWidth() - 40);
+    const auto textHeight = fittedLabelHeight (text, width);
+    const auto blockHeight = 36 + 28 + 20 + 5 + textHeight + 16 + 22;
+    auto column = juce::Rectangle<int> ((getWidth() - width) / 2, (getHeight() - blockHeight) / 2, width, blockHeight);
+    column.removeFromTop (36 + 28);
+    title.setBounds (column.removeFromTop (20));
+    column.removeFromTop (5);
+    text.setBounds (column.removeFromTop (textHeight));
+    column.removeFromTop (16);
+    auto buttons = column.removeFromTop (22);
+    const auto font = Typography::font (TextStyle::body);
+    const auto importWidth = juce::GlyphArrangement::getStringWidthInt (font, importButton.getButtonText()) + 28;
+    const auto webWidth = juce::GlyphArrangement::getStringWidthInt (font, webButton.getButtonText()) + 28;
+    const auto total = juce::jmin (importWidth + 8 + webWidth, getWidth() - 20);
+    buttons = juce::Rectangle<int> ((getWidth() - total) / 2, buttons.getY(), total, buttons.getHeight());
+    importButton.setBounds (buttons.removeFromLeft (importWidth * total / (importWidth + 8 + webWidth)));
+    buttons.removeFromLeft (8);
     webButton.setBounds (buttons);
 }
 } // namespace gc::gui
