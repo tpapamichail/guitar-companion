@@ -110,9 +110,11 @@ struct SelfTestFixture
         return env;
     }
 
-    std::vector<std::string> run()
+    std::vector<std::string> run() { return run (environment()); }
+
+    std::vector<std::string> run (gui::ShortcutSelfTest::Environment env)
     {
-        gui::ShortcutSelfTest test (fixture.app(), *window, audio, environment());
+        gui::ShortcutSelfTest test (fixture.app(), *window, audio, std::move (env));
         for (int i = 0; i < 2000 && ! test.isFinished(); ++i)
         {
             test.advance();
@@ -151,6 +153,45 @@ TEST_CASE ("The shortcut self-test names a shortcut that does nothing", "[gui][d
     CHECK (contains (failures, "Space did not start playback"));
     CHECK (contains (failures, "Metronome shortcut inactive"));
     CHECK_FALSE (contains (failures, "Speed shortcut inactive"));
+}
+
+TEST_CASE ("The shortcut self-test waits until its window is active before keys and typing", "[gui][debug]")
+{
+    // Another app may hold the key window for a moment (the OS activates the
+    // test app asynchronously): keys and the text field must wait for it, not
+    // race it.
+    SelfTestFixture f;
+    auto env = f.environment();
+    int asked = 0;
+    std::vector<int> inactive;
+    env.windowActive = [&] {
+        ++asked;
+        const bool active = asked % 4 == 0; // inactive for three polls at every gate
+        if (! active)
+            inactive.push_back (asked);
+        return active;
+    };
+    const auto failures = f.run (env);
+    CHECK_THAT (failures, Catch::Matchers::IsEmpty());
+    CHECK (asked >= 8); // at least two gates: before Space and before typing
+}
+
+TEST_CASE ("The shortcut self-test gives up when its window never becomes active", "[gui][debug]")
+{
+    SelfTestFixture f;
+    auto env = f.environment();
+    env.windowActive = [] { return false; };
+    env.activationTimeoutMs = 50;
+    gui::ShortcutSelfTest test (f.fixture.app(), *f.window, f.audio, env);
+    for (int i = 0; i < 2000 && ! test.isFinished(); ++i)
+    {
+        if (test.advance() > 0)
+            juce::Thread::sleep (5);
+        f.fixture.executor.drain();
+        f.fixture.app().dispatchNotifications();
+    }
+    REQUIRE (test.isFinished());
+    CHECK (test.failures() == std::vector<std::string> { "The window did not become active" });
 }
 
 TEST_CASE ("The shortcut self-test fails when the fixture cannot be imported", "[gui][debug]")

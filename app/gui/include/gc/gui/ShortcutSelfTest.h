@@ -38,10 +38,20 @@ public:
         /** How often Import Audio… was requested (the shell replaces the
             native file chooser by a counter while the test runs). */
         std::function<int()> importRequests;
+        /** Whether the window is the active (key) window; default: its peer
+            has the focus. Keys and typing wait for it: the OS activates the
+            app asynchronously and another app may hold the focus for a while. */
+        std::function<bool()> windowActive;
+        /** How long to wait for the window to become active before giving up. */
+        double activationTimeoutMs = 10'000;
     };
 
     ShortcutSelfTest (app::AppController& controller, juce::Component& window, juce::File fixture,
-                      Environment environment = {});
+                      Environment environment);
+    ShortcutSelfTest (app::AppController& controller, juce::Component& testWindow, juce::File audio)
+        : ShortcutSelfTest (controller, testWindow, std::move (audio), Environment())
+    {
+    }
     ~ShortcutSelfTest();
 
     bool isFinished() const { return next >= steps.size(); }
@@ -79,6 +89,11 @@ private:
     /** Presses `key` (after `before`), lets the app run, then runs `check`. */
     void keyStep (const juce::KeyPress& key, std::function<void()> check, std::function<void()> before = {});
     bool clockRuns() const { return env.clockRuns && env.clockRuns(); }
+    bool windowIsActive() const;
+    /** A step that waits (asking the OS again on every poll) until the window
+        is active: real keys only reach the key window, and focus changes
+        made while it activates would race the checks. */
+    void waitForActiveWindow();
     void finish() { next = steps.size(); }
 
     app::AppController& app;

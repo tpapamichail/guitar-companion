@@ -124,6 +124,26 @@ void ShortcutSelfTest::click (juce::Component& component, juce::Point<int> posit
         target->mouseUp (event (juce::ModifierKeys(), 1));
 }
 
+bool ShortcutSelfTest::windowIsActive() const
+{
+    if (env.windowActive)
+        return env.windowActive();
+    auto* peer = window.getPeer();
+    return peer != nullptr && peer->isFocused();
+}
+
+void ShortcutSelfTest::waitForActiveWindow()
+{
+    steps.push_back ({ [this] {
+                          if (windowIsActive())
+                              return true;
+                          juce::Process::makeForegroundProcess();
+                          window.toFront (true);
+                          return false;
+                      },
+                       {}, 0, env.activationTimeoutMs, "The window did not become active" });
+}
+
 void ShortcutSelfTest::step (std::function<void()> action, int waitMs)
 {
     steps.push_back ({ {}, std::move (action), waitMs, 0, {} });
@@ -175,6 +195,7 @@ void ShortcutSelfTest::buildSteps()
                        {},
                        100, // let the views apply the selection before the first key
                        60'000, "Load or analysis failed" });
+    waitForActiveWindow();
 
     // Space: start, hold (auto-repeat), pause in place, resume.
     step ([this] {
@@ -304,7 +325,10 @@ void ShortcutSelfTest::buildSteps()
         window.toFront (true);
     });
 
-    // Typing in a text field is never intercepted.
+    // Typing in a text field is never intercepted. The settings, guitar and
+    // web-import windows took the focus above: wait until the main window has
+    // it again, then until the field has it (both arrive asynchronously).
+    waitForActiveWindow();
     step ([this] {
         app.stopPlayback();
         auto* content = &window;
@@ -313,17 +337,19 @@ void ShortcutSelfTest::buildSteps()
         field = std::make_unique<juce::TextEditor>();
         field->setBounds (0, 0, 120, 24);
         content->addAndMakeVisible (*field);
-        window.toFront (true);
-        field->grabKeyboardFocus();
-        if (! field->hasKeyboardFocus (false))
-        {
-            fail ("Cannot focus text field");
-            field.reset();
-            return;
-        }
-        press (plain (juce::KeyPress::spaceKey, ' '));
-        press (character ('k'));
-    }, keyWait);
+    });
+    steps.push_back ({ [this] {
+                          if (field->hasKeyboardFocus (false) && windowIsActive())
+                              return true;
+                          window.toFront (true);
+                          field->grabKeyboardFocus();
+                          return field->hasKeyboardFocus (false) && windowIsActive();
+                      },
+                       [this] {
+                           press (plain (juce::KeyPress::spaceKey, ' '));
+                           press (character ('k'));
+                       },
+                       keyWait, env.activationTimeoutMs, "Cannot focus text field" });
     step ([this] {
         if (field == nullptr)
             return;
