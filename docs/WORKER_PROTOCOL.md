@@ -8,7 +8,16 @@ redirected to stderr, which the app appends to
 
 Launch (no shell, arguments passed as an argv array):
 
-    <venv>/bin/python -I -m gc_worker --model-dir <Application Support>/GuitarCompanion/Models
+    <venv>/bin/python -I -m gc_worker --model-dir <Application Support>/GuitarCompanion/Models \
+        [--backend auto|mlx|torch] [--device auto|cpu|cuda]
+
+`--backend auto` (default) tries MLX first on Apple Silicon (macOS arm64) and
+then PyTorch; elsewhere it uses PyTorch. `--device auto` (default) lets the
+backend choose; MLX accepts `cpu` but not `cuda`. Backend libraries are
+imported lazily, so the worker always starts and answers `hello` and
+`list_models`. When no backend works, `hello` carries `startup_error`,
+every model is listed with `available: false` and jobs fail with
+`model_load_failed`.
 
 The environment is minimal: `PATH` (Homebrew + system, for ffmpeg), `HOME`,
 `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1`, `PYTHONUNBUFFERED=1`.
@@ -32,7 +41,8 @@ failure or cancellation, so a partial result is never left behind.
 ## Events (worker → app)
 
 ```jsonc
-{"type":"hello","id":"…","protocol":1,"worker_version":"0.1.0","transcription":true,"mlx_device":"gpu:0","separator_version":"0.1.20"}
+{"type":"hello","id":"…","protocol":1,"worker_version":"0.1.0","backend":"mlx","device":"gpu:0","devices":["gpu:0","cpu:0"],
+  "transcription":true,"mlx_device":"gpu:0","separator_version":"0.1.20"}
 {"type":"models","id":"…","models":[{"id":"zfturbo-vocals-v1","display_name":"…","architecture":"MelBand-RoFormer",
   "mode":"vocals","stems":["vocals","instrumental"],"quality_tiers":["balanced"],"approx_download_mb":68,
   "license_note":"…","installed":true,"requires_conversion":false,"available":true}]}
@@ -44,6 +54,23 @@ failure or cancellation, so a partial result is never left behind.
 {"type":"error","id":"…","code":"…","message":"…"}
 {"type":"cancelled","id":"…"}
 ```
+
+`hello` fields (all additive in v1; older clients ignore them):
+
+* `backend`: `mlx` or `torch`, the backend serving this worker (when none is
+  available, the preferred one, with `device` = `unavailable`).
+* `device`: the device in use, e.g. `gpu:0` or `cpu:0` (MLX), `cpu` or
+  `cuda:0` (PyTorch); `devices`: the devices the backend could use.
+* `mlx_device`: kept for v1 clients; equals `device` on MLX and is
+  `unavailable` on any other backend.
+* `transcription`: true only when the backend can transcribe (MLX with
+  mlx-audio installed); never assumed per OS.
+* `separator_version` (optional) and `startup_error` (optional, why the
+  backend is unavailable).
+
+`list_models` returns the catalog of the active backend. A model id shared
+by two backends always produces the same stems; only MLX entries use
+`requires_conversion`.
 
 `progress` is emitted only when measurable: the model download and the
 model's chunk loop. Very short inputs may run as one compiled batch and
@@ -65,13 +92,14 @@ All intermediate files live in a temporary directory under the job output.
 The final files are stereo 44.1 kHz 32-bit float WAVs.
 
 The client checks the optional `transcription` capability in `hello` before
-sending `transcribe`. Cohere Transcribe 2 Nano runs on the same job thread
+sending `transcribe`; without it the worker answers `error`
+`transcription_unsupported` immediately (no `accepted`). Cohere Transcribe 2 Nano runs on the same job thread
 as separation, releasing the separator first. It returns verbatim words in
 source seconds. The Swift core groups them into timed lyric lines. Cancellation
 discards the result immediately on the client. The worker checks cancellation
 before loading, before inference and after inference.
 
-Error codes: `transcription_failed`, `protocol_error` (id may be null), `busy` (a job is already
+Error codes: `transcription_failed`, `transcription_unsupported`, `protocol_error` (id may be null), `busy` (a job is already
 running — one job at a time), `unknown_model`, `input_not_found`,
 `output_exists`, `converter_missing` (model needs conversion, PyTorch not
 installed), `model_load_failed`, `separation_failed`, `internal_error`.

@@ -7,7 +7,11 @@ from gc_worker.progress import CancelToken, JobCancelled
 
 
 class FakeBackend:
-    def __init__(self, fail=False, cancel_midway=False, load_behaviour="ok", model_dir=None):
+    device = "cpu"
+    capabilities = frozenset()
+
+    def __init__(self, fail=False, cancel_midway=False, load_behaviour="ok", model_dir=None, name="mlx"):
+        self.name = name
         self.loaded = []
         self.unloaded = 0
         self.fail = fail
@@ -200,3 +204,29 @@ def test_switching_between_sw_modes_does_not_reload_the_model(tmp_path, song):
     run(engine, song, tmp_path / "o2", [], model="bs-roformer-sw-vocals")
     assert backend.loaded == ["BS-Roformer-SW.ckpt"]
     assert backend.unloaded == 0
+
+
+def test_models_come_from_the_backend_catalog(tmp_path, song):
+    engine = SeparationEngine(tmp_path, FakeBackend(name="torch"), converter_available=False)
+    with pytest.raises(EngineError) as exc:
+        run(engine, song, tmp_path / "o", [])  # zfturbo-vocals-v1 is MLX-only
+    assert exc.value.code == "unknown_model"
+
+
+def test_torch_models_never_need_the_converter(tmp_path, song):
+    backend = FakeBackend(name="torch")
+    engine = SeparationEngine(tmp_path / "m", backend, converter_available=False)
+    result = run(engine, song, tmp_path / "o", [], model="htdemucs")
+    assert list(result) == ["vocals", "drums", "bass", "other"]
+    assert backend.loaded == ["htdemucs.yaml"]
+
+
+def test_unavailable_backend_fails_the_job_with_its_reason_and_leaves_nothing(tmp_path, song):
+    from gc_worker.backends import BackendStatus, UnavailableBackend
+    backend = UnavailableBackend(BackendStatus.unavailable("mlx", "No module named 'mlx'"))
+    out = tmp_path / "o"
+    with pytest.raises(EngineError) as exc:
+        run(SeparationEngine(tmp_path / "m", backend, converter_available=False), song, out, [])
+    assert exc.value.code == "model_load_failed"
+    assert "No module named 'mlx'" in str(exc.value)
+    assert not out.exists()

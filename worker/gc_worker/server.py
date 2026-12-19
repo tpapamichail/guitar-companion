@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from . import PROTOCOL_VERSION, __version__
+from .backends import BackendStatus
 from .catalog import model_entries
 from .engine import EngineError
 from .progress import CancelToken, JobCancelled
@@ -20,11 +21,11 @@ from .protocol import ProtocolError, decode_request, encode_event
 
 
 class Server:
-    def __init__(self, engine: Any, model_dir: Path, out: TextIO, info: dict | None = None) -> None:
+    def __init__(self, engine: Any, model_dir: Path, out: TextIO, *, status: BackendStatus) -> None:
         self.engine = engine
         self.model_dir = Path(model_dir)
         self.out = out
-        self.info = info or {}
+        self.status = status
         self._write_lock = threading.Lock()
         self._jobs: queue.Queue[tuple[dict[str, Any], CancelToken]] = queue.Queue()
         self._thread: threading.Thread | None = None
@@ -53,9 +54,14 @@ class Server:
         kind, rid = req["type"], req["id"]
         if kind == "hello":
             self.emit({"type": "hello", "id": rid, "protocol": PROTOCOL_VERSION,
-                       "worker_version": __version__, "transcription": True, **self.info})
+                       "worker_version": __version__, **self.status.hello_fields()})
         elif kind == "list_models":
-            self.emit({"type": "models", "id": rid, "models": model_entries(self.model_dir)})
+            self.emit({"type": "models", "id": rid,
+                       "models": model_entries(self.model_dir, backend=self.status.name,
+                                               backend_available=self.status.available)})
+        elif kind == "transcribe" and "transcription" not in self.status.capabilities:
+            self.emit({"type": "error", "id": rid, "code": "transcription_unsupported",
+                       "message": f"The {self.status.name} backend cannot transcribe"})
         elif kind in ("separate", "transcribe"):
             self._start_job(req)
         elif kind == "cancel":

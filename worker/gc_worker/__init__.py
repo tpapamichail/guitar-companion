@@ -1,6 +1,6 @@
 """Guitar Companion stem-separation worker.
 
-Runs as an isolated child process of the macOS app and speaks the
+Runs as an isolated child process of the app and speaks the
 JSON Lines protocol documented in docs/WORKER_PROTOCOL.md.
 """
 

@@ -6,11 +6,15 @@ separation mode the model cannot deliver. Models shipped as PyTorch
 checkpoints are converted once to MLX safetensors (needs the optional
 ``convert`` extra) and are reported unavailable when neither the converter
 nor converted weights are present.
+
+Each backend has its own catalog (``CATALOGS``). An id shared between
+backends always produces the same stems, so a stored ``modelID`` keeps its
+meaning whichever backend ran it. Only MLX models need conversion.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +25,7 @@ SW_STRIDE_SECONDS = 3.1
 @dataclass(frozen=True)
 class ModelSpec:
     id: str
-    filename: str          # identifier understood by mlx_audio_separator
+    filename: str          # identifier understood by the backend's separator library
     display_name: str
     architecture: str
     mode: str              # "vocals" | "band4" | "band6"
@@ -160,8 +164,31 @@ def _studio(mode: str) -> ModelSpec:
 CATALOG = _SINGLE_MODELS + tuple(_studio(mode) for mode in ("vocals", "band4", "band6"))
 
 
-def find_model(model_id: str) -> ModelSpec | None:
-    return next((m for m in CATALOG if m.id == model_id), None)
+def _torch_twin(model_id: str, installed_globs: tuple[str, ...], license_note: str) -> ModelSpec:
+    """A python-audio-separator model producing the same stems as the MLX entry."""
+    twin = next(m for m in _SINGLE_MODELS if m.id == model_id)
+    return replace(twin, installed_globs=installed_globs, requires_conversion=False,
+                   license_note=license_note)
+
+
+# Unverified until WP11b installs python-audio-separator: the filenames are
+# the ones the MLX port inherited from it, and the installed globs assume it
+# stores the downloaded files flat in the model dir. ZFTurbo v1 has no known
+# torch twin, and Studio Quality waits until all its components load.
+_UVR = "Checkpoint by jarredou via the UVR model repository"
+_DEMUCS = "Meta Demucs v4 weights (MIT)"
+TORCH_CATALOG: tuple[ModelSpec, ...] = (
+    _torch_twin("bs-roformer-sw-vocals", ("BS-Roformer-SW.ckpt",), _UVR),
+    _torch_twin("bs-roformer-sw", ("BS-Roformer-SW.ckpt",), _UVR),
+    _torch_twin("htdemucs", ("htdemucs.yaml",), _DEMUCS),
+    _torch_twin("htdemucs-ft", ("htdemucs_ft.yaml",), _DEMUCS),
+)
+
+CATALOGS: dict[str, tuple[ModelSpec, ...]] = {"mlx": CATALOG, "torch": TORCH_CATALOG}
+
+
+def find_model(model_id: str, backend: str = "mlx") -> ModelSpec | None:
+    return next((m for m in CATALOGS.get(backend, ()) if m.id == model_id), None)
 
 
 def is_installed(spec: ModelSpec, model_dir: Path) -> bool:
@@ -177,7 +204,8 @@ def is_available(spec: ModelSpec, model_dir: Path, has_converter: bool) -> bool:
     return not spec.requires_conversion or has_converter or is_installed(spec, model_dir)
 
 
-def model_entries(model_dir: Path, converter_available: bool | None = None) -> list[dict[str, Any]]:
+def model_entries(model_dir: Path, converter_available: bool | None = None, backend: str = "mlx",
+                  backend_available: bool = True) -> list[dict[str, Any]]:
     has_converter = globals()["converter_available"]() if converter_available is None else converter_available
     return [
         {
@@ -192,7 +220,7 @@ def model_entries(model_dir: Path, converter_available: bool | None = None) -> l
             "license_note": m.license_note,
             "installed": is_installed(m, model_dir),
             "requires_conversion": m.requires_conversion,
-            "available": is_available(m, model_dir, has_converter),
+            "available": backend_available and is_available(m, model_dir, has_converter),
         }
-        for m in CATALOG
+        for m in CATALOGS[backend]
     ]

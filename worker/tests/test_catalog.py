@@ -106,3 +106,56 @@ def test_plain_models_write_exactly_their_stems():
     spec = find_model("zfturbo-vocals-v1")
     assert spec.model_stems == spec.stems
     assert spec.mixdowns == ()
+
+
+def test_catalogs_exist_per_backend_and_default_to_mlx():
+    from gc_worker.catalog import CATALOGS
+    assert set(CATALOGS) == {"mlx", "torch"}
+    assert CATALOG is CATALOGS["mlx"]
+    assert find_model("zfturbo-vocals-v1") is find_model("zfturbo-vocals-v1", "mlx")
+
+
+def test_shared_ids_mean_identical_stems_on_every_backend():
+    # SeparationRecord.modelID must mean the same stems whatever produced it.
+    from gc_worker.catalog import CATALOGS
+    mlx = {m.id: m for m in CATALOGS["mlx"]}
+    for m in CATALOGS["torch"]:
+        assert m.id in mlx, f"{m.id} needs a new id or an MLX twin"
+        twin = mlx[m.id]
+        assert (m.mode, m.stems, m.model_stems, m.mixdowns) == \
+            (twin.mode, twin.stems, twin.model_stems, twin.mixdowns)
+
+
+def test_only_mlx_models_require_conversion():
+    from gc_worker.catalog import CATALOGS
+    assert CATALOGS["torch"]
+    assert not any(m.requires_conversion for m in CATALOGS["torch"])
+
+
+def test_each_mode_tier_pair_maps_to_one_model_per_backend():
+    from gc_worker.catalog import CATALOGS
+    for catalog in CATALOGS.values():
+        pairs = [(m.mode, t) for m in catalog for t in m.quality_tiers]
+        assert len(pairs) == len(set(pairs))
+
+
+def test_find_model_is_scoped_to_the_backend():
+    assert find_model("zfturbo-vocals-v1", "torch") is None
+    assert find_model("htdemucs", "torch") is not find_model("htdemucs", "mlx")
+    assert find_model("htdemucs", "unknown-backend") is None
+
+
+def test_model_entries_list_the_backend_catalog(tmp_path):
+    from gc_worker.catalog import CATALOGS
+    entries = model_entries(tmp_path, converter_available=False, backend="torch")
+    assert [e["id"] for e in entries] == [m.id for m in CATALOGS["torch"]]
+    assert all(e["available"] and not e["requires_conversion"] for e in entries)
+
+
+def test_models_of_an_unavailable_backend_are_listed_as_unavailable(tmp_path):
+    (tmp_path / "mel-roformer-zfturbo-vocals-v1-mlx").mkdir()
+    (tmp_path / "mel-roformer-zfturbo-vocals-v1-mlx" / "model.safetensors").write_bytes(b"x")
+    entries = {e["id"]: e for e in model_entries(tmp_path, converter_available=True,
+                                                 backend_available=False)}
+    assert entries["zfturbo-vocals-v1"]["installed"] is True
+    assert not any(e["available"] for e in entries.values())

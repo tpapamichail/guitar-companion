@@ -888,7 +888,7 @@ G9  WP21
   * Owns: the files above, `app/tests/{import/{URLDownloader,LyricsSearch}Tests.cpp,analysis/{Lyrics,Transcription}Tests.cpp}`.
   * Size: ~1.5k lines.
 
-- [ ] **WP11a — Worker: backend abstraction, per-backend catalog, protocol fields**
+- [x] **WP11a — Worker: backend abstraction, per-backend catalog, protocol fields**
   * Goal: make the worker start and answer `hello`/`list_models` on all OSes without MLX.
   * Deliverables: `gc_worker/backends.py` (select by flag/platform), `catalog.py` per backend,
     `server.py`/`__main__.py` changes of §2.3, MLX import probe moved into `mlx_backend.py`,
@@ -901,6 +901,27 @@ G9  WP21
     (import blocker fixture). Swift WorkerProtocolTests remain valid (fields are additive).
   * Owns: `worker/gc_worker/{__main__,server,catalog,backends,engine}.py`, `worker/tests/**`, `AGENTS.md` (one rule).
   * Size: ~800 lines.
+  * Done (branch `feature/juce-port-wp11a`). Backend module contract for WP11b:
+    `gc_worker/<name>_backend.py` exposes `probe(device) -> BackendStatus` (never raises; reports
+    `devices`, chosen `device`, `capabilities`, `separator_version`, `error`) and
+    `create(model_dir, status) -> Backend` (`name`, `device`, `capabilities`, `load`, `unload`,
+    `separate`, `decode_mix`). `backends.select()` imports modules lazily; a missing module
+    (`torch_backend.py` today) is reported as unavailable. Deviations:
+    - AGENTS.md rule **not added** (AGENTS.md was owned by a concurrent agent); the orchestrator
+      adds the proposed wording.
+    - `TORCH_CATALOG` in `catalog.py` holds provisional twins (`bs-roformer-sw`,
+      `bs-roformer-sw-vocals`, `htdemucs`, `htdemucs-ft`) whose filenames and `installed_globs`
+      are **unverified**; WP11b must verify and edit them in `catalog.py` (add it to WP11b's Owns).
+      A test enforces that a shared id has identical stems/mode/mixdowns.
+    - New error code `transcription_unsupported` (server refuses `transcribe` without the
+      capability, no `accepted`). With no available backend, `hello` reports the preferred
+      backend with `device: unavailable` + `startup_error`, all models `available: false`.
+    - MLX device names stay MLX's own (`gpu:0`, `cpu:0`); `--device cpu` on MLX sets the
+      process-wide default device. `mlx_device` is `unavailable` on non-MLX backends.
+    - No shared fake-backend module: tests use per-file fakes plus the production
+      `UnavailableBackend`; "start without MLX" is tested with a subprocess import blocker.
+    - `pyproject.toml` untouched (WP11b): `mlx-audio*` are still unconditional deps, so
+      `uv sync` on Windows/Linux needs WP11b's markers.
 
 - [ ] **WP11b — Worker: torch backend (python-audio-separator, CPU/CUDA)**
   * Goal: separation on Windows/Linux (and optionally macOS CPU) with the same contract.

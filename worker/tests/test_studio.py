@@ -41,6 +41,10 @@ def test_studio_requires_exactly_its_own_models_and_counts_only_missing_download
 
 
 class StudioBackend:
+    name = "mlx"
+    device = "cpu"
+    capabilities = frozenset()
+
     def __init__(self, problem=None):
         self.problem = problem
         self.loaded = None
