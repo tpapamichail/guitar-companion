@@ -23,7 +23,14 @@ WorkerLaunch stubLaunch()
     const auto python = gc::test::python();
     if (! python)
         SKIP ("No Python 3 interpreter found (set GC_TEST_PYTHON)");
-    return WorkerLaunch { *python, { "-I", fixture ("stub_worker.py").getFullPathName().toStdString() }, std::nullopt, std::nullopt };
+    std::vector<std::string> arguments { "-I" };
+#if JUCE_WINDOWS
+    // Like WorkerLocator: without UTF-8 mode Windows Python decodes stdin (and
+    // the non-ASCII paths in requests) with the ANSI code page.
+    arguments.insert (arguments.end(), { "-X", "utf8" });
+#endif
+    arguments.push_back (fixture ("stub_worker.py").getFullPathName().toStdString());
+    return WorkerLaunch { *python, std::move (arguments), std::nullopt, std::nullopt };
 }
 
 struct Collected

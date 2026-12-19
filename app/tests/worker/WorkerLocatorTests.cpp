@@ -30,11 +30,12 @@ const AppPaths& testPaths()
 
 std::string path (const juce::File& file) { return file.getFullPathName().toStdString(); }
 
-/** A Unix-style absolute path for the running OS (Windows has no root "/"). */
+/** A Unix-style absolute path for the running OS (Windows has no root "/",
+    and juce::File spells Windows paths with backslashes). */
 std::string fakePath (const char* unixPath)
 {
 #if JUCE_WINDOWS
-    return std::string ("C:") + unixPath;
+    return juce::String ("C:" + std::string (unixPath)).replaceCharacter ('/', '\\').toStdString();
 #else
     return unixPath;
 #endif

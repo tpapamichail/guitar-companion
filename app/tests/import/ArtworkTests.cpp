@@ -18,13 +18,17 @@ namespace
 std::vector<std::uint8_t> makeBandedImage (int width, int height, std::pair<int, int> cuts)
 {
     juce::Image image (juce::Image::ARGB, width, height, true);
-    juce::Graphics g (image);
-    g.setColour (juce::Colour (255, 0, 0));
-    g.fillRect (0, 0, cuts.first, height);
-    g.setColour (juce::Colour (0, 255, 0));
-    g.fillRect (cuts.first, 0, cuts.second - cuts.first, height);
-    g.setColour (juce::Colour (0, 0, 255));
-    g.fillRect (cuts.second, 0, width - cuts.second, height);
+    {
+        // Direct2D images (Windows) receive the drawing only when the
+        // Graphics is destroyed, so it must end before the pixels are read.
+        juce::Graphics g (image);
+        g.setColour (juce::Colour (255, 0, 0));
+        g.fillRect (0, 0, cuts.first, height);
+        g.setColour (juce::Colour (0, 255, 0));
+        g.fillRect (cuts.first, 0, cuts.second - cuts.first, height);
+        g.setColour (juce::Colour (0, 0, 255));
+        g.fillRect (cuts.second, 0, width - cuts.second, height);
+    }
 
     juce::MemoryOutputStream out;
     juce::PNGImageFormat png;
