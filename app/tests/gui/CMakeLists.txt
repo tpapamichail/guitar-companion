@@ -6,3 +6,8 @@ target_sources(gc_tests PRIVATE AppShellTests.cpp SnapshotTests.cpp)
 add_subdirectory(chordguide)
 add_subdirectory(lyrics)
 add_subdirectory(statistics)
+
+
+# Practice view, mixer and transport bar (WP15).
+add_subdirectory(practice)
+add_subdirectory(mixer)

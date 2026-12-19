@@ -1671,7 +1671,37 @@ G9  WP21
   * Owns: `app/gui/{library,detail}/**`, `app/tests/gui/{library,detail}/**`.
   * Size: ~2.5k lines.
 
-- [ ] **WP15 — UI: practice view, mixer, transport**
+- [x] **WP15 — UI: practice view, mixer, transport**
+  * Done (branch `feature/juce-port-wp15`). Mount API (all `gc::gui`, message thread, each takes the
+    `app::AppController&` and listens to it and to the language itself):
+    `PracticeView (app)` (30 Hz timer: playhead, tempo at the playhead, metronome lights;
+    `preferredHeight (width)` + `onPreferredHeightChanged`; `setDisplayComponent (component*, heightForWidth)`
+    is WP16's mount point for the practice display between the quick mixes and the waveform),
+    `Mixer (app)` (`preferredHeight (width)` + `onPreferredHeightChanged`; 20 Hz meters; collapsed when created
+    in focus mode), `TransportBar (app, CommandRegistry* = nullptr)` (`preferredHeight` 52; with the registry the
+    buttons go through `invokeDirectly` and tooltips name the keys; its 20 Hz timer calls
+    `AppController::dispatchNotifications()`). Sub-components (`WaveformView`, `ChordLane`, `TempoKeyBar`,
+    `MetronomeLights`, `LoopControls`, `SavedLoops`, `SpeedControl`, `PitchControl`, `QuickMixBar`,
+    `ChannelStrip`, `ChannelButton`) take the controller too and can be used alone. View logic without
+    components: `practice/PracticeFormat.h` (texts, `dragRegion` = Swift `region(for:)` with
+    `LoopRegion::moving`); glyphs and `IconButton` in `practice/PracticeWidgets.h`.
+  * Red/green per component (stubs first; e.g. format 41/42 failing, waveform 5 failing, tempo bar 23/51,
+    controls 13/20, view 16/25, transport 8/13 against a stub); full suite
+    `test cases: 787 | 786 passed | 1 skipped` (`SKIP_PYTHON=1`), localisation check and swift-compat pass.
+    Component tests drive a real `AppController` (`AppFixture` from tests/app) with a loaded synthetic song
+    (`tests/gui/practice/PracticeTestSupport.h`: synthetic mouse events, `press`, menu item lookup).
+    `PracticeSnapshotTests` writes `wp15-practice-{en,el}[-narrow]-{light,dark}`, `wp15-focus-*` and
+    `wp15-saved-loops-*` (to `GC_SNAPSHOT_DIR` when set); `3-mixer-dark`/`4-mixer-light` stay with WP19.
+  * Deviations: CMake wiring is one `add_subdirectory` pair appended to `gui/CMakeLists.txt` and
+    `tests/gui/CMakeLists.txt` (sources listed in `gui/src/{practice,mixer}/CMakeLists.txt`). Take lanes are
+    not in the mixer: the Swift mixer has none, takes are WP17's `TakesView`. The transport has no
+    "Input on" button and no recording-block banner: `StudioHooks` exposes neither the input state nor the
+    block reason (WP17 can add `isInputOn()`/`recordingBlockReason()` and the transport shows them); the
+    record button only follows `isRecordingBlocked()`/`isRecording()`. SwiftUI switches are JUCE toggle
+    buttons; menus are `PopupMenu`s built by public functions (`tempoMenu`, `meterMenu`, `keyMenu`,
+    `mixMenu`) so tests can run their items; the saved loops popover is a `CallOutBox`; "Rename Mix" is an
+    async `AlertWindow`. Key names stay "A minor" in Greek, as in Swift. Slider thumbs are white on white in
+    light mode (GcLookAndFeel, WP12).
   * Deliverables: `gui/practice/{PracticeView,QuickMixBar,WaveformView,ChordLane,TempoKeyBar,MetronomeLights,LoopControls,SpeedControl,PitchControl,SavedLoops}.*`, `gui/mixer/*` (Mixer, ChannelStrip with meter, ChannelButton, TransportBar).
   * Test spec: WaveformView drag creates/moves loop edges (uses `LoopRegion.moving`); mixer
     strip order = `practiceOrder`; snapshots `3-mixer-dark`, `4-mixer-light`.

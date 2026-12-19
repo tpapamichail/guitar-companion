@@ -53,3 +53,7 @@ target_sources(gc_ui PRIVATE
     src/lyrics/PracticeDisplay.cpp
     src/focus/FocusMode.cpp
     src/library/Statistics.cpp)
+
+# Practice view, mixer and transport bar (WP15).
+add_subdirectory(src/practice)
+add_subdirectory(src/mixer)
