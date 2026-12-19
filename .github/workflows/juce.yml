@@ -9,6 +9,7 @@ on:
       - "scripts/setup-worker.*"
       - ".github/workflows/juce.yml"
       - "worker/**"
+      - "Sources/GuitarCompanionCore/**" # swift-compat decodes C++ documents with these types
   pull_request:
     paths:
       - "app/**"
@@ -16,6 +17,7 @@ on:
       - "scripts/setup-worker.*"
       - ".github/workflows/juce.yml"
       - "worker/**"
+      - "Sources/GuitarCompanionCore/**" # swift-compat decodes C++ documents with these types
   workflow_dispatch:
 
 concurrency:

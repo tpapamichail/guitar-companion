@@ -8,6 +8,7 @@
 # Environment:
 #   GC_PRESET=debug|release   CMake preset (default: debug)
 #   SKIP_PYTHON=1             skip the worker pytest suite
+#   SKIP_SWIFT_COMPAT=1       skip the Swift JSON compatibility check (macOS only)
 #   GC_WORKER_BACKEND=torch-cpu|torch-cuda
 #                             worker extra for pytest (default: torch-cpu,
 #                             as in scripts/setup-worker.sh)
@@ -45,6 +46,13 @@ echo "Running gc_tests…"
 ${RUN_GUI[@]+"${RUN_GUI[@]}"} "$BUILD_DIR/tests/gc_tests" "$@" \
   --reporter console \
   --reporter "JUnit::out=$JUNIT_REPORT"
+
+# The real Swift types decode the C++-written documents (and the golden files
+# still match the Swift encoder). Needs the Swift toolchain, so macOS only.
+if [[ "$(uname -s)" == "Darwin" && "${SKIP_SWIFT_COMPAT:-0}" != "1" ]] && command -v swift >/dev/null; then
+  echo "Checking JSON compatibility with the Swift app (swift-compat)…"
+  app/tools/swift-compat/run.sh verify
+fi
 
 if [[ -f scripts/check-localization-juce.py ]]; then
   echo "Checking Greek localization coverage (JUCE)…"

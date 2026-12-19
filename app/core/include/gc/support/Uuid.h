@@ -42,8 +42,11 @@ private:
 };
 } // namespace gc
 
+namespace std
+{
 template <>
-struct std::hash<gc::Uuid>
+struct hash<gc::Uuid>
 {
     std::size_t operator() (const gc::Uuid& id) const noexcept;
 };
+} // namespace std
