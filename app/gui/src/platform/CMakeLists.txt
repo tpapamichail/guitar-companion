@@ -3,7 +3,8 @@
 target_sources(gc_ui PRIVATE
     SwiftPreferences.cpp
     MicrophonePermission.cpp
-    WindowStateKeeper.cpp)
+    WindowStateKeeper.cpp
+    LegacyPlugin.cpp)
 if(APPLE)
     target_sources(gc_ui PRIVATE MicrophonePermission_mac.mm)
     target_link_libraries(gc_ui PRIVATE "-framework AVFoundation")
