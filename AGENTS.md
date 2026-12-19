@@ -16,6 +16,11 @@
 * Keep domain logic in `GuitarCompanionCore` (tested); the SwiftUI target only
   wires state to views.
 * Only `worker/gc_worker/mlx_backend.py` may import `mlx_audio_separator`.
+* Only `worker/gc_worker/torch_backend.py` may import `audio_separator` or
+  `torch`, and only lazily inside functions; `whisper_transcription.py` may
+  import `transformers` lazily. MLX-only modules (`mlx_backend.py`,
+  `transcription.py`) are imported lazily so the worker starts on Windows and
+  Linux.
   Verify library APIs in `worker/.venv` before relying on them.
 * Never pass user strings through a shell; launch processes with argv arrays.
 * Never delete or modify a user's original audio; library deletes are limited

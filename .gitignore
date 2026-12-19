@@ -11,3 +11,4 @@ __pycache__/
 
 # JUCE port
 app/CMakeUserPresets.json
+/.claude/worktrees/
