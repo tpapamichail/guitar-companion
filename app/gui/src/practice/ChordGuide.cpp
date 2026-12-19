@@ -309,7 +309,7 @@ void ChordGuideView::paintPanel (juce::Graphics& g, const ChordGuideViewModel::P
     const auto text = Theme::colour (*this, primaryTextColourId);
     const auto secondary = Theme::colour (*this, secondaryTextColourId);
 
-    g.setColour (current ? accent.withAlpha (viewModel.hit ? 0.24f : 0.09f) : secondary.withAlpha (0.06f));
+    g.setColour (current ? accent.withAlpha (viewModel.hit ? 0.24f : 0.09f) : secondary.withMultipliedAlpha (0.06f));
     g.fillRoundedRectangle (box, Theme::corner);
     if (current && viewModel.hit)
     {
@@ -379,14 +379,14 @@ void ChordGuideView::paintChangeTarget (juce::Graphics& g, juce::Rectangle<float
     const auto x = left + fraction * width;
     const auto disk = [y] (float centre, float r) { return juce::Rectangle<float> (centre - r, y - r, r * 2, r * 2); };
 
-    g.setColour (secondary.withAlpha (0.22f));
+    g.setColour (secondary.withMultipliedAlpha (0.22f));
     g.fillRect (juce::Rectangle<float> (left, y - 2, width, 4));
     g.setColour (accent);
     g.fillRect (juce::Rectangle<float> (left, y - 2, x - left, 4));
     for (int i = 0; i < 4; ++i)
     {
         const auto tick = left + width * (float) i / 4;
-        g.setColour (tick <= x ? ink : secondary.withAlpha (0.55f));
+        g.setColour (tick <= x ? ink : secondary.withMultipliedAlpha (0.55f));
         g.fillEllipse (disk (tick, 3.5f));
     }
     g.setColour (viewModel.hit ? accent : panel);

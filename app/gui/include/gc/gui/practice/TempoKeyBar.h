@@ -49,7 +49,7 @@ private:
     MetronomeLights lights;
     juce::Slider clickVolume;
     juce::ComboBox countIn;
-    juce::Rectangle<int> tempoArea, tempoGlyphArea;
+    juce::Rectangle<int> tempoArea, tempoGlyphArea, keyGlyphArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TempoKeyBar)
 };

@@ -150,7 +150,7 @@ void ChannelStrip::paint (juce::Graphics& g)
 
     const auto secondary = Theme::colour (*this, secondaryTextColourId);
     const auto meter = meterArea.toFloat();
-    g.setColour (secondary.withAlpha (0.13f));
+    g.setColour (secondary.withMultipliedAlpha (0.13f));
     g.fillRoundedRectangle (meter, 2.0f);
     if (level > 0.0f)
     {
@@ -161,7 +161,7 @@ void ChannelStrip::paint (juce::Graphics& g)
     g.setColour (secondary);
     g.setFont (juce::FontOptions (11.0f));
     g.drawText (gain, gainArea, juce::Justification::centredRight, false);
-    g.setColour (secondary.withAlpha (0.6f));
+    g.setColour (secondary.withMultipliedAlpha (0.6f));
     g.fillPath (practice::glyphs::dial (panIconArea.toFloat()));
 }
 } // namespace gc::gui

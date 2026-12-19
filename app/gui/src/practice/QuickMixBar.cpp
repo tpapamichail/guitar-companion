@@ -23,7 +23,7 @@ public:
     {
         const auto selected = getToggleState();
         auto fill = selected ? Theme::colour (*this, accentColourId).withAlpha (0.18f)
-                             : Theme::colour (*this, secondaryTextColourId).withAlpha (0.09f);
+                             : Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.09f);
         if (isButtonDown)
             fill = fill.withMultipliedAlpha (1.6f);
         else if (isMouseOverButton)

@@ -48,7 +48,7 @@ void SwitchButton::paintButton (juce::Graphics& g, bool isMouseOver, bool)
     const auto x = std::min (bounds.getRight() - w, textWidth + switchGap);
     const juce::Rectangle<float> track (x, bounds.getCentreY() - h / 2, w, h);
     const bool on = getToggleState();
-    auto fill = on ? Theme::colour (*this, accentColourId) : Theme::colour (*this, secondaryTextColourId).withAlpha (0.35f);
+    auto fill = on ? Theme::colour (*this, accentColourId) : Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.35f);
     if (isMouseOver)
         fill = fill.brighter (0.05f);
     g.setColour (fill.withMultipliedAlpha (alpha));
@@ -94,7 +94,7 @@ void LevelMeter::paint (juce::Graphics& g)
     const auto captionArea = area.removeFromRight (std::max (60.0f, juce::GlyphArrangement::getStringWidth (captionFont, caption()) + 2));
     area.removeFromRight (8);
     const auto bar = area.withSizeKeepingCentre (area.getWidth(), 6);
-    g.setColour (Theme::colour (*this, secondaryTextColourId).withAlpha (0.22f));
+    g.setColour (Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.22f));
     g.fillRoundedRectangle (bar, 3);
     g.setColour (clips ? clipRed : Theme::colour (*this, accentColourId));
     g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * std::clamp (level, 0.0f, 1.0f)), 3);
@@ -140,10 +140,10 @@ void CentsGauge::paint (juce::Graphics& g)
     {
         const auto x = juce::jmap (static_cast<float> (tick), 0.0f, 20.0f, 0.5f, bounds.getWidth() - 0.5f);
         const auto h = tick % 5 == 0 ? 18.0f : 8.0f;
-        g.setColour (tick == 10 ? Theme::colour (*this, inkColourId) : secondary.withAlpha (0.5f));
+        g.setColour (tick == 10 ? Theme::colour (*this, inkColourId) : secondary.withMultipliedAlpha (0.5f));
         g.fillRect (juce::Rectangle<float> (x - 0.5f, midY - h / 2, 1.0f, h));
     }
-    g.setColour (secondary.withAlpha (0.22f));
+    g.setColour (secondary.withMultipliedAlpha (0.22f));
     g.fillRoundedRectangle (bounds.withSizeKeepingCentre (bounds.getWidth(), 4), 2);
     g.setColour (secondary);
     g.fillRect (juce::Rectangle<float> (bounds.getCentreX() - 0.5f, 0, 1, bounds.getHeight()));

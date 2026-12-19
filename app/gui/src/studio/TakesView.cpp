@@ -187,7 +187,7 @@ public:
     {
         name.setColour (juce::Label::textColourId, Theme::colour (*this, primaryTextColourId));
         details.setColour (juce::Label::textColourId, Theme::colour (*this, secondaryTextColourId));
-        volume.setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withAlpha (0.25f));
+        volume.setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.25f));
         volume.setColour (juce::Slider::thumbColourId, Theme::colour (*this, inkColourId));
     }
 

@@ -256,7 +256,7 @@ void TransportBar::paint (juce::Graphics& g)
     g.fillPath (practice::glyphs::speaker (speakerArea.toFloat()));
 
     const auto changed = ! juce::exactlyEqual (app.practice().rate, 1.0f);
-    g.setColour (changed ? Theme::colour (*this, accentColourId) : secondary.withAlpha (0.6f));
+    g.setColour (changed ? Theme::colour (*this, accentColourId) : secondary.withMultipliedAlpha (0.6f));
     g.setFont (rateFont());
     g.drawText (rate, rateArea, juce::Justification::centred, false);
 }

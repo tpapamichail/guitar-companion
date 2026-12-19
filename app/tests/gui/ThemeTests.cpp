@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "gc/gui/GcLookAndFeel.h"
@@ -152,4 +153,21 @@ TEST_CASE ("Palettes follow the macOS 27 semantic colours the Swift app shows", 
     CHECK (dark.tertiaryText == juce::Colours::white.withAlpha (0.247f));
     // The Swift tint stays the teal accent.
     CHECK (light.accent == gc::gui::Theme::accent());
+}
+
+TEST_CASE ("Secondary fills multiply the translucent label colour like SwiftUI's .secondary.opacity", "[gui][theme]")
+{
+    // Color.secondary.opacity(0.55) is secondaryLabelColor (black at 49.8 %)
+    // at 55 % of that alpha, not black at 55 %.
+    juce::Component plain;
+    const auto fill = gc::gui::Theme::secondary (plain, 0.55f);
+    CHECK (fill.getRed() == 0);
+    CHECK (fill.getFloatAlpha() == Catch::Approx (0.498f * 0.55f).margin (0.01));
+    gc::gui::GcLookAndFeel laf;
+    laf.setPalette (Palette::dark());
+    plain.setLookAndFeel (&laf);
+    const auto darkFill = gc::gui::Theme::secondary (plain, 0.10f);
+    CHECK (darkFill.getRed() == 255);
+    CHECK (darkFill.getFloatAlpha() == Catch::Approx (0.549f * 0.10f).margin (0.01));
+    plain.setLookAndFeel (nullptr);
 }

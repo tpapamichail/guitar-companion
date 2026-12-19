@@ -91,7 +91,7 @@ void MetronomeLights::paint (juce::Graphics& g)
             g.setColour (colour.withAlpha (pulse * 0.35f));
             g.fillEllipse (circle.expanded (4.0f * pulse));
         }
-        g.setColour (active ? colour : secondary.withAlpha (0.10f));
+        g.setColour (active ? colour : secondary.withMultipliedAlpha (0.10f));
         g.fillEllipse (circle);
         if (index == 0 || isGroup)
         {

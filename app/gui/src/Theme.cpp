@@ -92,6 +92,11 @@ bool Theme::resolvesToDark (AppearanceMode mode, bool systemIsDark)
     return systemIsDark;
 }
 
+juce::Colour Theme::secondary (const juce::Component& component, float opacity)
+{
+    return colour (component, secondaryTextColourId).withMultipliedAlpha (opacity);
+}
+
 juce::Path Theme::guitarGlyph (juce::Rectangle<float> area)
 {
     // Designed in a 10 × 12 unit box: two overlapping bouts, neck and head.

@@ -186,7 +186,7 @@ public:
         const auto ink = Theme::colour (*this, inkColourId);
         const auto secondary = Theme::colour (*this, secondaryTextColourId);
         g.setColour (selected ? Theme::colour (*this, accentColourId).withAlpha (0.13f)
-                              : secondary.withAlpha (over && isEnabled() ? 0.12f : 0.07f));
+                              : secondary.withMultipliedAlpha (over && isEnabled() ? 0.12f : 0.07f));
         g.fillRoundedRectangle (bounds, 9.0f);
         if (selected)
         {

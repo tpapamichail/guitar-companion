@@ -16,7 +16,7 @@ void ChannelButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool
     const auto on = getToggleState();
     const auto secondary = Theme::colour (*this, secondaryTextColourId);
     const auto box = getLocalBounds().toFloat().withSizeKeepingCentre (static_cast<float> (width), static_cast<float> (height));
-    auto fill = on ? onColour : secondary.withAlpha (0.15f);
+    auto fill = on ? onColour : secondary.withMultipliedAlpha (0.15f);
     if (isButtonDown)
         fill = fill.darker (0.15f);
     else if (isMouseOverButton)
@@ -25,7 +25,7 @@ void ChannelButton::paintButton (juce::Graphics& g, bool isMouseOverButton, bool
     g.fillRoundedRectangle (box, 5.0f);
     if (! on)
     {
-        g.setColour (secondary.withAlpha (0.3f));
+        g.setColour (secondary.withMultipliedAlpha (0.3f));
         g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
     }
     g.setColour (on ? juce::Colours::black : secondary);

@@ -1,6 +1,7 @@
 #include "gc/gui/practice/TempoKeyBar.h"
 
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/support/Localization.h"
 
@@ -15,9 +16,13 @@ constexpr int rowGap = 8;
 constexpr int groupGap = 12;
 constexpr int volumeWidth = 70;
 
-const juce::Font tempoFont() { return juce::FontOptions (15.0f, juce::Font::bold); }
-const juce::Font captionFont() { return juce::FontOptions (11.0f); }
-const juce::Font controlFont() { return juce::FontOptions (13.5f); }
+constexpr int keyGlyphWidth = 16;
+constexpr int controlHeight = 22; // regular SwiftUI controls on macOS
+
+// Swift: the bar is .font(.callout); the tempo .headline, "Original" .caption.
+juce::Font tempoFont() { return Typography::font (TextStyle::headline); }
+juce::Font captionFont() { return Typography::font (TextStyle::caption); }
+juce::Font controlFont() { return Typography::font (TextStyle::callout); }
 
 juce::String utf8 (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 
@@ -37,12 +42,19 @@ TempoKeyBar::TempoKeyBar (app::AppController& controller)
       tempoMenuButton ("tempoMenu", practice::glyphs::sliders),
       metronomeToggle ("metronome", practice::glyphs::metronome),
       meterButton ("meter", {}),
-      keyButton ("key", practice::glyphs::note),
+      keyButton ("key", {}),
       lights (controller)
 {
     setComponentID ("tempoKeyBar");
 
-    tempoMenuButton.setTint (primaryTextColourId);
+    // Borderless menus (.menuStyle(.borderlessButton)) take the tint and a chevron.
+    tempoMenuButton.setTint (accentColourId);
+    tempoMenuButton.setMenuIndicator (practice::IconButton::MenuIndicator::chevron);
+    meterButton.setTint (accentColourId);
+    meterButton.setMenuIndicator (practice::IconButton::MenuIndicator::chevron);
+    // The key is a bordered pull-down with the tinted badge.
+    keyButton.setBordered (true);
+    keyButton.setMenuIndicator (practice::IconButton::MenuIndicator::badge);
     tempoMenuButton.onClick = [this] { showMenu (tempoMenu(), tempoMenuButton); };
     tapButton.setComponentID ("tap");
     tapButton.onClick = [this] { app.tap(); };
@@ -88,11 +100,12 @@ int TempoKeyBar::preferredHeight (int width) const
 
 bool TempoKeyBar::fitsOneRow (int width) const
 {
-    const auto tempoGroup = 16 + 6 + tempoWidth() + 6 + 26 + 6 + practice::textWidth (controlFont(), tapButton.getButtonText()) + 24;
+    const auto tempoGroup = 16 + 6 + tempoWidth() + 6 + tempoMenuButton.idealWidth() + 6
+                            + practice::textWidth (controlFont(), tapButton.getButtonText()) + 20;
     const auto metronomeGroup = metronomeToggle.idealWidth() + 8 + lights.idealWidth() + 8 + volumeWidth + 8
                                 + countIn.getWidth();
-    const auto total = tempoGroup + groupGap + meterButton.idealWidth() + groupGap + keyButton.idealWidth() + groupGap
-                       + metronomeGroup;
+    const auto total = tempoGroup + groupGap + meterButton.idealWidth() + groupGap + keyGlyphWidth + 6 + keyButton.idealWidth()
+                       + groupGap + metronomeGroup;
     return total <= width;
 }
 
@@ -113,7 +126,7 @@ void TempoKeyBar::refresh()
 
     const auto& practice = app.practice();
     metronomeToggle.setToggleState (practice.metronome, juce::dontSendNotification);
-    metronomeToggle.setTint (practice.metronome ? accentColourId : primaryTextColourId);
+    metronomeToggle.setTint (primaryTextColourId); // white on the tint while on
     clickVolume.setValue (practice.clickVolume, juce::dontSendNotification);
 
     const juce::String countInChoices[] = { gc::tr ("No count-in"), gc::tr ("Count-in 1 bar"), gc::tr ("Count-in 2 bars") };
@@ -127,7 +140,7 @@ void TempoKeyBar::refresh()
     auto countInWidth = 0;
     for (const auto& choice : countInChoices)
         countInWidth = juce::jmax (countInWidth, practice::textWidth (controlFont(), choice));
-    countIn.setSize (countInWidth + 36, 26);
+    countIn.setSize (countInWidth + 36, controlHeight);
 
     if (! analysis)
     {
@@ -245,7 +258,7 @@ juce::PopupMenu TempoKeyBar::keyMenu()
 
 void TempoKeyBar::resized()
 {
-    tempoArea = tempoGlyphArea = {};
+    tempoArea = tempoGlyphArea = keyGlyphArea = {};
     if (! app.analysis())
         return;
     const auto oneRow = fitsOneRow (getWidth());
@@ -262,18 +275,21 @@ void TempoKeyBar::resized()
     first.removeFromLeft (6);
     tempoArea = first.removeFromLeft (tempoWidth());
     first.removeFromLeft (6);
-    tempoMenuButton.setBounds (centred (first, 26, 24));
-    first.removeFromLeft (26 + 6);
-    const auto tapWidth = practice::textWidth (controlFont(), tapButton.getButtonText()) + 24;
-    tapButton.setBounds (centred (first, tapWidth, 24));
+    const auto tempoMenuWidth = tempoMenuButton.idealWidth();
+    tempoMenuButton.setBounds (centred (first, tempoMenuWidth, controlHeight));
+    first.removeFromLeft (tempoMenuWidth + 6);
+    const auto tapWidth = practice::textWidth (controlFont(), tapButton.getButtonText()) + 20;
+    tapButton.setBounds (centred (first, tapWidth, controlHeight));
     first.removeFromLeft (tapWidth + groupGap);
 
-    meterButton.setBounds (centred (first, meterButton.idealWidth(), 24));
+    meterButton.setBounds (centred (first, meterButton.idealWidth(), controlHeight));
     first.removeFromLeft (meterButton.idealWidth() + groupGap);
 
     if (oneRow)
     {
-        keyButton.setBounds (centred (first, keyButton.idealWidth(), 24));
+        keyGlyphArea = first.removeFromLeft (keyGlyphWidth).withSizeKeepingCentre (keyGlyphWidth, keyGlyphWidth);
+        first.removeFromLeft (6);
+        keyButton.setBounds (centred (first, keyButton.idealWidth(), controlHeight));
         first.removeFromLeft (keyButton.idealWidth());
         // Spacer: the metronome group sits at the right edge.
         second = first;
@@ -283,17 +299,19 @@ void TempoKeyBar::resized()
     }
     else
     {
-        const auto keyWidth = juce::jmin (keyButton.idealWidth(), first.getWidth());
-        keyButton.setBounds (first.removeFromRight (keyWidth).withSizeKeepingCentre (keyWidth, 24));
+        const auto keyWidth = juce::jmin (keyButton.idealWidth(), first.getWidth() - keyGlyphWidth - 6);
+        keyButton.setBounds (first.removeFromRight (keyWidth).withSizeKeepingCentre (keyWidth, controlHeight));
+        first.removeFromRight (6);
+        keyGlyphArea = first.removeFromRight (keyGlyphWidth).withSizeKeepingCentre (keyGlyphWidth, keyGlyphWidth);
     }
 
-    metronomeToggle.setBounds (centred (second, metronomeToggle.idealWidth(), 26));
+    metronomeToggle.setBounds (centred (second, metronomeToggle.idealWidth(), controlHeight));
     second.removeFromLeft (metronomeToggle.idealWidth() + 8);
     lights.setBounds (centred (second, lights.idealWidth(), rowHeight));
     second.removeFromLeft (lights.idealWidth() + 8);
     clickVolume.setBounds (centred (second, volumeWidth, 20));
     second.removeFromLeft (volumeWidth + 8);
-    countIn.setBounds (centred (second, countIn.getWidth(), 26));
+    countIn.setBounds (centred (second, countIn.getWidth(), controlHeight));
 }
 
 void TempoKeyBar::paint (juce::Graphics& g)
@@ -303,6 +321,8 @@ void TempoKeyBar::paint (juce::Graphics& g)
     const auto secondary = Theme::colour (*this, secondaryTextColourId);
     g.setColour (secondary);
     g.fillPath (practice::glyphs::metronome (tempoGlyphArea.toFloat()));
+    if (! keyGlyphArea.isEmpty())
+        g.fillPath (practice::glyphs::notes (keyGlyphArea.toFloat()));
 
     auto area = tempoArea;
     if (original.isNotEmpty())

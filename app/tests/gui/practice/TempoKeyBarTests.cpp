@@ -198,3 +198,25 @@ TEST_CASE ("ChordLane: shows progress while the analysis runs", "[gui][practice]
     f.executor.drain();
     CHECK_FALSE (lane.showsProgress());
 }
+
+TEST_CASE ("TempoKeyBar: menus look like the Swift ones", "[gui][practice][tempo]")
+{
+    // Tempo corrections and the time signature are borderless menus with a
+    // chevron in the tint; the key is a bordered pull-down with the badge.
+    LoadedSongFixture f ({ StemKind::vocals, StemKind::instrumental }, 6, fixtureAnalysis (120));
+    gc::gui::TempoKeyBar bar (f.app());
+    bar.setSize (900, 40);
+    bar.refresh();
+    using Indicator = gc::gui::practice::IconButton::MenuIndicator;
+    auto& tempoMenu = require<gc::gui::practice::IconButton> (bar, "tempoMenu");
+    auto& meter = require<gc::gui::practice::IconButton> (bar, "meter");
+    auto& key = require<gc::gui::practice::IconButton> (bar, "key");
+    CHECK (tempoMenu.menuIndicator() == Indicator::chevron);
+    CHECK (tempoMenu.tintId() == gc::gui::accentColourId);
+    CHECK (meter.menuIndicator() == Indicator::chevron);
+    CHECK (meter.tintId() == gc::gui::accentColourId);
+    CHECK (key.menuIndicator() == Indicator::badge);
+    // The key's "music.quarternote.3" stands before the pop-up, not inside it.
+    CHECK (key.getHeight() <= 24);
+    CHECK (key.getX() > tempoMenu.getRight());
+}

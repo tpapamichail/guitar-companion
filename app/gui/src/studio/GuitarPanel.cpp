@@ -278,7 +278,7 @@ void GuitarPanel::lookAndFeelChanged()
                                                                                                  : primaryTextColourId));
     for (auto& button : toneButtons)
     {
-        button.setColour (juce::TextButton::buttonColourId, Theme::colour (*this, secondaryTextColourId).withAlpha (0.12f));
+        button.setColour (juce::TextButton::buttonColourId, Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.12f));
         button.setColour (juce::TextButton::buttonOnColourId, Theme::colour (*this, accentColourId).withAlpha (0.22f));
         button.setColour (juce::TextButton::textColourOffId, Theme::colour (*this, primaryTextColourId));
         button.setColour (juce::TextButton::textColourOnId, Theme::colour (*this, inkColourId));
@@ -288,7 +288,7 @@ void GuitarPanel::lookAndFeelChanged()
         sliders.push_back (knob.slider.get());
     for (auto* slider : sliders)
     {
-        slider->setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withAlpha (0.25f));
+        slider->setColour (juce::Slider::backgroundColourId, Theme::colour (*this, secondaryTextColourId).withMultipliedAlpha (0.25f));
         slider->setColour (juce::Slider::thumbColourId, Theme::colour (*this, inkColourId));
     }
     repaint();

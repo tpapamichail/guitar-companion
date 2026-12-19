@@ -116,7 +116,7 @@ private:
                 auto row = juce::Rectangle<float> (0, (float) i * (resultHeight + resultSpacing), (float) getWidth(),
                                                    (float) resultHeight);
                 const auto chosen = utf8 (match.text).trim() == draft;
-                g.setColour (chosen ? accent.withAlpha (0.15f) : secondary.withAlpha (0.06f));
+                g.setColour (chosen ? accent.withAlpha (0.15f) : secondary.withMultipliedAlpha (0.06f));
                 g.fillRoundedRectangle (row, 6.0f);
                 row.reduce (6, 0);
                 g.setFont (juce::FontOptions (13.0f));
