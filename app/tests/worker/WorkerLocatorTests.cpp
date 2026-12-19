@@ -235,7 +235,7 @@ TEST_CASE ("WorkerLocator: a writable copy of the embedded runtime with the same
     const auto copyPython = copyBase.getChildFile (WorkerLocator::embeddedPythonPath (AppPaths::currentPlatform()));
     REQUIRE (copyPython.getParentDirectory().createDirectory());
     REQUIRE (copyPython.replaceWithText ("#!/bin/sh\n"));
-    REQUIRE (copyPython.setExecutePermission (true));
+    copyPython.setExecutePermission (true); // no execute bit on Windows
     const auto launchWith = [&] (std::optional<juce::File> base) {
         const auto launch = WorkerLocator::launch (paths, context ({}, std::nullopt, std::move (base)));
         REQUIRE (launch.has_value());

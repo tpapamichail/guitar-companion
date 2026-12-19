@@ -28,7 +28,8 @@ struct PackagedRuntime
         const auto file = dir.file().getChildFile (relative);
         REQUIRE (file.getParentDirectory().createDirectory());
         REQUIRE (file.replaceWithText ("#!/bin/sh\n"));
-        REQUIRE (file.setExecutePermission (true));
+        // Windows has no execute bit (setExecutePermission returns false there).
+        file.setExecutePermission (true);
     }
 
     worker::WorkerLocator::Context context() const
