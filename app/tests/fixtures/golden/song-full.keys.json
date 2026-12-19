@@ -1,0 +1,1167 @@
+[
+  {
+    "nullable" : false,
+    "path" : [
+      "album"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "barOffset"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "bpmConfidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "bpmOverride"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "chords",
+      0,
+      "chord"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      0,
+      "chord",
+      "quality"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      0,
+      "chord",
+      "root"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      0,
+      "confidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      0,
+      "end"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      0,
+      "start"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "chord"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "chord",
+      "bass"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "chord",
+      "quality"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "chord",
+      "root"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "confidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "end"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      1,
+      "start"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      2,
+      "confidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      2,
+      "end"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      2,
+      "start"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "chords",
+      3,
+      "chord"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      3,
+      "chord",
+      "quality"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      3,
+      "chord",
+      "root"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      3,
+      "confidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      3,
+      "end"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "chords",
+      3,
+      "start"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedBPM"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "detectedBeats"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedFirstBeat"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "detectedKey"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedKey",
+      "isMinor"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedKey",
+      "tonic"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "detectedMeter"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedMeter",
+      "confidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedMeter",
+      "division"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedMeter",
+      "meter"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "detectedMeter",
+      "offset"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "firstBeatOverride"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "keyConfidence"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "keyOverride"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "keyOverride",
+      "isMinor"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "keyOverride",
+      "tonic"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "analysis",
+      "meterOverride"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "stemsFolder"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "analysis",
+      "version"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "artist"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "artworkFileName"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "dateImported"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "durationSeconds"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "id"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "isFavorite"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "lastPracticed"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "loops"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      0,
+      "id"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      0,
+      "name"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      0,
+      "region"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      0,
+      "region",
+      "end"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      0,
+      "region",
+      "start"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      1,
+      "id"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      1,
+      "name"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      1,
+      "region"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      1,
+      "region",
+      "end"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "loops",
+      1,
+      "region",
+      "start"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "lyrics"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixer"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "instrumental"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "instrumental",
+      "isMuted"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "instrumental",
+      "isSoloed"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "instrumental",
+      "pan"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "instrumental",
+      "volume"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "vocals"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "vocals",
+      "isMuted"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "vocals",
+      "isSoloed"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "vocals",
+      "pan"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixer",
+      "channels",
+      "vocals",
+      "volume"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixer",
+      "masterVolume"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixer",
+      "stabilizeBacking"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixer",
+      "vocalLeveling"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixes"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "channels"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "channels",
+      "vocals"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "channels",
+      "vocals",
+      "isMuted"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "channels",
+      "vocals",
+      "isSoloed"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "channels",
+      "vocals",
+      "pan"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "channels",
+      "vocals",
+      "volume"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "id"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "masterVolume"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      0,
+      "name"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixes",
+      0,
+      "stabilizeBacking"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "mixes",
+      0,
+      "vocalLeveling"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "channels"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "channels",
+      "instrumental"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "channels",
+      "instrumental",
+      "isMuted"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "channels",
+      "instrumental",
+      "isSoloed"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "channels",
+      "instrumental",
+      "pan"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "channels",
+      "instrumental",
+      "volume"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "id"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "masterVolume"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "mixes",
+      1,
+      "name"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "originalPath"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "practice"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "practice",
+      "clickVolume"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "practice",
+      "countInBars"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "practice",
+      "metronome"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "practice",
+      "pitchSemitones"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "practice",
+      "rate"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "sampleRate"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "separation"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "separation",
+      "date"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "separation",
+      "elapsedSeconds"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "separation",
+      "modelID"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "separation",
+      "modelName"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "separation",
+      "quality"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "sourceFileName"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "stems"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "stems",
+      "instrumental"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "stems",
+      "vocals"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "takes"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "takes",
+      0,
+      "date"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "takes",
+      0,
+      "end"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "takes",
+      0,
+      "fileName"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "takes",
+      0,
+      "id"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "takes",
+      0,
+      "isMuted"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "takes",
+      0,
+      "name"
+    ],
+    "removable" : false
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "takes",
+      0,
+      "rate"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "takes",
+      0,
+      "start"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : true,
+    "path" : [
+      "takes",
+      0,
+      "volume"
+    ],
+    "removable" : true
+  },
+  {
+    "nullable" : false,
+    "path" : [
+      "title"
+    ],
+    "removable" : false
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "id" : "6F1C2D3E-0000-4000-8000-000000000001",
+  "title" : "Old",
+  "artist" : "",
+  "album" : "",
+  "durationSeconds" : 3,
+  "sampleRate" : 44100,
+  "sourceFileName" : "source.wav",
+  "originalPath" : "\/x.wav",
+  "dateImported" : 0,
+  "analysis" : {
+    "version" : 1,
+    "stemsFolder" : "stems\/old",
+    "detectedBPM" : 100,
+    "bpmConfidence" : 0.5,
+    "detectedFirstBeat" : 0.25,
+    "keyConfidence" : 0.3,
+    "chords" : [
+      { "start" : 0, "end" : 2, "chord" : { "root" : 9, "isMinor" : true }, "confidence" : 0.9 }
+    ],
+    "barOffset" : 0
+  }
+}
