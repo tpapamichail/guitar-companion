@@ -68,6 +68,7 @@ fi
 
 if [[ -f scripts/check-localization-juce.py ]]; then
   echo "Checking Greek localization coverage (JUCE)…"
+  python3 scripts/check-localization-juce.py --self-test
   python3 scripts/check-localization-juce.py || { echo "Missing Greek strings (above)." >&2; exit 1; }
 else
   echo "Localization check: scripts/check-localization-juce.py not present yet; skipped."

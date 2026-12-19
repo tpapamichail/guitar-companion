@@ -1165,7 +1165,64 @@ G9  WP21
     - Integration test: `pytest -m integration_torch` (no `GC_TORCH_INTEGRATION`
       variable; `GC_TEST_MODEL_DIR` reuses a model cache like the MLX test).
 
-- [ ] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
+- [x] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
+  * Done. Red/green per behaviour (stubs first: localisation 26/28 assertions failing, settings
+    10/11 cases, theme 5/5, commands 10/11, shell+snapshot 9/9), then green; full suite
+    `All tests passed (3443 assertions in 166 test cases)`, localisation check and swift-compat pass.
+  * Localisation: `gc::Localization` (`support/Localization.h`; `Localization::shared()` behind
+    `gc::tr (key, args…)`, listeners for live relabelling, `substitute` for `{1}`, `{2}`…).
+    Placeholders are positional `{n}` in key and value; callers format numbers (`%.1f` →
+    `juce::String (x, 1)`, `%+d` → explicit sign). `tr` takes UTF-8 literals (`"Import Audio…"`).
+    `scripts/convert-strings.py` ran once (it refuses to overwrite without `--force`); el.txt is
+    hand-maintained since, with a "JUCE-only" section at the end (`File`, `Quit`, `Settings…`,
+    `Settings`). Plan §0 item 4: the five "Mac" strings became "this computer" /
+    "αυτόν τον υπολογιστή" in en and el together (table `NEUTRAL_WORDING` in the converter).
+    `scripts/check-localization-juce.py` scans `tr (` / `gc::tr (` / `GC_TR_NOOP (` literals
+    (adjacent literals joined, comments ignored) in app/gui and app/core, and placeholder
+    mismatches; `--self-test` runs first in test-juce.sh. The translations are embedded with
+    `juce_add_binary_data` (`gc_resources`, `<GcBinaryData.h>`, namespace `gc_binary`);
+    `gc::gui::loadBundledTranslations`. Components that receive a `Localization&` translate
+    with a member `tr (const char*)` so the check still sees their keys.
+  * Settings: `persist::SettingsStore` = `<root>/settings.json` (one JSON object, atomic write
+    per change; an unparsable file is copied to `settings.invalid.json` and the store starts
+    empty). `LanguageSettings (store, localization, systemLanguage)`: automatic = Greek when the
+    system's primary language is `el`, else English (the Swift bundle rule); applies to the
+    Localization at construction and on change. `AppearanceSettings (store, apply)` is a direct
+    port. Swift raw values and keys (`appLanguage`, `appAppearance`).
+  * GUI (`gc_ui`): `Theme` (palettes from Theme.swift + macOS system colours, custom colour ids
+    `ThemeColourIds`, `Theme::colour (component, id)` falls back to the light palette when no
+    themed LookAndFeel is installed, `stemColour`, `guitarGlyph`, button styles via the
+    `gcStyle` property: `sidebar`, `prominent`), `ThemeController` (owns `GcLookAndFeel`,
+    installs it as default, follows OS dark mode in `system`), `CommandRegistry` (18 commands,
+    `CommandHandler` interface + `CommandState` for enablement and state-dependent names,
+    File/Playback `MenuBarModel`; shortcuts sit in front of the focused component of attached
+    windows via a focus listener; plain keys are not taken while a TextEditor has focus,
+    command-key ones are; Space auto-repeat is detected from key state because JUCE has no
+    repeat flag), `MainWindow` (in-window menu bar off macOS, macOS main menu with Settings… in
+    the app menu), `MainComponent` (sidebar + empty library placeholder for WP14),
+    `SettingsWindow`/`SettingsComponent` (language menu + appearance segments + privacy text;
+    not in the original WP12 file list, the AI engine/library sections come later),
+    `DisplayNames` (StemKind, SeparationMode, QualityTier, PracticePreset; SeparationStage later),
+    `ArtworkComponent`, `DebugFlags` (both spellings, `--flag=value` too, `-appLanguage` /
+    `--app-language` overrides the language for the run only), `Snapshot` (`renderSnapshot` 2×,
+    `writePng`, `writeThemedSnapshots` → `<name>-light.png`/`-dark.png`).
+    `GuitarCompanionApplication` moved into gc_ui (Main.cpp is one line). With
+    `GC_DEBUG_AUTOMATION`, `--gc-debug-snapshot-dir` writes `0-empty-{light,dark}.png` of the main
+    window after 1 s and quits unless an import was requested (WP19 continues there).
+  * Deviations: PlaybackShortcutTests are ported headless as `CommandRegistryTests` (key →
+    command, enablement, text-editor precedence, focus hook) instead of driving the running
+    app; WP19 can still add an end-to-end shortcut walkthrough. The AppLanguageTests chord-name
+    cases were already ported by WP1 (MusicTheoryTests). Extra test files: `tests/gui/{Theme,
+    AppShell}Tests.cpp`, `tests/persist/SettingsStoreTests.cpp`, `tests/support/LocalizationTests.cpp`
+    (each added with its own `target_sources` line at the end of the area CMakeLists.txt).
+    `tests/persist/CMakeLists.txt` defines `GC_RESOURCES_DIR` for gc_tests. `MainComponentTests`
+    (WP0) now builds MainWindow with a CommandRegistry.
+  * For later WPs: implement `gc::gui::CommandHandler` in the AppController glue and call
+    `CommandRegistry::stateChanged()` when `CommandState` changes; WP14 replaces MainComponent's
+    placeholders (keep `onImportAudio`/`onImportFromWeb` or invoke the commands); use
+    `Theme::colour (*this, …)` for app colours and never call `setColour` inside `paint` (relabel
+    in `lookAndFeelChanged`); add new UI strings to el.txt (the check fails otherwise).
+    `GC_SNAPSHOT_DIR=<dir> gc_tests "[snapshot]"` keeps copies of the main-window snapshots.
   * Goal: a running shell that every UI WP plugs into.
   * Deliverables: `gui/{GuitarCompanionApplication,MainWindow,GcLookAndFeel,Theme,CommandRegistry,DisplayNames,ArtworkComponent}.*`,
     `core/support/Localization.*` (`gc::tr`, placeholder substitution, live language switch
