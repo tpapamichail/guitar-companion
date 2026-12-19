@@ -81,3 +81,13 @@ TEST_CASE ("AppLanguage: Greek names follow quality and transposed bass", "[anal
     CHECK (Chord (2, Q::sus2).secondaryName ("el") == "ρε sus2");
     CHECK (Chord (10, Q::sus4).secondaryName ("el") == "σι♭ sus4");
 }
+
+#include "gc/persist/SongCodec.h"
+
+TEST_CASE ("ExtendedChord: legacy triads decode and new qualities round-trip", "[analysis][musictheory][persist]")
+{
+    const auto legacy = nlohmann::json::parse (R"({"root":9,"isMinor":true})");
+    CHECK (gc::persist::decodeChord (legacy).name() == "Am");
+    const Chord chord (0, Q::majorSeventh, 4);
+    CHECK (gc::persist::decodeChord (nlohmann::json::parse (gc::persist::encodeChord (chord).dump())) == chord);
+}

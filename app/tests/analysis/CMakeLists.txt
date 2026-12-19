@@ -1,1 +1,2 @@
 target_sources(gc_tests PRIVATE MusicTheoryTests.cpp MeterTypeTests.cpp)
+gc_tests_exact_float_compare(MusicTheoryTests.cpp MeterTypeTests.cpp)

@@ -93,3 +93,37 @@ TEST_CASE ("StudioExperience: guitar is first in the mixer without changing expo
     const MixerState two (stems);
     CHECK (two.practiceOrder() == two.stems());
 }
+
+#include "gc/persist/SongCodec.h"
+
+TEST_CASE ("MixerState: round-trips through JSON", "[domain][mixer][persist]")
+{
+    MixerState mixer (stems);
+    mixer[StemKind::vocals].volume = 0.5f;
+    mixer[StemKind::instrumental].isMuted = true;
+    mixer.masterVolume = 0.8f;
+    mixer.stabilizeBacking = true;
+    mixer.vocalLeveling = true;
+    const auto data = gc::persist::encodeMixerState (mixer).dump();
+    CHECK (gc::persist::decodeMixerState (nlohmann::json::parse (data)) == mixer);
+}
+
+TEST_CASE ("MixerState: vocal leveling is off by default and round-trips", "[domain][mixer][persist]")
+{
+    MixerState mixer ({ StemKind::vocals, StemKind::instrumental });
+    CHECK_FALSE (mixer.vocalLeveling);
+    mixer.vocalLeveling = true;
+    const auto data = gc::persist::encodeMixerState (mixer).dump();
+    CHECK (gc::persist::decodeMixerState (nlohmann::json::parse (data)).vocalLeveling);
+}
+
+TEST_CASE ("MixerState: mixes saved before vocal leveling still decode", "[domain][mixer][persist]")
+{
+    const auto old = nlohmann::json::parse (
+        R"({"masterVolume":1,"channels":{"vocals":{"volume":0.9,"isMuted":false,"pan":0,"isSoloed":true}}})");
+    const auto mixer = gc::persist::decodeMixerState (old);
+    CHECK_FALSE (mixer.vocalLeveling);
+    CHECK_FALSE (mixer.stabilizeBacking);
+    CHECK (mixer[StemKind::vocals].volume == 0.9f);
+    CHECK (mixer[StemKind::vocals].isSoloed);
+}

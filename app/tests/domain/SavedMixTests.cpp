@@ -64,3 +64,15 @@ TEST_CASE ("SavedMix: isolating a stem soloes it at unity", "[domain][savedmix]"
     CHECK (only.effectiveGain (StemKind::drums) == 0);
     CHECK (only.masterVolume == 1);
 }
+
+#include "gc/persist/SongCodec.h"
+
+TEST_CASE ("SavedMix: mixes persist with the song and old songs decode", "[domain][savedmix][persist]")
+{
+    auto song = gc::test::sampleSong();
+    song.mixes = { gc::SavedMix::make ("Practice", MixerState ({ StemKind::vocals })) };
+    CHECK (gc::persist::decodeSongDocument (gc::persist::encodeSongDocument (song)).mixes == song.mixes);
+
+    const auto legacy = R"({"id":"6F1C2D3E-0000-4000-8000-000000000001","title":"Old","artist":"","album":"","durationSeconds":3,"sampleRate":44100,"sourceFileName":"source.wav","originalPath":"/x.wav","stems":{},"isFavorite":false,"dateImported":0})";
+    CHECK (gc::persist::decodeSongDocument (legacy).mixes.empty());
+}
