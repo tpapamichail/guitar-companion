@@ -1,3 +1,4 @@
 # WP18: platform integration.
 target_sources(gc_tests PRIVATE
-    SwiftPreferencesTests.cpp)
+    SwiftPreferencesTests.cpp
+    MicrophonePermissionTests.cpp)
