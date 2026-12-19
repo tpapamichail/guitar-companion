@@ -26,6 +26,7 @@ torch-cpu = [
     "huggingface-hub>=0.30",
     "transformers>=5",
     "torch>=2.6",
+    "torchvision",
 ]
 # PyTorch backend on NVIDIA GPUs (Linux x64, Windows x64): CUDA wheels from
 # the PyTorch CUDA index. Optional "Install GPU support" download, see
@@ -38,6 +39,7 @@ torch-cuda = [
     "huggingface-hub>=0.30",
     "transformers>=5",
     "torch>=2.6",
+    "torchvision",
 ]
 
 [dependency-groups]
@@ -57,6 +59,11 @@ conflicts = [[{ extra = "torch-cpu" }, { extra = "torch-cuda" }]]
 
 [tool.uv.sources]
 torch = [
+    { index = "pytorch-cpu", extra = "torch-cpu", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cu132", extra = "torch-cuda", marker = "sys_platform != 'darwin'" },
+]
+# Pulled in by audio-separator (onnx2torch); must match the torch build.
+torchvision = [
     { index = "pytorch-cpu", extra = "torch-cpu", marker = "sys_platform != 'darwin'" },
     { index = "pytorch-cu132", extra = "torch-cuda", marker = "sys_platform != 'darwin'" },
 ]

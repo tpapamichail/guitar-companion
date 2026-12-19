@@ -923,7 +923,7 @@ G9  WP21
     - `pyproject.toml` untouched (WP11b): `mlx-audio*` are still unconditional deps, so
       `uv sync` on Windows/Linux needs WP11b's markers.
 
-- [ ] **WP11b — Worker: torch backend (python-audio-separator, CPU/CUDA)**
+- [x] **WP11b — Worker: torch backend (python-audio-separator, CPU/CUDA)**
   * Goal: separation on Windows/Linux (and optionally macOS CPU) with the same contract.
   * First step: install python-audio-separator into `worker/.venv` (extra `torch-cpu`) and
     verify against it: `Separator` constructor arguments (model dir, output dir,
@@ -941,6 +941,30 @@ G9  WP21
     job (`GC_TORCH_INTEGRATION=1`, cached models).
   * Owns: `worker/gc_worker/torch_backend.py`, `worker/pyproject.toml`, `worker/uv.lock`, `scripts/setup-worker.*`, `worker/tests/test_*torch*.py`.
   * Size: ~1k lines + verification notes.
+  * Done (branch `feature/juce-port-wp11b`). Verified in `worker/.venv` against
+    audio-separator 0.49.1 / torch 2.16.0 / transformers 5.27.1; details in
+    `docs/WORKER_PROTOCOL.md` → "PyTorch backend". Deviations:
+    - `scripts/setup-worker.sh`/`.ps1` **not changed** (outside this WP's allowed files);
+      the commands are `uv sync --locked --extra torch-cpu|torch-cuda`. WP20 (or the
+      orchestrator) wires them in.
+    - Extras `torch-cpu` and `torch-cuda` (conflicting) resolve in one universal lock;
+      CUDA wheels come from the **cu132** index (cu128 stops at torch 2.11, audio-separator
+      needs ≥ 2.13 on macOS). torchvision (pulled in by onnx2torch) is pinned to the same
+      PyTorch index; audio-separator's undeclared `audioread` import is a direct dep.
+    - The worker decodes input with librosa and calls `Separator.separate_numpy`, then
+      writes stems itself: torch outputs are always stereo 44.1 kHz float32 WAV (MLX
+      non-Studio outputs keep the source sample format). FFmpeg is only needed for inputs
+      libsndfile cannot decode (M4A/AAC); MP3 decodes without it (checked).
+    - Catalog: ZFTurbo vocals v1 and `studio-band6` are **not** offered on torch (ZFTurbo
+      is not in the library list; Becruily guitar fails to load because 0.49.1's MelBand
+      mask estimator ignores `mlp_expansion_factor`). `studio-vocals` and `studio-band4`
+      are offered and were run for real on CPU (reconstruction error 1.5e-11).
+    - Transcription: `openai/whisper-small` (pinned revision) through the transformers
+      ASR pipeline (`whisper_transcription.py`, capability `transcription` when
+      transformers is installed). Same word contract as MLX; Greek quality is lower than
+      Cohere's.
+    - Integration test: `pytest -m integration_torch` (no `GC_TORCH_INTEGRATION`
+      variable; `GC_TEST_MODEL_DIR` reuses a model cache like the MLX test).
 
 - [ ] **WP12 — GUI foundation: app, windows, theme, localisation, settings, commands**
   * Goal: a running shell that every UI WP plugs into.

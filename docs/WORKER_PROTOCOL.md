@@ -64,13 +64,16 @@ failure or cancellation, so a partial result is never left behind.
 * `mlx_device`: kept for v1 clients; equals `device` on MLX and is
   `unavailable` on any other backend.
 * `transcription`: true only when the backend can transcribe (MLX with
-  mlx-audio installed); never assumed per OS.
+  mlx-audio installed; PyTorch with transformers installed); never assumed
+  per OS.
 * `separator_version` (optional) and `startup_error` (optional, why the
   backend is unavailable).
 
 `list_models` returns the catalog of the active backend. A model id shared
 by two backends always produces the same stems; only MLX entries use
-`requires_conversion`.
+`requires_conversion`. The PyTorch catalog is `bs-roformer-sw-vocals`,
+`bs-roformer-sw`, `htdemucs`, `htdemucs-ft`, `studio-vocals` and
+`studio-band4` (see "PyTorch backend" below for what is missing and why).
 
 `progress` is emitted only when measurable: the model download and the
 model's chunk loop. Very short inputs may run as one compiled batch and
@@ -93,8 +96,12 @@ The final files are stereo 44.1 kHz 32-bit float WAVs.
 
 The client checks the optional `transcription` capability in `hello` before
 sending `transcribe`; without it the worker answers `error`
-`transcription_unsupported` immediately (no `accepted`). Cohere Transcribe 2 Nano runs on the same job thread
-as separation, releasing the separator first. It returns verbatim words in
+`transcription_unsupported` immediately (no `accepted`). On MLX, Cohere
+Transcribe 2 Nano runs on the same job thread as separation, releasing the
+separator first; on PyTorch, `openai/whisper-small` (transformers ASR
+pipeline, word timestamps, 30 s windows, ~970 MB pinned snapshot under
+`<model-dir>/whisper-small/<revision>/`) does the same on the backend's
+device. `auto` lets Whisper detect the language. It returns verbatim words in
 source seconds. The Swift core groups them into timed lyric lines. Cancellation
 discards the result immediately on the client. The worker checks cancellation
 before loading, before inference and after inference.
@@ -118,6 +125,70 @@ installed), `model_load_failed`, `separation_failed`, `internal_error`.
   progress loops with a reporter that raises between chunks (sub-second
   latency on M4). The app can always fall back to terminating the process.
 * At most one model is resident. Switching models unloads the previous one
-  and clears the MLX cache, bounding unified-memory use.
+  and clears the MLX cache (PyTorch: `torch.cuda.empty_cache()` on CUDA),
+  bounding memory use.
 * If the worker dies, every pending request fails with `workerExited` and
   the next request relaunches it (`WorkerClient`).
+
+## PyTorch backend (`--backend torch`)
+
+`gc_worker/torch_backend.py` adapts python-audio-separator 0.49.1 (the only
+module importing `audio_separator` or `torch`, both lazily).
+
+* **Devices.** `--device auto` uses `cuda:0` when `torch.cuda.is_available()`
+  and `cpu` otherwise; `cpu` forces the CPU; `cuda` on a build without a usable
+  GPU makes the backend unavailable (`startup_error` names the fix). Apple's MPS
+  is never used (MLX serves Apple Silicon). `devices` lists `cuda:N` and `cpu`.
+* **Audio I/O.** The worker decodes the input with librosa (libsndfile: WAV,
+  AIFF, FLAC, MP3, OGG; other formats such as M4A/AAC need FFmpeg on `PATH`)
+  and runs `Separator.separate_numpy`. Every stem is a stereo 44.1 kHz 32-bit
+  float WAV of the input's length. FFmpeg is otherwise not needed.
+* **Models.** Files are downloaded flat into `--model-dir`, the same names the
+  MLX backend keeps before conversion, so one model folder serves both:
+  SW = `BS-Roformer-SW.ckpt` + `.yaml`; HT-Demucs = `htdemucs.yaml` +
+  `955717e8-8726e21a.th`; HT-Demucs FT = `htdemucs_ft.yaml` + four `.th`
+  files; Kim (Studio) = `vocals_mel_band_roformer.ckpt` + `.yaml`. The
+  library's `AUDIO_SEPARATOR_MODEL_DIR` variable is removed at start.
+  Downloads go to `<file>.<pid>.partial` and are renamed when complete; a
+  failed or cancelled load removes every file it created.
+* **Not on PyTorch:** `zfturbo-vocals-v1` (not in audio-separator's model
+  list) and `studio-band6` (Becruily guitar does not load in 0.49.1: its
+  MelBand mask estimator ignores `mlp_expansion_factor`).
+* **Settings.** `normalization_threshold=1.0` (only attenuate a clipping stem),
+  Demucs `shifts=1` (as on MLX), MDXC windows per chunk 4 for SW and 2 for Kim
+  (about the MLX strides).
+* **Progress and cancellation.** The `tqdm` loops of the MDXC/MDX/VR modules,
+  Demucs' `apply.tqdm.tqdm` and the download loop are replaced during a job,
+  so progress and cancellation work as on MLX (between chunks).
+
+### Installing
+
+Extras in `worker/pyproject.toml` (one universal `uv.lock`):
+
+* `torch-cpu`: audio-separator + torch + transformers; on Linux and Windows
+  torch/torchvision come from `https://download.pytorch.org/whl/cpu` (no CUDA
+  libraries). Developer setup: `uv sync --locked --extra torch-cpu`.
+* `torch-cuda` (conflicts with `torch-cpu`): the same with CUDA 13.2 wheels
+  from `https://download.pytorch.org/whl/cu132` (Linux x64, Windows x64).
+  Developer setup: `uv sync --locked --extra torch-cuda`.
+* MLX packages install only on macOS arm64.
+
+**Install GPU support (packaged app).** Packages ship torch-cpu. GPU support
+is an optional, user-initiated download that swaps torch for the CUDA build
+inside the worker runtime:
+
+1. At build time, export hash-locked requirements next to the runtime:
+   `uv export --locked --no-dev --no-emit-project --extra torch-cuda -o torch-cuda.txt`
+   (and `--extra torch-cpu -o torch-cpu.txt` to switch back).
+2. On request, the app runs the bundled `uv` with an argv array (no shell):
+   `uv pip install --python <runtime python> --require-hashes
+   --extra-index-url https://download.pytorch.org/whl/cu132
+   --index-strategy unsafe-best-match -r <runtime>/torch-cuda.txt`
+   (verified with `--dry-run` for `x86_64-manylinux_2_28` and
+   `x86_64-pc-windows-msvc`: torch 2.16.0+cu132, torchvision 0.29.2+cu132,
+   the nvidia-* runtime wheels; several GB).
+3. The app restarts the worker; `hello.devices` then contains `cuda:0` and
+   `--device auto` selects it. Undo with `torch-cpu.txt` and the `cpu` index.
+
+CUDA separation itself is untested here (no NVIDIA GPU); only the device
+selection is unit-tested.
