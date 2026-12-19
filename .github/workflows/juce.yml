@@ -1,0 +1,110 @@
+name: JUCE
+
+on:
+  push:
+    branches: [feature/juce-port, "feature/juce-*"]
+    paths:
+      - "app/**"
+      - "scripts/test-juce.sh"
+      - ".github/workflows/juce.yml"
+      - "worker/**"
+  pull_request:
+    paths:
+      - "app/**"
+      - "scripts/test-juce.sh"
+      - ".github/workflows/juce.yml"
+      - "worker/**"
+  workflow_dispatch:
+
+concurrency:
+  group: juce-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (arm64)
+            os: macos-latest
+            skip_python: "0"
+          - name: Windows (x64, MSVC)
+            os: windows-latest
+            skip_python: "1" # worker is MLX-only until WP11a
+          - name: Linux (x64)
+            os: ubuntu-24.04
+            skip_python: "1" # worker is MLX-only until WP11a
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      GC_PRESET: debug
+      SKIP_PYTHON: ${{ matrix.skip_python }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config xvfb \
+            libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev \
+            libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install Ninja (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ninja -y --no-progress
+
+      - name: MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Use MSVC with Ninja
+        if: runner.os == 'Windows'
+        run: |
+          echo "CC=cl" >> "$GITHUB_ENV"
+          echo "CXX=cl" >> "$GITHUB_ENV"
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: juce-${{ matrix.os }}
+          max-size: 2G
+
+      - name: Cache dependency archives
+        uses: actions/cache@v6
+        with:
+          path: build/juce/_downloads
+          key: juce-downloads-${{ hashFiles('app/cmake/Dependencies.cmake') }}
+          enableCrossOsArchive: true
+
+      - name: Set up uv
+        if: matrix.skip_python == '0'
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: worker/uv.lock
+
+      - name: Build and test
+        run: scripts/test-juce.sh
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gc_tests-junit-${{ matrix.os }}
+          path: build/juce/debug/gc_tests-junit.xml
+          if-no-files-found: ignore
