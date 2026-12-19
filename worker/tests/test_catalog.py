@@ -1,4 +1,6 @@
-from gc_worker.catalog import CATALOG, find_model, model_entries
+import pytest
+
+from gc_worker.catalog import CATALOG, find_model, is_installed, model_entries
 
 
 def test_catalog_contains_mlx_native_vocal_model():
@@ -159,3 +161,45 @@ def test_models_of_an_unavailable_backend_are_listed_as_unavailable(tmp_path):
                                                  backend_available=False)}
     assert entries["zfturbo-vocals-v1"]["installed"] is True
     assert not any(e["available"] for e in entries.values())
+
+
+# Verified against audio-separator 0.49.1 (Separator.list_supported_model_files):
+# the files each model downloads into the model dir.
+TORCH_FILES = {
+    "bs-roformer-sw": ("BS-Roformer-SW.ckpt", ("BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml")),
+    "bs-roformer-sw-vocals": ("BS-Roformer-SW.ckpt", ("BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml")),
+    "htdemucs": ("htdemucs.yaml", ("htdemucs.yaml", "955717e8-8726e21a.th")),
+    "htdemucs-ft": ("htdemucs_ft.yaml", ("htdemucs_ft.yaml", "f7e0c4bc-ba3fe64a.th", "d12395a8-e57c48e6.th",
+                                         "92cfc3b6-ef3bcb9c.th", "04573f0d-f3cf25b2.th")),
+}
+
+
+@pytest.mark.parametrize("model_id", sorted(TORCH_FILES))
+def test_torch_models_use_the_verified_library_files(model_id):
+    filename, files = TORCH_FILES[model_id]
+    spec = find_model(model_id, "torch")
+    assert spec.filename == filename
+    assert sorted(spec.installed_globs) == sorted(files)
+
+
+def test_torch_offers_studio_only_where_every_pass_loads():
+    # Becruily guitar does not load in audio-separator 0.49.1 (its MelBand
+    # mask estimator ignores mlp_expansion_factor), so six-stem Studio is MLX-only.
+    from gc_worker.catalog import CATALOGS
+    studio = {m.id: m for m in CATALOGS["torch"] if m.passes}
+    assert sorted(studio) == ["studio-band4", "studio-vocals"]
+    for spec in studio.values():
+        assert spec.stems == find_model(spec.id).stems
+        assert all(find_model(p.id, "torch") is p or p.id == "kim" for p in spec.passes)
+        assert not any(p.requires_conversion for p in spec.passes)
+    kim = studio["studio-vocals"].passes[1]
+    assert (kim.filename, sorted(kim.installed_globs)) == \
+        ("vocals_mel_band_roformer.ckpt", ["vocals_mel_band_roformer.ckpt", "vocals_mel_band_roformer.yaml"])
+
+
+def test_torch_studio_is_installed_when_its_library_files_are_present(tmp_path):
+    spec = find_model("studio-band4", "torch")
+    for name in {n for p in spec.passes for n in p.installed_globs}:
+        (tmp_path / name).write_bytes(b"x")
+    assert is_installed(spec, tmp_path)
+    assert model_entries(tmp_path, converter_available=False, backend="torch")[-1]["approx_download_mb"] == 0

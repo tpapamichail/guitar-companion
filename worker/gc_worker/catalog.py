@@ -171,18 +171,36 @@ def _torch_twin(model_id: str, installed_globs: tuple[str, ...], license_note: s
                    license_note=license_note)
 
 
-# Unverified until WP11b installs python-audio-separator: the filenames are
-# the ones the MLX port inherited from it, and the installed globs assume it
-# stores the downloaded files flat in the model dir. ZFTurbo v1 has no known
-# torch twin, and Studio Quality waits until all its components load.
+# Verified against audio-separator 0.49.1: ``filename`` is the identifier its
+# ``Separator.load_model`` accepts and ``installed_globs`` are the files it
+# downloads flat into the model dir (the same files the MLX backend keeps
+# before conversion, so a shared model dir serves both backends).
+# Not on torch: ZFTurbo vocals v1 (not in the library's model list) and the
+# six-stem Studio recipe, because Becruily guitar fails to load in 0.49.1
+# (its MelBand mask estimator ignores ``mlp_expansion_factor``).
 _UVR = "Checkpoint by jarredou via the UVR model repository"
 _DEMUCS = "Meta Demucs v4 weights (MIT)"
-TORCH_CATALOG: tuple[ModelSpec, ...] = (
-    _torch_twin("bs-roformer-sw-vocals", ("BS-Roformer-SW.ckpt",), _UVR),
-    _torch_twin("bs-roformer-sw", ("BS-Roformer-SW.ckpt",), _UVR),
-    _torch_twin("htdemucs", ("htdemucs.yaml",), _DEMUCS),
-    _torch_twin("htdemucs-ft", ("htdemucs_ft.yaml",), _DEMUCS),
+_FT_WEIGHTS = ("f7e0c4bc-ba3fe64a.th", "d12395a8-e57c48e6.th", "92cfc3b6-ef3bcb9c.th", "04573f0d-f3cf25b2.th")
+_TORCH_SINGLE: tuple[ModelSpec, ...] = (
+    _torch_twin("bs-roformer-sw-vocals", ("BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml"), _UVR),
+    _torch_twin("bs-roformer-sw", ("BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml"), _UVR),
+    _torch_twin("htdemucs", ("htdemucs.yaml", "955717e8-8726e21a.th"), _DEMUCS),
+    _torch_twin("htdemucs-ft", ("htdemucs_ft.yaml",) + _FT_WEIGHTS, _DEMUCS),
 )
+TORCH_KIM = replace(KIM, installed_globs=("vocals_mel_band_roformer.ckpt", "vocals_mel_band_roformer.yaml"),
+                    requires_conversion=False)
+
+
+def _torch_studio(mode: str) -> ModelSpec:
+    twins = {m.id: m for m in _TORCH_SINGLE} | {KIM.id: TORCH_KIM}
+    spec = _studio(mode)
+    passes = tuple(twins[p.id] for p in spec.passes)
+    return replace(spec, passes=passes, requires_conversion=False,
+                   license_note=" · ".join(m.license_note for m in passes),
+                   installed_globs=tuple(pattern for m in passes for pattern in m.installed_globs))
+
+
+TORCH_CATALOG: tuple[ModelSpec, ...] = _TORCH_SINGLE + tuple(_torch_studio(mode) for mode in ("vocals", "band4"))
 
 CATALOGS: dict[str, tuple[ModelSpec, ...]] = {"mlx": CATALOG, "torch": TORCH_CATALOG}
 
