@@ -3,6 +3,7 @@
 #include "gc/audio/AudioFileIO.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <stdexcept>
 
