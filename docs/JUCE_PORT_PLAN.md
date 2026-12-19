@@ -933,7 +933,41 @@ G9  WP21
   * Owns: `app/core/*/audio/{PlaybackEngineStretch*,ClickTrack*}`, additions to `PlaybackEngine.*` (WP5a must be merged), `app/tests/audio/{Metronome,PracticeTransportRate}Tests.cpp`.
   * Size: ~2k lines.
 
-- [ ] **WP6a — Analysis estimators**
+- [x] **WP6a — Analysis estimators**
+  * Done in one session. `SpectralFrames` (pffft ordered real FFT, magnitudes ×2/N, bin 0 = DC
+    only), `TempoEstimator` (+ `OnsetEnvelope`, `autocorrelation`, `bestPhase`), `BeatTracker`,
+    `Chromagram` (own header, also exposes the circular-mean `tuning`), `KeyEstimator`,
+    `ChordEstimator` (84 templates, Viterbi, slash bass), `MeterEstimator` (+ `subdivide`),
+    `AudioAnalyzer` (`rhythmStems`, `harmonyStems`, `analyze(std::map<StemKind, juce::File>, folder)`,
+    chunked `mono` via `AudioFileIO::openReader`). All are structs with static functions, same
+    constants and float/double precision as Swift; `max(by:)`/`firstIndex` → first maximum;
+    Swift's stable sort → `std::stable_sort`.
+  * Tests: AnalysisTests (tempo, key, chord, source, `AudioAnalyzerFileTests`, plus SpectralFrames
+    scaling, Chromagram tuning, key on silence, `mono`), AdaptiveBeatTests (all 9, including the
+    beat-map model tests WP6b had not ported; those pass on WP6b's code), ChordAccuracyTests (all),
+    MeterEstimatorTests (estimator + audio tests of MeterTests.swift, plus `subdivide`). Shared
+    signal generators in `tests/analysis/AnalysisSignals.h` copy the Swift formulas.
+    Red/green: every estimator test was red against stubs except those asserting "no result"
+    (silence, noise, short input), which pass on any stub by construction. Full suite
+    `All tests passed (12645 assertions in 310 test cases)`, `swift-compat: all checks passed`.
+  * Golden: `swift-compat generate` also writes `golden/analysis-estimates.json` (Swift tempo on two
+    click tracks and a tempo-change stem, key + chords on a pad and on strummed sevenths with and
+    without a grid, a 7/8 stem through `AudioAnalyzer`). `verify` does not byte-check it
+    (Accelerate rounding may differ by CPU). The C++ test matches it with times/BPM ≤ 1e-3 s/0.01 and
+    confidences ≤ 0.01; on macOS arm64 the observed deviation is 0 for times and BPM and 7e-6 for
+    confidences, so no constant needed re-tuning.
+  * Deviations: none in behaviour. `AudioAnalyzer::analyze` takes a `std::map`, so stems are
+    summed in `StemKind` order (Swift: dictionary order; only float summation order differs).
+    `SpectralFrames` needs frame sizes that are powers of two ≥ 32 (pffft). Test `writeTone`
+    rounds the frame count (Swift truncates): at most one sample of difference.
+    Waveform peak decimation is WP7, not here.
+  * Files outside the "Owns" list, kept minimal: `core/src/analysis/CMakeLists.txt`,
+    `tests/analysis/CMakeLists.txt`, `tests/analysis/AnalysisSignals.h`,
+    `app/tools/swift-compat/Sources/swift-compat/main.swift` (analysis golden generator),
+    `tests/fixtures/golden/analysis-estimates.json`.
+  * For later WPs: run analysis off the message thread (it is synchronous, ~0.1–0.5 s per minute of
+    audio in release); `AudioAnalyzer::analyze` throws `std::runtime_error` for unreadable stems.
+    Bump `SongAnalysis::currentVersion` only if an algorithm changes.
   * Goal: tempo, beats, key, chords, meter from audio, same algorithms and constants.
   * Inputs: `Analysis/{SpectralFrames,TempoEstimator,BeatTracker,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.swift`; pffft scaling note §1.3.
   * Deliverables: `core/analysis/{SpectralFrames,TempoEstimator,BeatTracker,Chromagram,KeyEstimator,ChordEstimator,MeterEstimator,AudioAnalyzer}.*`.
