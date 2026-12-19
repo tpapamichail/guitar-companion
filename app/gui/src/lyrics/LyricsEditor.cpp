@@ -512,6 +512,8 @@ void LyricsEditor::relabel()
     heading.setText (gc::tr ("Lyrics"), juce::dontSendNotification);
     titleField.setTextToShowWhenEmpty (gc::tr ("Title"), Theme::colour (*this, secondaryTextColourId));
     artistField.setTextToShowWhenEmpty (gc::tr ("Artist"), Theme::colour (*this, secondaryTextColourId));
+    titleField.setTitle (gc::tr ("Title")); // Swift TextField labels
+    artistField.setTitle (gc::tr ("Artist"));
     searchButton.setButtonText (gc::tr ("Search LRCLIB"));
     privacyNote.setText (gc::tr ("Search sends the title and artist to LRCLIB. Audio stays on this computer."),
                          juce::dontSendNotification);

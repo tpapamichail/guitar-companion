@@ -202,6 +202,7 @@ void SongDetail::languageChanged()
 void SongDetail::relabel()
 {
     content->options.setTooltip (gc::tr ("Song options"));
+    content->options.setTitle (gc::tr ("Song options")); // Swift accessibilityLabel
     // Icon only, like a macOS toolbar item; the name is the accessible title.
     content->guitar.setTitle (gc::tr ("Guitar"));
     content->guitar.setTooltip (gc::tr ("Guitar input, tuner and effects"));
@@ -241,6 +242,7 @@ void SongDetail::update()
     c.subtitle.setText (parts.joinIntoString (juce::String::fromUTF8 (" · ")), juce::dontSendNotification);
     c.favorite.setToggleState (s->isFavorite, juce::dontSendNotification);
     c.favorite.setTooltip (s->isFavorite ? gc::tr ("Remove from Favorites") : gc::tr ("Add to Favorites"));
+    c.favorite.setTitle (c.favorite.getTooltip()); // Swift accessibilityLabel
 
     const auto showExport = s->hasStems() && ! app.job();
     if (showExport && c.exportMenu == nullptr)

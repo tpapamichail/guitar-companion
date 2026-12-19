@@ -212,6 +212,8 @@ void SongList::relabel()
 {
     search.setTextToShowWhenEmpty (gc::tr ("Title, artist or album"), Theme::colour (*this, secondaryTextColourId));
     sort.setTooltip (gc::tr ("Sort"));
+    sort.setTitle (gc::tr ("Sort")); // Swift Label("Sort", systemImage:) with .iconOnly
+    search.setTitle (gc::tr ("Title, artist or album")); // Swift .searchable prompt
     clearFilters.setButtonText (gc::tr ("Clear filters"));
 }
 
@@ -267,6 +269,24 @@ const juce::Image& SongList::artwork (const Song& song)
         found = artworkCache.emplace (key, image).first;
     }
     return found->second;
+}
+
+juce::String SongList::getNameForRow (int row)
+{
+    if (row < 0 || row >= static_cast<int> (shown.size()))
+        return {};
+    const auto& song = shown[static_cast<size_t> (row)];
+    const auto info = songRowInfo (app, song);
+    juce::StringArray parts { info.title, info.subtitle };
+    if (info.savingTakes)
+        parts.add (gc::tr ("Saving takes…"));
+    if (info.favorite)
+        parts.add (gc::tr ("Favorite"));
+    parts.add (info.duration);
+    if (info.stemCount > 0)
+        for (auto kind : song.stemSummary())
+            parts.add (displayName (kind));
+    return parts.joinIntoString (", ");
 }
 
 void SongList::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)

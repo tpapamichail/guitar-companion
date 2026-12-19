@@ -22,8 +22,12 @@ public:
     std::optional<int> activeNumber() const;
     /** Width that fits every light. */
     int idealWidth() const;
+    /** "Beat 2 of 4" (Swift accessibilityValue). */
+    static juce::String beatText (int number, int beatsPerBar);
 
     void paint (juce::Graphics&) override;
+    /** Valued with the sounding beat while the metronome plays. */
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
     app::AppController& app;

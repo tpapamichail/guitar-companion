@@ -117,6 +117,9 @@ void TunerView::refresh()
                      juce::dontSendNotification);
     referenceLabel.setText (gc::tr ("A4 = {1} Hz", juce::String (juce::roundToInt (studio.reference()))),
                             juce::dontSendNotification);
+    // The Swift Stepper is announced with its label: "A4 = 440 Hz".
+    referenceDown.setTitle (gc::tr ("{1}: decrease", referenceLabel.getText()));
+    referenceUp.setTitle (gc::tr ("{1}: increase", referenceLabel.getText()));
     referenceDown.setEnabled (studio.reference() > studio::TunerReading::minReference);
     referenceUp.setEnabled (studio.reference() < studio::TunerReading::maxReference);
 

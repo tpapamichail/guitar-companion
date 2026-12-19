@@ -60,6 +60,8 @@ public:
     static juce::String fretsDescription (const GuitarShape& shape);
 
     void paint (juce::Graphics&) override;
+    /** An image valued with the frets (Swift accessibilityValue). */
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
     void updateAccessibility();

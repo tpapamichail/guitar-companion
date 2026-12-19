@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <typeinfo>
 
 namespace gc::gui
 {
@@ -59,7 +60,14 @@ int ShortcutSelfTest::advance()
             return notReadyWait;
         waitingSince = -1;
         fail (step.timeoutFailure);
-        finish();
+        if (step.timeoutDetail)
+            std::cout << "[shortcuts] " << step.timeoutFailure << ": " << step.timeoutDetail() << std::endl;
+        if (step.abortOnTimeout)
+        {
+            finish();
+            return 0;
+        }
+        ++next; // skip its action, go on with the next check
         return 0;
     }
     waitingSince = -1;
@@ -124,6 +132,45 @@ void ShortcutSelfTest::click (juce::Component& component, juce::Point<int> posit
         target->mouseUp (event (juce::ModifierKeys(), 1));
 }
 
+bool ShortcutSelfTest::windowIsActive() const
+{
+    if (env.windowActive)
+        return env.windowActive();
+    auto* peer = window.getPeer();
+    return peer != nullptr && peer->isFocused();
+}
+
+void ShortcutSelfTest::waitForActiveWindow()
+{
+    steps.push_back ({ [this] {
+                          if (windowIsActive())
+                              return true;
+                          juce::Process::makeForegroundProcess();
+                          window.toFront (true);
+                          return false;
+                      },
+                       {}, 0, env.activationTimeoutMs, "The window did not become active" });
+}
+
+void ShortcutSelfTest::waitFor (std::function<bool()> condition, std::string failure)
+{
+    steps.push_back ({ std::move (condition), {}, 0, env.stateTimeoutMs, std::move (failure), false,
+                       [this] { return describeState(); } });
+}
+
+std::string ShortcutSelfTest::describeState() const
+{
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    juce::String focus = "none";
+    if (focused != nullptr)
+        focus = juce::String (typeid (*focused).name()) + " '" + focused->getComponentID() + "'"
+                + (window.isParentOf (focused) || focused == &window ? " in the window" : " elsewhere");
+    return (juce::String ("playing ") + (app.isPlaying() ? "yes" : "no") + ", playhead "
+            + juce::String (playhead(), 3) + " s, clock " + (clockRuns() ? "runs" : "stopped") + ", last key "
+            + (used ? "used" : "unused") + ", window " + (windowIsActive() ? "active" : "inactive") + ", focus " + focus)
+        .toStdString();
+}
+
 void ShortcutSelfTest::step (std::function<void()> action, int waitMs)
 {
     steps.push_back ({ {}, std::move (action), waitMs, 0, {} });
@@ -175,17 +222,17 @@ void ShortcutSelfTest::buildSteps()
                        {},
                        100, // let the views apply the selection before the first key
                        60'000, "Load or analysis failed" });
+    waitForActiveWindow();
 
-    // Space: start, hold (auto-repeat), pause in place, resume.
+    // Space: start, hold (auto-repeat), pause in place, resume. The audio
+    // device starts asynchronously (late on a busy machine): checks that need
+    // the playhead to move wait for it instead of assuming a fixed delay.
     step ([this] {
         app.seek (2);
         used = press (plain (juce::KeyPress::spaceKey, ' '), false);
     }, keyWait);
-    step ([this] {
-        if (! app.isPlaying() || (clockRuns() && app.currentTime() <= 2))
-            fail ("Space did not start playback");
-        repeat (plain (juce::KeyPress::spaceKey, ' '));
-    }, keyWait);
+    waitFor ([this] { return app.isPlaying() && (! clockRuns() || playhead() > 2); }, "Space did not start playback");
+    step ([this] { repeat (plain (juce::KeyPress::spaceKey, ' ')); }, keyWait);
     step ([this] {
         if (! app.isPlaying())
             fail ("Holding Space toggled playback again");
@@ -193,15 +240,12 @@ void ShortcutSelfTest::buildSteps()
         press (plain (juce::KeyPress::spaceKey, ' '));
     }, keyWait);
     step ([this] {
-        paused = app.currentTime();
+        paused = playhead();
         if (app.isPlaying() || (clockRuns() && paused <= 2))
             fail ("Space did not pause in place");
         press (plain (juce::KeyPress::spaceKey, ' '));
     }, keyWait);
-    step ([this] {
-        if (! app.isPlaying() || (clockRuns() && app.currentTime() <= paused))
-            fail ("Space did not resume");
-    });
+    waitFor ([this] { return app.isPlaying() && (! clockRuns() || playhead() > paused); }, "Space did not resume");
     keyStep (command ('.'), [this] {
         if (app.isPlaying() || app.currentTime() != 0)
             fail ("Command-period did not stop");
@@ -304,7 +348,10 @@ void ShortcutSelfTest::buildSteps()
         window.toFront (true);
     });
 
-    // Typing in a text field is never intercepted.
+    // Typing in a text field is never intercepted. The settings, guitar and
+    // web-import windows took the focus above: wait until the main window has
+    // it again, then until the field has it (both arrive asynchronously).
+    waitForActiveWindow();
     step ([this] {
         app.stopPlayback();
         auto* content = &window;
@@ -313,17 +360,19 @@ void ShortcutSelfTest::buildSteps()
         field = std::make_unique<juce::TextEditor>();
         field->setBounds (0, 0, 120, 24);
         content->addAndMakeVisible (*field);
-        window.toFront (true);
-        field->grabKeyboardFocus();
-        if (! field->hasKeyboardFocus (false))
-        {
-            fail ("Cannot focus text field");
-            field.reset();
-            return;
-        }
-        press (plain (juce::KeyPress::spaceKey, ' '));
-        press (character ('k'));
-    }, keyWait);
+    });
+    steps.push_back ({ [this] {
+                          if (field->hasKeyboardFocus (false) && windowIsActive())
+                              return true;
+                          window.toFront (true);
+                          field->grabKeyboardFocus();
+                          return field->hasKeyboardFocus (false) && windowIsActive();
+                      },
+                       [this] {
+                           press (plain (juce::KeyPress::spaceKey, ' '));
+                           press (character ('k'));
+                       },
+                       keyWait, env.activationTimeoutMs, "Cannot focus text field" });
     step ([this] {
         if (field == nullptr)
             return;

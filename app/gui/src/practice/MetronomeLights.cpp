@@ -1,6 +1,7 @@
 #include "gc/gui/practice/MetronomeLights.h"
 
 #include "gc/analysis/MetronomeBeat.h"
+#include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/practice/PracticeWidgets.h"
 #include "gc/support/Localization.h"
@@ -34,6 +35,19 @@ std::optional<int> MetronomeLights::activeNumber() const
     if (const auto beat = app.engine().metronomeBeat (*app.analysis()))
         return beat->number;
     return std::nullopt;
+}
+
+juce::String MetronomeLights::beatText (int number, int beatsPerBar)
+{
+    return gc::tr ("Beat {1} of {2}", juce::String (number), juce::String (beatsPerBar));
+}
+
+std::unique_ptr<juce::AccessibilityHandler> MetronomeLights::createAccessibilityHandler()
+{
+    return accessibility::valueHandler (*this, juce::AccessibilityRole::group, [this] {
+        const auto beat = activeNumber();
+        return beat ? beatText (*beat, lightCount()) : juce::String();
+    });
 }
 
 int MetronomeLights::idealWidth() const

@@ -31,6 +31,8 @@ public:
     /** The caption shown: "Level" or "Clipping" (translated). */
     juce::String caption() const;
     void paint (juce::Graphics&) override;
+    /** A progress bar named by the caption, valued in percent. */
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
     float level = 0;
@@ -46,6 +48,8 @@ public:
     /** The needle's x position inside the component. */
     float needleX() const;
     void paint (juce::Graphics&) override;
+    /** "Tuner", valued "+3 cents" (Swift: the gauge's accessibility label). */
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
     double value = 0;

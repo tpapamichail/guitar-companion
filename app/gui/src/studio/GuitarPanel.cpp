@@ -95,6 +95,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     {
         auto& button = toneButtons[i];
         button.setComponentID (toneIds[i]);
+        button.setToggleable (true); // a screen reader announces the selected tone (Swift `.isSelected`)
         button.onClick = [this, i] { studio.applyTone (RigSettings::allPresets[i]); };
         addAndMakeVisible (button);
     }
@@ -117,6 +118,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     delayTimeSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     delayTimeSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     delayTimeSlider.setRange (RigSettings::delayTimeMin, RigSettings::delayTimeMax);
+    delayTimeSlider.textFromValueFunction = [] (double v) { return StudioFormat::milliseconds (v); };
     delayTimeSlider.onValueChange = [this] {
         if (updating)
             return;
@@ -211,6 +213,10 @@ void GuitarPanel::setupKnob (Knob& knob)
     makeLabel (*knob.valueLabel, juce::String ("value.") + knob.id, true).setJustificationType (juce::Justification::centredRight);
     knob.slider->setComponentID (juce::String ("knob.") + knob.id);
     knob.slider->setRange (knob.minimum, knob.maximum);
+    // A screen reader reads the value like the label beside it.
+    knob.slider->textFromValueFunction = [decibels = knob.decibels] (double v) {
+        return decibels ? StudioFormat::decibels ((float) v) : StudioFormat::percent ((float) v);
+    };
     auto* slider = knob.slider.get();
     const auto member = knob.value;
     slider->onValueChange = [this, slider, member] {
@@ -238,8 +244,20 @@ void GuitarPanel::relabel()
     ampTitle.setText (gc::tr ("Amp & Effects"), juce::dontSendNotification);
     monitorSwitch.setButtonText (gc::tr ("Monitor Guitar"));
     for (auto& knob : knobs)
+    {
         knob.label->setText (gc::tr (knob.title), juce::dontSendNotification);
+        knob.slider->setTitle (gc::tr (knob.title)); // Swift: Slider.accessibilityLabel(title)
+    }
     delayTimeLabel.setText (gc::tr ("Delay time"), juce::dontSendNotification);
+    delayTimeSlider.setTitle (gc::tr ("Delay time"));
+    deviceBox.setTitle (gc::tr ("Device"));
+    channelBox.setTitle (gc::tr ("Channel"));
+    bufferBox.setTitle (gc::tr ("Buffer"));
+    pluginBox.setTitle (gc::tr ("Effect"));
+    for (size_t i = 0; i < toneButtons.size(); ++i)
+        toneButtons[i].setTitle (gc::tr (toneNames[i])); // the text adds a check mark
+    nudgeDown.setTitle (gc::tr ("{1}: decrease", gc::tr ("Latency correction")));
+    nudgeUp.setTitle (gc::tr ("{1}: increase", gc::tr ("Latency correction")));
     pluginDisclosure.setButtonText (gc::tr ("Effect Plug-in"));
     pluginLabel.setText (gc::tr ("Effect"), juce::dontSendNotification);
     showPluginButton.setButtonText (gc::tr ("Show Effect Interface"));

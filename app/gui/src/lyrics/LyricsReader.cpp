@@ -1,5 +1,6 @@
 #include "gc/gui/lyrics/LyricsReader.h"
 
+#include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/focus/FocusMode.h"
 #include "gc/gui/lyrics/WordFlowLayout.h"
@@ -110,6 +111,51 @@ public:
             y += height + rowSpacing;
         }
         setSize (width, std::max (1, (int) std::ceil (y)));
+        updateElements();
+    }
+
+    /** One screen-reader button per line (Swift: the rows are buttons, the
+        sounding one `.isSelected`): the text, the time as its value, the
+        chords as its description; pressing seeks like a click. */
+    void updateElements()
+    {
+        while (elements.size() > rows.size())
+            elements.pop_back();
+        for (std::size_t i = 0; i < rows.size(); ++i)
+        {
+            if (i == elements.size())
+            {
+                elements.push_back (std::make_unique<accessibility::Element> ("lyrics.row." + juce::String ((int) i),
+                                                                              juce::AccessibilityRole::button));
+                addAndMakeVisible (*elements.back());
+            }
+            const auto& line = owner.lines[i];
+            auto& element = *elements[i];
+            juce::StringArray words, chords;
+            for (const auto& word : line.words)
+            {
+                words.add (utf8 (word.text));
+                for (const auto& chord : word.chords)
+                    chords.add (utf8 (chord));
+            }
+            const auto text = (line.text.empty() ? words.joinIntoString (" ") : utf8 (line.text)).trim();
+            const bool gap = text.isEmpty() || text == juce::String::fromUTF8 ("♪"); // an instrumental passage
+            element.setTitle (gap ? gc::tr ("Instrumental") : text);
+            element.setDescription (chords.joinIntoString (", "));
+            element.setValueText (rows[i].time);
+            element.setBounds (rows[i].bounds);
+            if (owner.canActivate (i))
+                element.setPressAction ([this, i] { owner.activate (i); });
+            else
+                element.setPressAction ({});
+            element.setSelected (owner.synced ? std::optional<bool> (owner.active == i) : std::nullopt);
+        }
+    }
+
+    void updateSelection()
+    {
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            elements[i]->setSelected (owner.synced ? std::optional<bool> (owner.active == i) : std::nullopt);
     }
 
     void paint (juce::Graphics& g) override
@@ -205,6 +251,7 @@ public:
 
 private:
     LyricsReader& owner;
+    std::vector<std::unique_ptr<accessibility::Element>> elements;
 };
 
 //==============================================================================
@@ -291,6 +338,7 @@ void LyricsReader::refresh()
     for (auto row : { previous, active })
         if (row)
             content->repaint (rowBounds (*row));
+    content->updateSelection();
     if (follows())
         scrollToActive();
 }
@@ -320,7 +368,12 @@ void LyricsReader::languageChanged()
     repaint();
 }
 
-void LyricsReader::relabel() { followButton.setButtonText (gc::tr ("Auto-scroll")); }
+void LyricsReader::relabel()
+{
+    followButton.setButtonText (gc::tr ("Auto-scroll"));
+    if (content != nullptr)
+        content->updateElements(); // "Instrumental" for empty lines
+}
 
 void LyricsReader::lookAndFeelChanged()
 {

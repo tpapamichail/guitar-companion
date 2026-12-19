@@ -114,8 +114,11 @@ ChordGuideViewModel ChordGuideViewModel::make (const ChordGuide& cue, bool playi
 ChordGuideView::ChordGuideView (app::AppController& c) : controller (c)
 {
     setComponentID ("chordGuide");
-    for (auto* diagram : { &currentFrets, &nextFrets })
-        addChildComponent (*diagram);
+    // Label before diagram in each panel (Swift combines each panel into one element).
+    addChildComponent (nowElement);
+    addChildComponent (currentFrets);
+    addChildComponent (nextElement);
+    addChildComponent (nextFrets);
     controller.addListener (this);
     gc::Localization::shared().addListener (this);
     refresh();
@@ -190,9 +193,23 @@ void ChordGuideView::update (bool force)
     }
     currentFrets.setVisible (hasAnalysis && viewModel.current.shape.has_value());
     nextFrets.setVisible (hasAnalysis && viewModel.next.shape.has_value());
+    updateAccessibility();
     layoutPanels();
     updateTimer();
     repaint();
+}
+
+void ChordGuideView::updateAccessibility()
+{
+    const auto text = [] (const ChordGuideViewModel::Panel& p) {
+        return p.reading ? p.name + ", " + *p.reading : p.name;
+    };
+    nowElement.setTitle (viewModel.current.title);
+    nowElement.setValueText (text (viewModel.current));
+    nextElement.setTitle (viewModel.next.title);
+    nextElement.setValueText (text (viewModel.next));
+    nowElement.setVisible (hasAnalysis);
+    nextElement.setVisible (hasAnalysis && viewModel.next.present); // Swift hides an empty Next
 }
 
 void ChordGuideView::updateTimer()
@@ -256,6 +273,8 @@ void ChordGuideView::layoutPanels()
     }
     currentFrets.setBounds (currentDiagramArea.toNearestInt());
     nextFrets.setBounds (nextDiagramArea.toNearestInt());
+    nowElement.setBounds (currentLabel.toNearestInt());
+    nextElement.setBounds (nextLabel.toNearestInt());
 }
 
 void ChordGuideView::paint (juce::Graphics& g)

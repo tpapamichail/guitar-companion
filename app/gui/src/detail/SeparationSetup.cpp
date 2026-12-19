@@ -131,6 +131,8 @@ void EngineChoice::relabel()
 #endif
     backend.setTooltip (gc::tr ("Backend"));
     device.setTooltip (gc::tr ("Device"));
+    backend.setTitle (gc::tr ("Backend"));
+    device.setTitle (gc::tr ("Device"));
     update();
 }
 
@@ -171,7 +173,11 @@ void EngineChoice::resized()
 class SeparationSetup::GoalButton final : public juce::Button
 {
 public:
-    explicit GoalButton (PracticeGoal g) : juce::Button (goalID (g)), goal (g) { setComponentID ("setup.goal." + goalID (g)); }
+    explicit GoalButton (PracticeGoal g) : juce::Button (goalID (g)), goal (g)
+    {
+        setComponentID ("setup.goal." + goalID (g));
+        setToggleable (true); // a screen reader announces the chosen goal
+    }
 
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
@@ -345,6 +351,7 @@ void SeparationSetup::relabel()
 {
     title.setText (gc::tr ("What do you want to do?"), juce::dontSendNotification);
     modeLabel.setText (gc::tr ("Stems"), juce::dontSendNotification);
+    mode.setTitle (gc::tr ("Stems")); // Swift Picker("Stems")
     qualityLabel.setText (gc::tr ("Quality"), juce::dontSendNotification);
     studioNote.setText (gc::tr ("Studio Quality combines several models and takes longer."), juce::dontSendNotification);
     separate.setButtonText (gc::tr ("Separate"));
@@ -366,6 +373,8 @@ void SeparationSetup::update()
         button->setEnabled (isAvailable);
         button->setToggleState (app.practiceGoal() == button->goal, juce::dontSendNotification);
         button->subtitle = isAvailable ? displayName (modeFor (button->goal)) : gc::tr ("Model unavailable");
+        button->setTitle (goalTitle (button->goal)); // the painted title and subtitle
+        button->setDescription (button->subtitle);
         button->repaint();
     }
 

@@ -178,6 +178,8 @@ private:
     void selectedRowsChanged (int lastRowSelected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
     juce::String getTooltipForRow (int row) override;
+    /** What a screen reader reads for a row (the Swift row's texts and labels). */
+    juce::String getNameForRow (int row) override;
     void deleteKeyPressed (int row) override;
 
     void appControllerChanged() override;

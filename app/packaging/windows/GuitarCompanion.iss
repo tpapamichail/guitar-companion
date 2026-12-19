@@ -40,9 +40,20 @@ LZMANumBlockThreads=4
 UninstallDisplayIcon={app}\Guitar Companion.exe
 LicenseFile={#SourceDir}\LICENSE.txt
 WizardStyle=modern
+; English or Greek after the Windows UI language; the language dialog only
+; when neither matches.
+LanguageDetectionMethod=uilanguage
+ShowLanguageDialog=auto
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
+; Greek.isl: Inno Setup's unofficial Greek translation (Inno Setup 6.5.0+), copied
+; byte for byte from https://github.com/jrsoftware/issrc, branch is6, file
+; Files/Languages/Unofficial/Greek.isl at commit ee8ee564988a7661bb5db594050e47fd7bb7bc64.
+; Greek.isl SHA-256: 39c11b8056209edee6baf8f2e9c72ba5dede63e631391b1d73f7acdd56a899b4
+; Licence: distributed with Inno Setup under the Inno Setup License
+; (https://jrsoftware.org/files/is/license.txt); translators are named in its header.
+Name: "el"; MessagesFile: "Greek.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

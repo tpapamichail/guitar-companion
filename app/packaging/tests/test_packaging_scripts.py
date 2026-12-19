@@ -175,3 +175,29 @@ def test_worker_replies_are_checked_for_protocol_backend_and_models():
     assert release.check_worker_replies(hello, models, expected_backend="torch") == []
     problems = release.check_worker_replies({**hello, "protocol": 2}, {"models": []}, expected_backend="mlx")
     assert len(problems) == 3
+
+
+# --- Windows installer languages ----------------------------------------------
+
+WINDOWS = Path(__file__).resolve().parents[1] / "windows"
+
+
+def test_the_windows_installer_offers_greek_and_picks_it_from_the_windows_language():
+    script = (WINDOWS / "GuitarCompanion.iss").read_text(encoding="utf-8")
+    assert 'Name: "en"; MessagesFile: "compiler:Default.isl"' in script
+    assert 'Name: "el"; MessagesFile: "Greek.isl"' in script
+    # No language dialog when the Windows UI language matches a translation.
+    assert "ShowLanguageDialog=auto" in script
+    assert "LanguageDetectionMethod=uilanguage" in script
+
+
+def test_the_greek_translation_is_the_pinned_upstream_file():
+    import hashlib
+    import re
+    script = (WINDOWS / "GuitarCompanion.iss").read_text(encoding="utf-8")
+    pinned = re.search(r"Greek\.isl SHA-256: ([0-9a-f]{64})", script)
+    assert pinned, "the .iss records the SHA-256 of Greek.isl"
+    data = (WINDOWS / "Greek.isl").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == pinned.group(1)
+    assert b"LanguageID=$0408" in data
+    assert b"\r\n" not in data  # stored byte for byte (.gitattributes: -text)
