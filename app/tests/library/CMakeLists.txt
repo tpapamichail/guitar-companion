@@ -1,1 +1,1 @@
-target_sources(gc_tests PRIVATE AppPathsTests.cpp)
+target_sources(gc_tests PRIVATE AppPathsTests.cpp LibraryQueryTests.cpp TextFoldTests.cpp)

@@ -1,1 +1,1 @@
-target_sources(gc_core PRIVATE AppPaths.cpp)
+target_sources(gc_core PRIVATE AppPaths.cpp LibraryQuery.cpp TimeFormatting.cpp)
