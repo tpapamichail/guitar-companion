@@ -112,3 +112,40 @@ TEST_CASE ("Light theme slider thumbs stand out from a white panel", "[gui][them
     panel.removeChildComponent (&slider);
     panel.setLookAndFeel (nullptr);
 }
+
+TEST_CASE ("Palettes follow the macOS 27 semantic colours the Swift app shows", "[gui][theme]")
+{
+    // Measured in the Swift app (debug snapshots and a screenshot) and from
+    // NSColor in each appearance.
+    const auto light = Palette::light();
+    const auto dark = Palette::dark();
+    // Content column and cards: controlBackgroundColor.
+    CHECK (light.content == juce::Colour (0xffffffff));
+    CHECK (dark.content == juce::Colour (0xff1e1e1e));
+    CHECK (light.panel == light.content);
+    CHECK (dark.panel == dark.content);
+    // Unified toolbar band over the columns.
+    CHECK (light.toolbar == juce::Colour (0xffececec));
+    CHECK (dark.toolbar == juce::Colour (0xff323232));
+    // Sidebar (vibrant sidebar material over a neutral desktop).
+    CHECK (light.sidebar == juce::Colour (0xffe5e5e5));
+    CHECK (dark.sidebar == juce::Colour (0xff282828));
+    // List selection: selectedContentBackgroundColor (system accent blue), white text;
+    // unemphasized when the list is not focused.
+    CHECK (light.selection == juce::Colour (0xff0064e1));
+    CHECK (dark.selection == juce::Colour (0xff0059d1));
+    CHECK (light.selectionUnfocused == juce::Colour (0xffdcdcdc));
+    CHECK (dark.selectionUnfocused == juce::Colour (0xff464646));
+    // Sidebar selection: a neutral grey tint, not the accent.
+    CHECK (light.sidebarSelection == juce::Colours::black.withAlpha (0.1f));
+    CHECK (dark.sidebarSelection == juce::Colours::white.withAlpha (0.1f));
+    // Labels: labelColor / secondaryLabelColor / tertiaryLabelColor.
+    CHECK (light.text == juce::Colours::black.withAlpha (0.847f));
+    CHECK (light.secondaryText == juce::Colours::black.withAlpha (0.498f));
+    CHECK (light.tertiaryText == juce::Colours::black.withAlpha (0.259f));
+    CHECK (dark.text == juce::Colours::white.withAlpha (0.847f));
+    CHECK (dark.secondaryText == juce::Colours::white.withAlpha (0.549f));
+    CHECK (dark.tertiaryText == juce::Colours::white.withAlpha (0.247f));
+    // The Swift tint stays the teal accent.
+    CHECK (light.accent == gc::gui::Theme::accent());
+}

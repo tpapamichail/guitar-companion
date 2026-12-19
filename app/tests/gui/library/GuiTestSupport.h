@@ -154,7 +154,8 @@ inline bool rendersColour (juce::Component& editor, juce::Colour colour)
         return std::array<float, 3> { float (c.getRed()), float (c.getGreen()), float (c.getBlue()) };
     };
     const auto bg = channels (background);
-    const auto target = channels (colour);
+    // Translucent text (AppKit's label colours) shows blended over the background.
+    const auto target = channels (background.overlaidWith (colour));
     std::array<float, 3> towards {};
     float length2 = 0.0f;
     for (size_t i = 0; i < 3; ++i)
@@ -198,6 +199,6 @@ inline bool rendersColour (juce::Component& editor, juce::Colour colour)
         return std::abs (a.getRed() - b.getRed()) <= 8 && std::abs (a.getGreen() - b.getGreen()) <= 8
                && std::abs (a.getBlue() - b.getBlue()) <= 8;
     };
-    return close (farthestPixel, colour) && inked >= 20;
+    return close (farthestPixel, background.overlaidWith (colour)) && inked >= 20;
 }
 } // namespace gc::test

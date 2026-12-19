@@ -9,19 +9,30 @@ namespace
 juce::Colour rgb (float r, float g, float b) { return juce::Colour::fromFloatRGBA (r, g, b, 1.0f); }
 } // namespace
 
-// Light and dark follow the macOS system colours the SwiftUI views used
-// (windowBackground, controlBackground, label, secondaryLabel, separator).
+// Light and dark follow the macOS 27 semantic colours as the Swift app shows
+// them: controlBackgroundColor for the list and cards, labelColor and friends
+// (translucent, like AppKit), the grey sidebar and toolbar materials and the
+// accent-blue list selection. The detail column's backdrop and the sidebar
+// were measured on screen (light) and in the Swift debug snapshots (dark).
 Palette Palette::light()
 {
     Palette p;
     p.isDark = false;
-    p.window = juce::Colour (0xffececec);
-    p.sidebar = juce::Colour (0xffe3e3e6);
-    p.panel = juce::Colour (0xffffffff);
-    p.control = juce::Colour (0xfff4f4f5);
-    p.text = juce::Colour (0xff1d1d1f);
-    p.secondaryText = juce::Colour (0xff7a7a7f);
-    p.separator = juce::Colour (0xffd5d5d8);
+    p.window = juce::Colour (0xfff1f1f1);
+    p.toolbar = juce::Colour (0xffececec);
+    p.sidebar = juce::Colour (0xffe5e5e5);
+    p.content = juce::Colour (0xffffffff);
+    p.panel = p.content;
+    p.control = juce::Colour (0xffffffff);
+    p.controlBorder = juce::Colours::black.withAlpha (0.14f);
+    p.text = juce::Colours::black.withAlpha (0.847f);
+    p.secondaryText = juce::Colours::black.withAlpha (0.498f);
+    p.tertiaryText = juce::Colours::black.withAlpha (0.259f);
+    p.separator = juce::Colour (0xffd9d9d9);
+    p.selection = juce::Colour (0xff0064e1);
+    p.selectionUnfocused = juce::Colour (0xffdcdcdc);
+    p.sidebarSelection = juce::Colours::black.withAlpha (0.1f);
+    p.link = juce::Colour (0xff0068da);
     p.accent = Theme::accent();
     p.ink = rgb (0.0f, 0.39f, 0.35f);
     p.onAccent = juce::Colours::white;
@@ -32,13 +43,21 @@ Palette Palette::dark()
 {
     Palette p;
     p.isDark = true;
-    p.window = juce::Colour (0xff1e1e1e);
-    p.sidebar = juce::Colour (0xff262628);
-    p.panel = juce::Colour (0xff2a2a2b);
-    p.control = juce::Colour (0xff3a3a3c);
-    p.text = juce::Colour (0xffebebf0);
-    p.secondaryText = juce::Colour (0xff98989d);
-    p.separator = juce::Colour (0xff3d3d40);
+    p.window = juce::Colour (0xff262626);
+    p.toolbar = juce::Colour (0xff323232);
+    p.sidebar = juce::Colour (0xff282828);
+    p.content = juce::Colour (0xff1e1e1e);
+    p.panel = p.content;
+    p.control = juce::Colour (0xff5a5a5a);
+    p.controlBorder = juce::Colours::white.withAlpha (0.08f);
+    p.text = juce::Colours::white.withAlpha (0.847f);
+    p.secondaryText = juce::Colours::white.withAlpha (0.549f);
+    p.tertiaryText = juce::Colours::white.withAlpha (0.247f);
+    p.separator = juce::Colour (0xff464646);
+    p.selection = juce::Colour (0xff0059d1);
+    p.selectionUnfocused = juce::Colour (0xff464646);
+    p.sidebarSelection = juce::Colours::white.withAlpha (0.1f);
+    p.link = juce::Colour (0xff419cff);
     p.accent = Theme::accent();
     p.ink = rgb (0.35f, 0.90f, 0.81f);
     p.onAccent = juce::Colours::white;
@@ -109,6 +128,14 @@ juce::Colour Theme::colour (const juce::Component& component, ThemeColourIds id)
         case accentColourId: return p.accent;
         case inkColourId: return p.ink;
         case onAccentTextColourId: return p.onAccent;
+        case toolbarBackgroundColourId: return p.toolbar;
+        case contentBackgroundColourId: return p.content;
+        case selectionColourId: return p.selection;
+        case selectionUnfocusedColourId: return p.selectionUnfocused;
+        case sidebarSelectionColourId: return p.sidebarSelection;
+        case tertiaryTextColourId: return p.tertiaryText;
+        case controlBorderColourId: return p.controlBorder;
+        case linkColourId: return p.link;
     }
     return p.text;
 }

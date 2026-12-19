@@ -27,14 +27,24 @@ enum ThemeColourIds : int
     separatorColourId,
     accentColourId,
     inkColourId, ///< high-contrast accent for text (chord names)
-    onAccentTextColourId
+    onAccentTextColourId,
+    toolbarBackgroundColourId,     ///< the unified toolbar band above the columns
+    contentBackgroundColourId,     ///< the song list column (controlBackgroundColor)
+    selectionColourId,             ///< focused list selection (system accent blue)
+    selectionUnfocusedColourId,    ///< list selection while the list is not focused
+    sidebarSelectionColourId,      ///< sidebar row selection (neutral tint)
+    tertiaryTextColourId,
+    controlBorderColourId,         ///< rim of bordered controls
+    linkColourId                   ///< link-style buttons ("Reset")
 };
 
-/** One appearance's colours (from Views/Theme.swift and the macOS system colours). */
+/** One appearance's colours: Views/Theme.swift (accent, ink) and the macOS 27
+    semantic colours the SwiftUI views show (measured in the Swift app). */
 struct Palette
 {
     bool isDark = false;
     juce::Colour window, sidebar, panel, control, text, secondaryText, separator, accent, ink, onAccent;
+    juce::Colour toolbar, content, selection, selectionUnfocused, sidebarSelection, tertiaryText, controlBorder, link;
 
     static Palette light();
     static Palette dark();
