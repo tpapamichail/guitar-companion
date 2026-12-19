@@ -1,1 +1,1 @@
-target_sources(gc_core PRIVATE RigSettings.cpp PitchDetector.cpp TakeAlignment.cpp)
+target_sources(gc_core PRIVATE RigSettings.cpp PitchDetector.cpp TakeAlignment.cpp TakeError.cpp TakeRecorder.cpp)
