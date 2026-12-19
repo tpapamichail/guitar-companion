@@ -798,7 +798,53 @@ G9  WP21
   * Owns: `app/core/*/library/**` (except AppPaths), `core/*/support/TextFold.*`, `app/tests/library/**`.
   * Size: ~1.8k lines.
 
-- [ ] **WP3 — Child processes and worker client**
+- [x] **WP3 — Child processes and worker client**
+  * Done (branch `feature/juce-port-wp3`). Namespaces `gc::process` (`ChildProcess`, `ProcessSpec`,
+    `run`, `CancelToken`, `ToolLocator`) and `gc::worker` (`WorkerRequest`, `decodeEvent`,
+    `LineBuffer`, `WorkerLaunch`, `WorkerOptions`, `WorkerLocator`, `WorkerClient`, `SeparationJob`,
+    `WorkerClientError`); `gc::ModelSelection`, `gc::PracticeGoal` (`modeFor`, `presetFor`,
+    `availableGoals`). Red/green per behaviour (protocol 18/19 red, ModelSelection 9/9, ChildProcess
+    13/15, ToolLocator 3/5, WorkerLocator crash-red, WorkerClient 11/15; the few early passes were
+    stubs that trivially satisfied negative checks), full suite
+    `All tests passed (3421 assertions in 205 test cases)`, pytest `169 passed`, swift-compat passed.
+  * Backend/device choice: `WorkerOptions {WorkerBackend auto|mlx|torch, WorkerDevice auto|cpu|cuda}`
+    (`toString`/`parse*` = the `workerBackend`/`workerDevice` settings values) →
+    `WorkerLocator::launch(paths, context, options)` appends `--backend`/`--device` only when not
+    `auto` (a default launch equals the Swift one). "Use CPU" = `{automatic, cpu}`. `WorkerInfo`
+    adds `backend`, `devices`, `startupError`; `device` = hello `device`, else `mlx_device`.
+  * **JUCE × reproc finding:** JUCE's static initialiser raises `RLIMIT_NOFILE` to `RLIM_INFINITY`
+    (macOS, where the hard limit is unlimited); reproc's forked child then refuses to exec
+    (`max_fd > 2^20` → EMFILE, reported with a stale errno as "Invalid argument"). `ChildProcess`
+    caps the soft limit at 65536 before every start. WP4's `keepFileLimitSpawnable` can switch to
+    `ChildProcess`/`process::run`.
+  * Windows: the worker gets `-X utf8` (after `-I`, which ignores `PYTHONUTF8`), otherwise stdin
+    and every non-ASCII request path would decode with the ANSI code page. Windows env per §3 #17
+    (`PATH=<python dir>;%SystemRoot%\System32;%SystemRoot%`, `SYSTEMROOT`/`WINDIR` default
+    `C:\Windows`). Every OS also gets `TORCH_HOME=<Models>/torch`. `LineBuffer` drops a trailing `\r`.
+  * Integration test `WorkerIntegrationTests.cpp` (`[integration][python]`): launches the real
+    worker via `WorkerLocator` (minimal env, `-I`, `--backend torch --device cpu`) and checks
+    hello + the torch catalog + ModelSelection. Interpreter: `GC_TEST_WORKER_PYTHON`, else
+    `worker/.venv`; SKIPs without one (C++ CI jobs). `scripts/test-juce.sh` now runs
+    `uv sync --locked --extra $GC_WORKER_BACKEND` before gc_tests (unless `SKIP_PYTHON=1`) so it
+    runs locally (outside WP3's Owns, minimal change). Other child-process tests use any Python 3
+    (`GC_TEST_PYTHON`, fixed paths, then PATH without the Windows Store alias), via
+    `tests/process/TestPython.h`.
+  * Deviations: blocking API instead of async (`hello()`, `listModels()`, `transcribe()` block the
+    caller; `separate()` returns a `SeparationJob` whose `next()` blocks; callers use a thread pool).
+    Transcription cancellation uses `process::CancelToken` (throws `cancelled` at once and sends
+    `cancel`); an unsupported language/capability throws `WorkerClientError::transcriptionUnavailable`
+    (Swift: `TranscriptionError.unavailable`, owned by WP10). `TranscribedWord` and
+    `transcriptionLanguages()` live in `WorkerProtocol.h` (WP10 can alias them). `cancel(jobID)`
+    does not launch a stopped worker (Swift did, harmlessly). Result stem paths must be absolute
+    (else the event is `unknown`). `stub_worker.py` copied to `app/tests/fixtures/` with the
+    transcription path check by file name. `ModelSelection.cpp` was added to
+    `core/src/domain/CMakeLists.txt` (one line); its tests are in `tests/worker/`.
+    `quickMixChoicesRespectAvailableTracks` was already ported by WP1.
+  * For later WPs: `process::run(spec, input, &token)` collects stdout/stderr without deadlock and
+    terminates on cancel (URLDownloader, FFmpeg); `ProcessSpec::Errors::appendToFile` appends
+    (reproc's own path redirect would overwrite). `ToolLocator::ffmpeg()/ytDlp()` use the fixed
+    per-OS directories. `WorkerLocator::currentContext()` reads `GC_WORKER_PYTHON`, the packaged
+    runtime and `worker-python.txt` next to the executable.
   * Goal: argv-only process wrapper and the full worker client.
   * Inputs: §4.4, §4.6; `Worker/*.swift`, `Support/ToolLocator.swift`, `Domain/ModelSelection.swift`, `Fixtures/stub_worker.py`.
   * Deliverables: `core/process/{ChildProcess,ToolLocator}.*` (reproc++; empty env + explicit
