@@ -998,7 +998,54 @@ G9  WP21
   * Owns: the files above, `app/tests/{export,audio/{VocalLeveler,BackingStabilizer,Waveform}Tests.cpp}`.
   * Size: ~2.2k lines.
 
-- [ ] **WP8 — Studio core: rig DSP, tuner, takes**
+- [x] **WP8 — Studio core: rig DSP, tuner, takes**
+  * Done. API (namespace `gc::studio`): `PitchDetector::detect(samples, count, sr)` →
+    `std::optional<DetectedPitch>`; `TunerReading(frequency, reference)` (`noteName`, `octave`,
+    `nearestStandardString`, `minReference/maxReference` 430/450 + `clampReference`);
+    `TunerStream(sr, window, hop).feed(samples, count)` → `std::vector<Update>` (ring buffer, allocates:
+    run it off the audio thread behind WP9's FIFO). `TakeAlignment{sampleRate, startSample,
+    songTimeAtStart, rate, inputLatencySamples, outputLatencySamples, userCorrectionSeconds}.songStart(firstCaptureSample)`
+    = decision 22 in capture-clock samples. `TakeRecorder(file, sr, fifoFrames = 4 s)`:
+    `append(channels, numChannels, frames, captureSample)` (audio thread: mono mixdown into a
+    `juce::AbstractFifo`, no locks/allocations), writer `std::thread` polls every 10 ms into a float
+    WAV, `finish()` → `RawTake{file, firstCaptureSample, frames, sampleRate, droppedFrames}` or
+    `TakeError(empty)`. `TakeRenderer::render(raw, songStart, rate, semitones, songFrames, songSr, dst)`
+    → `SongRange{start, end}` (Stretcher::processFile(1/rate, −semitones) → mono → windowed-sinc
+    resample with its 100-sample latency removed → place/pad → 24-bit `.<name>.partial` → rename).
+    `TakeError{empty|outsideSong|conversionFailed}` (Swift messages). `RigChain`: `prepare(sr, maxBlock)`,
+    `setSettings` (clamped, lock-free handoff via atomics + version counter, smoothed gains),
+    `process(input, RigBuffers{dry, capture[2], monitor[2]}, frames)` (never locks/allocates; own RBJ
+    biquads instead of `juce::dsp::IIR::Coefficients`, which allocate), `setInsert(RigInsert*)` — the
+    plug-in slot interface for WP9 (`prepare`, in-place stereo `process`, `latencySamples`),
+    `latencySamples()`, `reset()`, `renderOffline(pull, seconds)` test hook. `InputSession` (port of
+    GuitarInputSession) over a `SessionInput` interface (`start/stop/detachCapture/detachTuner`):
+    `beginOpen` → token, `completeOpen(token, prepared)` / `failOpen(token)`, synchronous `open`,
+    `endTake`, `close`.
+    Red/green: every unit was red against stubs first (tuner 6/8 cases failing, alignment 3/3,
+    recorder 4/5, renderer 5/5, rig 13/13 incl. a crash on the stub's empty buffers, input session 5/6);
+    vacuous greens against stubs were only "no pitch" and "stop while waiting" cases. Mutation: without
+    the resampler latency compensation the sample-accuracy test fails by 96 samples. Full suite:
+    `All tests passed (12394 assertions in 300 test cases)`, `swift-compat: all checks passed`;
+    `[studio]` 20× in random order green.
+  * Deviations: `presetTracksEditsAndKeepsInputAndListeningLevel` and `recordingAvailabilityExplainsLoop`
+    were already ported by WP1 (`RigSettingsTests.cpp`, `PracticeSessionStateTests.cpp`); not duplicated.
+    The 75 % / −2 st synthetic-capture test (ROADMAP Phase 4) is new: it measures the onset at half the
+    burst's RMS (0.2) and requires ≤ 3 ms — Signalsmith smears a faint pre-echo ~15 ms ahead of a
+    transient, which the Swift tests' 0.05 RMS threshold picks up (5.7 ms early; the half-amplitude
+    crossing is 0.07 ms from the target). The ported parametrised placement test keeps 0.05 / 20 ms.
+    Extra tests: ±1 cent on the synthetic strings, A4 430/450 references, tuner window too short,
+    output volume vs capture, bass/mid bands, reverb tail, live settings change, clamping, insert slot,
+    recorder FIFO ordering from another thread, appends after finish, renderer 24-bit/partial/replace,
+    second/stale InputSession requests. Rig sound: cubic soft clipper `1.5(u − u³/3)`, `juce::Reverb`
+    (room 0.5, damping 0.5, width 1, gains 1−mix / mix), delay with 6 kHz one-pole on the repeats; the
+    built-in chain is mono up to the reverb. `TakeRenderer` rate/semitones are `double` (Swift `Float`).
+    Swift `onCapture/onDryInput` callbacks became the `RigBuffers` outputs; `GuitarRig.monitoringLatency`
+    / `inputLatency` and device setup stay with WP9.
+  * For WP9: feed `RigChain::process` per device block, pass `capture` to `TakeRecorder::append` with
+    the device sample counter, and `dry` through a FIFO to a `TunerStream` off the audio thread. Swap
+    inserts so the old one outlives the block that last used it. `TakeAlignment.outputLatencySamples`
+    must include the player's stretcher latency. For WP17: `StudioController` combines InputSession,
+    TakeAlignment (latencyNudgeMS/1000 as the user correction) and TakeRenderer like StudioModel.
   * Goal: everything for the guitar studio that needs no device or plug-in.
   * Inputs: `Studio/{GuitarRig(DSP),PitchDetector,Takes,GuitarInputSession}.swift`, decisions 21–23, WP4 Stretcher.
     Alignment math is a pure function here; WP5b's `songTime(atSample:)` and WP9's AudioHost use it.
