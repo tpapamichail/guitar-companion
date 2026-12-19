@@ -16,8 +16,17 @@ using Platform = AppPaths::Platform;
 
 namespace
 {
-const juce::File root = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("gc-root");
-const AppPaths paths (root);
+// Built on first use, not during static initialisation.
+const juce::File& testRoot()
+{
+    static const juce::File file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("gc-root");
+    return file;
+}
+const AppPaths& testPaths()
+{
+    static const AppPaths value (testRoot());
+    return value;
+}
 
 std::string path (const juce::File& file) { return file.getFullPathName().toStdString(); }
 
@@ -65,48 +74,48 @@ struct BundledRuntime
 
 TEST_CASE ("WorkerLocator: the environment override wins", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/env/python") }, { "HOME", "/Users/x" } }, fakePath ("/plist/python")));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/env/python") }, { "HOME", "/Users/x" } }, fakePath ("/plist/python")));
     REQUIRE (launch.has_value());
     CHECK (path (launch->executable) == fakePath ("/env/python"));
 }
 
 TEST_CASE ("WorkerLocator: falls back to the development sidecar", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({}, fakePath ("/plist/python")));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({}, fakePath ("/plist/python")));
     REQUIRE (launch.has_value());
     CHECK (path (launch->executable) == fakePath ("/plist/python"));
 }
 
 TEST_CASE ("WorkerLocator: nothing when unconfigured", "[worker][locator]")
 {
-    CHECK (WorkerLocator::launch (paths, context ({})) == std::nullopt);
-    CHECK (WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", "" } }, std::string {})) == std::nullopt);
+    CHECK (WorkerLocator::launch (testPaths(), context ({})) == std::nullopt);
+    CHECK (WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", "" } }, std::string {})) == std::nullopt);
     // A relative interpreter would be resolved against the working directory.
-    CHECK (WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", "python3" } })) == std::nullopt);
+    CHECK (WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", "python3" } })) == std::nullopt);
 }
 
 TEST_CASE ("WorkerLocator: launches the isolated module with the model directory", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }), {});
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }), {});
     REQUIRE (launch.has_value());
 #if JUCE_WINDOWS
     // UTF-8 mode: `-I` ignores PYTHONUTF8, and stdin must decode non-ASCII paths.
-    CHECK (launch->arguments == std::vector<std::string> { "-I", "-X", "utf8", "-m", "gc_worker", "--model-dir", path (root.getChildFile ("Models")) });
+    CHECK (launch->arguments == std::vector<std::string> { "-I", "-X", "utf8", "-m", "gc_worker", "--model-dir", path (testRoot().getChildFile ("Models")) });
 #else
-    CHECK (launch->arguments == std::vector<std::string> { "-I", "-m", "gc_worker", "--model-dir", path (root.getChildFile ("Models")) });
+    CHECK (launch->arguments == std::vector<std::string> { "-I", "-m", "gc_worker", "--model-dir", path (testRoot().getChildFile ("Models")) });
 #endif
-    CHECK (launch->stderrLog == root.getChildFile ("Logs").getChildFile ("worker.log"));
+    CHECK (launch->stderrLog == testRoot().getChildFile ("Logs").getChildFile ("worker.log"));
 }
 
 TEST_CASE ("WorkerLocator: backend and device choices become flags", "[worker][locator]")
 {
     const auto env = context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }, std::nullopt, std::nullopt, Platform::linuxOS);
-    const auto models = path (root.getChildFile ("Models"));
+    const auto models = path (testRoot().getChildFile ("Models"));
     using Args = std::vector<std::string>;
-    CHECK (WorkerLocator::launch (paths, env, { WorkerBackend::torch, WorkerDevice::cpu })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--backend", "torch", "--device", "cpu" });
-    CHECK (WorkerLocator::launch (paths, env, { WorkerBackend::automatic, WorkerDevice::cpu })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--device", "cpu" });
-    CHECK (WorkerLocator::launch (paths, env, { WorkerBackend::mlx, WorkerDevice::automatic })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--backend", "mlx" });
-    CHECK (WorkerLocator::launch (paths, env, { WorkerBackend::torch, WorkerDevice::cuda })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--backend", "torch", "--device", "cuda" });
+    CHECK (WorkerLocator::launch (testPaths(), env, { WorkerBackend::torch, WorkerDevice::cpu })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--backend", "torch", "--device", "cpu" });
+    CHECK (WorkerLocator::launch (testPaths(), env, { WorkerBackend::automatic, WorkerDevice::cpu })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--device", "cpu" });
+    CHECK (WorkerLocator::launch (testPaths(), env, { WorkerBackend::mlx, WorkerDevice::automatic })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--backend", "mlx" });
+    CHECK (WorkerLocator::launch (testPaths(), env, { WorkerBackend::torch, WorkerDevice::cuda })->arguments == Args { "-I", "-m", "gc_worker", "--model-dir", models, "--backend", "torch", "--device", "cuda" });
 }
 
 TEST_CASE ("WorkerLocator: backend and device names round-trip", "[worker][locator]")
@@ -124,27 +133,27 @@ TEST_CASE ("WorkerLocator: backend and device names round-trip", "[worker][locat
 
 TEST_CASE ("WorkerLocator: the environment is minimal and private", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/p") }, { "HOME", "/Users/x" }, { "SECRET_TOKEN", "s" } }, std::nullopt, std::nullopt, Platform::macOS));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/p") }, { "HOME", "/Users/x" }, { "SECRET_TOKEN", "s" } }, std::nullopt, std::nullopt, Platform::macOS));
     REQUIRE (launch.has_value());
     REQUIRE (launch->environment.has_value());
     const auto& env = *launch->environment;
     CHECK (env.count ("SECRET_TOKEN") == 0);
     // Libraries in the worker write caches under $HOME; keep them inside the app's folder.
-    CHECK (env.at ("HOME") == path (root.getChildFile ("WorkerHome")));
+    CHECK (env.at ("HOME") == path (testRoot().getChildFile ("WorkerHome")));
     CHECK (env.at ("HF_HUB_DISABLE_TELEMETRY") == "1");
     CHECK (env.at ("PATH").find ("/opt/homebrew/bin") != std::string::npos); // ffmpeg for the separator
     CHECK (*launch->environment == std::map<std::string, std::string> {
                                        { "PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" },
-                                       { "HOME", path (root.getChildFile ("WorkerHome")) },
+                                       { "HOME", path (testRoot().getChildFile ("WorkerHome")) },
                                        { "HF_HUB_DISABLE_TELEMETRY", "1" },
                                        { "DO_NOT_TRACK", "1" },
                                        { "PYTHONUNBUFFERED", "1" },
-                                       { "TORCH_HOME", path (root.getChildFile ("Models").getChildFile ("torch")) } });
+                                       { "TORCH_HOME", path (testRoot().getChildFile ("Models").getChildFile ("torch")) } });
 }
 
 TEST_CASE ("WorkerLocator: Linux uses the system PATH only", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/p") }, { "PATH", "/home/x/bin" } }, std::nullopt, std::nullopt, Platform::linuxOS));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/p") }, { "PATH", "/home/x/bin" } }, std::nullopt, std::nullopt, Platform::linuxOS));
     REQUIRE (launch.has_value());
     CHECK (launch->environment->at ("PATH") == "/usr/local/bin:/usr/bin:/bin");
     CHECK (launch->environment->count ("USERPROFILE") == 0);
@@ -154,11 +163,11 @@ TEST_CASE ("WorkerLocator: Linux uses the system PATH only", "[worker][locator]"
 TEST_CASE ("WorkerLocator: Windows keeps the system variables Python and CUDA need", "[worker][locator]")
 {
     const auto python = fakePath ("/rt/worker/python/python.exe");
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", python }, { "SystemRoot", "C:\\Windows" }, { "windir", "C:\\Windows" },
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", python }, { "SystemRoot", "C:\\Windows" }, { "windir", "C:\\Windows" },
                                                                  { "PATH", "C:\\evil" }, { "APPDATA", "C:\\Users\\x\\AppData\\Roaming" }, { "SECRET_TOKEN", "s" } },
                                                                std::nullopt, std::nullopt, Platform::windows));
     REQUIRE (launch.has_value());
-    const auto home = path (root.getChildFile ("WorkerHome"));
+    const auto home = path (testRoot().getChildFile ("WorkerHome"));
     const auto pythonDir = path (juce::File (python).getParentDirectory());
     CHECK (*launch->environment == std::map<std::string, std::string> {
                                        { "PATH", pythonDir + ";C:\\Windows\\System32;C:\\Windows" },
@@ -171,7 +180,7 @@ TEST_CASE ("WorkerLocator: Windows keeps the system variables Python and CUDA ne
                                        { "HF_HUB_DISABLE_TELEMETRY", "1" },
                                        { "DO_NOT_TRACK", "1" },
                                        { "PYTHONUNBUFFERED", "1" },
-                                       { "TORCH_HOME", path (root.getChildFile ("Models").getChildFile ("torch")) } });
+                                       { "TORCH_HOME", path (testRoot().getChildFile ("Models").getChildFile ("torch")) } });
     CHECK (launch->arguments.front() == "-I");
     CHECK (launch->arguments[1] == "-X");
     CHECK (launch->arguments[2] == "utf8");
@@ -179,7 +188,7 @@ TEST_CASE ("WorkerLocator: Windows keeps the system variables Python and CUDA ne
 
 TEST_CASE ("WorkerLocator: Windows without SystemRoot falls back to C:\\Windows", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }, std::nullopt, std::nullopt, Platform::windows));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }, std::nullopt, std::nullopt, Platform::windows));
     REQUIRE (launch.has_value());
     CHECK (launch->environment->at ("SYSTEMROOT") == "C:\\Windows");
     CHECK (launch->environment->at ("WINDIR") == "C:\\Windows");
@@ -195,7 +204,7 @@ TEST_CASE ("WorkerLocator: embedded runtime paths per OS", "[worker][locator]")
 TEST_CASE ("WorkerLocator: prefers the embedded runtime over the development path", "[worker][locator]")
 {
     const BundledRuntime runtime;
-    const auto launch = WorkerLocator::launch (paths, context ({}, fakePath ("/plist/python"), runtime.dir));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({}, fakePath ("/plist/python"), runtime.dir));
     REQUIRE (launch.has_value());
     CHECK (launch->executable == runtime.python);
     REQUIRE (launch->arguments.size() >= 2);
@@ -206,7 +215,7 @@ TEST_CASE ("WorkerLocator: prefers the embedded runtime over the development pat
 TEST_CASE ("WorkerLocator: the environment override still wins over the embedded runtime", "[worker][locator]")
 {
     const BundledRuntime runtime;
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/env/python") } }, std::nullopt, runtime.dir));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/env/python") } }, std::nullopt, runtime.dir));
     REQUIRE (launch.has_value());
     CHECK (path (launch->executable) == fakePath ("/env/python"));
     CHECK (launch->arguments[1] != "-B");
@@ -216,7 +225,7 @@ TEST_CASE ("WorkerLocator: ignores a missing embedded runtime", "[worker][locato
 {
     const auto empty = juce::File::createTempFile ("gc-runtime");
     REQUIRE (empty.createDirectory());
-    const auto launch = WorkerLocator::launch (paths, context ({}, fakePath ("/plist/python"), empty));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({}, fakePath ("/plist/python"), empty));
     empty.deleteRecursively();
     REQUIRE (launch.has_value());
     CHECK (path (launch->executable) == fakePath ("/plist/python"));
@@ -224,7 +233,7 @@ TEST_CASE ("WorkerLocator: ignores a missing embedded runtime", "[worker][locato
 
 TEST_CASE ("WorkerLocator: the launch becomes a process spec with stderr in the log", "[worker][locator]")
 {
-    const auto launch = WorkerLocator::launch (paths, context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }));
+    const auto launch = WorkerLocator::launch (testPaths(), context ({ { "GC_WORKER_PYTHON", fakePath ("/p") } }));
     REQUIRE (launch.has_value());
     const auto spec = launch->processSpec();
     CHECK (spec.executable == launch->executable);
@@ -233,7 +242,7 @@ TEST_CASE ("WorkerLocator: the launch becomes a process spec with stderr in the 
     CHECK (spec.standardInput == gc::process::ProcessSpec::Input::pipe);
     CHECK (spec.standardOutput == gc::process::ProcessSpec::Output::pipe);
     CHECK (spec.standardError == gc::process::ProcessSpec::Errors::appendToFile);
-    CHECK (spec.errorLog == root.getChildFile ("Logs").getChildFile ("worker.log"));
+    CHECK (spec.errorLog == testRoot().getChildFile ("Logs").getChildFile ("worker.log"));
 
     WorkerLaunch quiet { launch->executable, {}, std::nullopt, std::nullopt };
     CHECK (quiet.processSpec().standardError == gc::process::ProcessSpec::Errors::discard);
