@@ -90,6 +90,7 @@ void RootComponent::appControllerChanged()
     updateTransport();
     updateSheet();
     updateAlert();
+    updateWindowTitle();
     if (focus != app.focusMode())
     {
         focus = app.focusMode();
@@ -97,6 +98,25 @@ void RootComponent::appControllerChanged()
         list.setVisible (! focus);
     }
     resized();
+}
+
+void RootComponent::updateWindowTitle()
+{
+    auto* window = findParentComponentOfClass<juce::DocumentWindow>();
+    if (window == nullptr)
+        return;
+    if (appTitle.isEmpty())
+        appTitle = window->getName();
+    juce::String title = appTitle;
+    if (! app.showStatistics())
+        if (const auto song = app.selectedSong())
+        {
+            title = juce::String::fromUTF8 (song->title.c_str());
+            if (! song->artist.empty())
+                title << juce::String::fromUTF8 (" — ") << juce::String::fromUTF8 (song->artist.c_str());
+        }
+    if (window->getName() != title)
+        window->setName (title);
 }
 
 void RootComponent::selectionChanged()

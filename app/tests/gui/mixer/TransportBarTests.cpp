@@ -259,3 +259,14 @@ TEST_CASE ("TransportBar: Input on renders with the microphone", "[gui][transpor
     }
     f.app().setStudio (nullptr);
 }
+
+TEST_CASE ("TransportBar: the speed badge explains itself", "[gui][transport]")
+{
+    English english;
+    LoadedSongFixture f;
+    gc::gui::TransportBar bar (f.app());
+    bar.setSize (900, gc::gui::TransportBar::preferredHeight);
+    // Swift: .help("Playback speed") on the badge at the right end.
+    CHECK (bar.tooltipAt ({ bar.getWidth() - 25, bar.getHeight() / 2 }) == "Playback speed");
+    CHECK (bar.tooltipAt ({ 5, 5 }).isEmpty());
+}

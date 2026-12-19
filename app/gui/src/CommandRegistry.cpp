@@ -154,7 +154,8 @@ bool CommandRegistry::keyPressed (const juce::KeyPress& key, juce::Component* or
     // While typing only command-key shortcuts act (like menu key equivalents);
     // plain keys belong to the text.
     const auto typing = isInsideTextEditor (origin) || isInsideTextEditor (juce::Component::getCurrentlyFocusedComponent());
-    if (typing && ! key.getModifiers().isCommandDown())
+    // Swift PlaybackShortcuts also stand aside while a sheet is attached.
+    if ((typing || handler.commandState().sheetPresented) && ! key.getModifiers().isCommandDown())
         return false;
 
     if (isPlainSpace (key))

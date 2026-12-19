@@ -111,7 +111,7 @@ SettingsComponent::SettingsComponent (SettingsContext settingsContext, gc::Local
     modelsFolder.setComponentID ("modelsFolder");
     modelsFolder.onClick = [this] {
         if (context.app != nullptr)
-            reveal (context.app->paths().models());
+            openFolder (context.app->paths().models());
     };
 
     // GPU support
@@ -138,7 +138,7 @@ SettingsComponent::SettingsComponent (SettingsContext settingsContext, gc::Local
     libraryFolder.setComponentID ("libraryFolder");
     libraryFolder.onClick = [this] {
         if (context.app != nullptr)
-            reveal (context.app->paths().root());
+            openFolder (context.app->paths().root());
     };
     workerLogButton.setComponentID ("workerLog");
     workerLogButton.onClick = [this] {
@@ -200,6 +200,14 @@ juce::Label& SettingsComponent::addLabel (juce::Label& label, const juce::String
     label.getProperties().set ("secondary", secondary);
     addChildComponent (label);
     return label;
+}
+
+void SettingsComponent::openFolder (const juce::File& folder)
+{
+    if (context.open)
+        context.open (folder);
+    else
+        folder.startAsProcess();
 }
 
 void SettingsComponent::reveal (const juce::File& file)

@@ -266,4 +266,8 @@ void TransportBar::appControllerChanged() { refresh(); }
 void TransportBar::languageChanged() { refresh(); }
 
 void TransportBar::timerCallback() { tick(); }
+juce::String TransportBar::tooltipAt (juce::Point<int> position) const
+{
+    return rateArea.expanded (4, 0).contains (position) ? gc::tr ("Playback speed") : juce::String();
+}
 } // namespace gc::gui

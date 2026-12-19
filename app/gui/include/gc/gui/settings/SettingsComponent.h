@@ -27,6 +27,8 @@ struct SettingsContext
     std::function<void (const juce::File&)> reveal;
     /** "Install GPU support" (Windows/Linux packages); nullptr hides it. */
     app::GpuSupport* gpu = nullptr;
+    /** Opens a folder in the file browser (default juce::File::startAsProcess). */
+    std::function<void (const juce::File&)> open;
 };
 
 /** Port of the Swift SettingsView (a grouped form): app language and
@@ -72,6 +74,7 @@ private:
     int layout (bool apply);
     static int wrappedLineCount (const juce::Label& label, int maxWidth);
     void reveal (const juce::File& file);
+    void openFolder (const juce::File& folder);
     void refreshGpu();
     void startGpuInstall();
 

@@ -444,3 +444,27 @@ TEST_CASE ("The detail header toggles favourite and focus mode", "[gui][detail]"
     detail.performOption (1); // Edit Info…
     CHECK (fixture.app().editingInfoID() == std::optional<Uuid> (song.id));
 }
+
+TEST_CASE ("The detail header has the Guitar button of the Swift toolbar", "[gui][detail]")
+{
+    SharedLanguage english ("en");
+    AppFixture fixture;
+    const auto song = fixture.addSeparatedSong();
+    fixture.app().selectSong (song.id);
+    FakeDialogs dialogs;
+    gui::ViewSlots slots;
+    gui::SongDetail detail (fixture.app(), dialogs, slots, song.id);
+    detail.setSize (900, 600);
+
+    auto* guitar = findChild<juce::Button> (detail, "detail.guitar");
+    REQUIRE (guitar != nullptr);
+    CHECK (guitar->isVisible());
+    CHECK (guitar->getWidth() >= 60);
+    CHECK (guitar->getButtonText() == "Guitar");
+    CHECK (guitar->getTooltip() == "Guitar input, tuner and effects");
+    auto* favorite = findChild<juce::Button> (detail, "detail.favorite");
+    REQUIRE (favorite != nullptr);
+    CHECK_FALSE (guitar->getBounds().intersects (favorite->getBounds()));
+    guitar->onClick();
+    CHECK (fixture.app().showGuitarPanel());
+}
