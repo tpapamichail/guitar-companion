@@ -32,7 +32,7 @@ TEST_CASE ("Focus metrics grow the practice views like the Swift app", "[gui][fo
 
 TEST_CASE ("The focus toggle is offered for the loaded song and while focus mode is on", "[gui][focus]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const auto other = f.addSong ("Other");
     CHECK (showsFocusToggle (f.app(), f.song.id));
@@ -43,7 +43,7 @@ TEST_CASE ("The focus toggle is offered for the loaded song and while focus mode
 
 TEST_CASE ("The focus button toggles focus mode and relabels", "[gui][focus]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const auto other = f.addSong ("Other");
     FocusModeButton button (f.app(), f.song.id);
@@ -62,7 +62,7 @@ TEST_CASE ("The focus button toggles focus mode and relabels", "[gui][focus]")
     CHECK (hidden.isVisible()); // focus mode is on
 
     {
-        LanguageScope greek ("el");
+        ScopedLanguage greek ("el");
         CHECK (button.getButtonText() == juce::String::fromUTF8 ("Εμφάνιση βιβλιοθήκης"));
     }
     button.clicked();

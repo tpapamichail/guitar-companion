@@ -9,6 +9,7 @@
 #include "gc/gui/mixer/TransportBar.h"
 #include "gc/gui/practice/PracticeView.h"
 #include "gc/gui/practice/SavedLoops.h"
+#include "support/ScopedLanguage.h"
 
 using namespace gc;
 using namespace gc::test;
@@ -73,13 +74,6 @@ void prepare (LoadedSongFixture& f)
     f.app().seek (2.4);
 }
 
-/** Switches the shared language for a scope (restored even when a check fails). */
-struct LanguageScope
-{
-    explicit LanguageScope (const juce::String& code) { gc::Localization::shared().setLanguage (code); }
-    ~LanguageScope() { gc::Localization::shared().setLanguage ("en"); }
-};
-
 void render (juce::Component& component, gc::gui::ThemeController& theme, const juce::String& name)
 {
     const auto files = gc::gui::writeThemedSnapshots (component, theme, snapshotDirectory(), name);
@@ -96,7 +90,6 @@ void render (juce::Component& component, gc::gui::ThemeController& theme, const 
 TEST_CASE ("Practice view, mixer and transport render in light and dark, English and Greek", "[gui][snapshot][practice]")
 {
     gc::gui::ThemeController theme ([] { return false; });
-    gc::gui::loadBundledTranslations (gc::Localization::shared());
     LoadedSongFixture f ({ StemKind::vocals, StemKind::drums, StemKind::bass, StemKind::guitar, StemKind::piano, StemKind::other },
                          8, snapshotAnalysis(), true);
     prepare (f);
@@ -111,7 +104,7 @@ TEST_CASE ("Practice view, mixer and transport render in light and dark, English
     CHECK (panel == gc::gui::Palette::light().panel);
 
     {
-        const LanguageScope greek ("el");
+        const gc::test::ScopedLanguage greek ("el");
         column.setSize (930, column.heightFor (930));
         column.resized();
         render (column, theme, "wp15-practice-el");

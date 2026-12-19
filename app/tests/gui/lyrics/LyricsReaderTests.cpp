@@ -11,7 +11,7 @@ using namespace gc::test;
 
 TEST_CASE ("Lyrics reader highlights the sounding line", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const Lyrics lyrics (fixtureLyrics());
     LyricsReader reader (f.app(), lyrics.lines(), lyrics.isSynced(), false);
@@ -28,7 +28,7 @@ TEST_CASE ("Lyrics reader highlights the sounding line", "[gui][lyrics]")
 
 TEST_CASE ("Clicking a timed line seeks there and clears a loop that does not contain it", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const Lyrics lyrics (fixtureLyrics());
     LyricsReader reader (f.app(), lyrics.lines(), true, false);
@@ -50,7 +50,7 @@ TEST_CASE ("Clicking a timed line seeks there and clears a loop that does not co
 
 TEST_CASE ("Untimed lines and lines past the end cannot be clicked", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f (true, 12);
     const Lyrics lyrics (fixtureLyrics());
     LyricsReader timed (f.app(), lyrics.lines(), true, false);
@@ -68,7 +68,7 @@ TEST_CASE ("Untimed lines and lines past the end cannot be clicked", "[gui][lyri
 
 TEST_CASE ("The reader's hint and auto-scroll toggle depend on sync and songbook mode", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const Lyrics lyrics (fixtureLyrics());
     LyricsReader reader (f.app(), lyrics.lines(), true, false);
@@ -84,7 +84,7 @@ TEST_CASE ("The reader's hint and auto-scroll toggle depend on sync and songbook
 
 TEST_CASE ("Auto-scroll keeps the active line in view, and stops when switched off", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     std::string text;
     for (int i = 0; i < 22; ++i)
@@ -117,7 +117,7 @@ TEST_CASE ("Auto-scroll keeps the active line in view, and stops when switched o
 
 TEST_CASE ("Songbook rows place the chords above their words", "[gui][lyrics]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     const Lyrics lyrics (fixtureLyrics());
     const auto rows = lyrics.songbook (f.app().analysis()->chords, f.app().engine().duration(), 0);

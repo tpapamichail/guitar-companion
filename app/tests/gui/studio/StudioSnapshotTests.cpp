@@ -9,6 +9,7 @@
 #include "gc/gui/Snapshot.h"
 #include "gc/gui/settings/SettingsComponent.h"
 #include "hosting/TestAudioDevice.h"
+#include "support/ScopedLanguage.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/GuitarPanel.h"
 #include "gc/gui/studio/StudioWindows.h"
@@ -33,18 +34,6 @@ void snapshot (juce::Component& component, gc::gui::ThemeController& theme, cons
     }
 }
 
-struct Language
-{
-    juce::String previous = gc::Localization::shared().language();
-    explicit Language (const juce::String& code)
-    {
-        auto& strings = gc::Localization::shared();
-        if (! strings.hasTranslations ("el"))
-            gc::gui::loadBundledTranslations (strings);
-        strings.setLanguage (code);
-    }
-    ~Language() { gc::Localization::shared().setLanguage (previous); }
-};
 } // namespace
 
 TEST_CASE ("Snapshots: the guitar window", "[gui][studio][snapshot]")
@@ -52,7 +41,7 @@ TEST_CASE ("Snapshots: the guitar window", "[gui][studio][snapshot]")
     gc::gui::ThemeController theme ([] { return false; });
     for (const auto* language : { "en", "el" })
     {
-        Language scoped (language);
+        gc::test::ScopedLanguage scoped (language);
         gc::test::StudioFixture f;
         f.audio.scanResult = { { { "VST3", "gain" }, "GC Test Gain", "Guitar Companion" } };
         gc::gui::GuitarPanel panel (*f.studio);
@@ -83,7 +72,7 @@ TEST_CASE ("Snapshots: the takes card", "[gui][studio][snapshot]")
     gc::gui::ThemeController theme ([] { return false; });
     for (const auto* language : { "en", "el" })
     {
-        Language scoped (language);
+        gc::test::ScopedLanguage scoped (language);
         gc::test::StudioFixture f;
         const auto song = f.loadedSong();
         gc::gui::TakesView view (f.app(), *f.studio, song.id);
@@ -114,7 +103,7 @@ TEST_CASE ("Snapshots: the takes card", "[gui][studio][snapshot]")
 TEST_CASE ("Snapshots: the guitar window scrolls its panel", "[gui][studio][snapshot]")
 {
     gc::gui::ThemeController theme ([] { return false; });
-    Language scoped ("en");
+    gc::test::ScopedLanguage scoped ("en");
     gc::test::StudioFixture f;
     gc::gui::GuitarWindow window (*f.studio, [] {});
     auto& content = window.content();
@@ -133,7 +122,7 @@ TEST_CASE ("Snapshots: the settings window", "[gui][settings][snapshot]")
         gc::persist::SettingsStore store { f.root.child ("settings.json") };
         gc::persist::LanguageSettings language { store, gc::Localization::shared(), "en" };
         gc::persist::AppearanceSettings appearance { store, [] (auto) {} };
-        Language scoped (code);
+        gc::test::ScopedLanguage scoped (code);
         gc::hosting::AudioHost host { f.engine, gc::test::manualDeviceTypes() };
         REQUIRE (host.open().isEmpty());
         f.worker->catalog[2].isInstalled = false;

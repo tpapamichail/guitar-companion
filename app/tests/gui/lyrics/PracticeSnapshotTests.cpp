@@ -67,7 +67,7 @@ TEST_CASE ("WP16 snapshots: chord guide, lyrics and songbook", "[gui][snapshot][
     ThemeController theme ([] { return false; });
     for (const juce::String language : { "en", "el" })
     {
-        LanguageScope scope (language);
+        ScopedLanguage scope (language);
         PracticeFixture f;
         PracticeDisplay display (f.app());
         display.presentEditor = [] (bool) {};
@@ -114,7 +114,7 @@ TEST_CASE ("WP16 snapshots: lyrics prompt and editor", "[gui][snapshot][lyrics]"
     ThemeController theme ([] { return false; });
     for (const juce::String language : { "en", "el" })
     {
-        LanguageScope scope (language);
+        ScopedLanguage scope (language);
         PracticeFixture f (false);
         PracticeDisplay display (f.app());
         display.presentEditor = [] (bool) {};
@@ -152,7 +152,7 @@ TEST_CASE ("WP16 snapshots: practice statistics", "[gui][snapshot][statistics]")
     ThemeController theme ([] { return false; });
     for (const juce::String language : { "en", "el" })
     {
-        LanguageScope scope (language);
+        ScopedLanguage scope (language);
         PracticeFixture f;
         f.recordSessions();
         const auto other = f.addSong ("Blues in A (slow practice version with a long title)");

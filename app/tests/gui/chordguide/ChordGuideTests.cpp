@@ -25,7 +25,7 @@ ChordGuide cue()
 
 TEST_CASE ("Chord guide model: names, titles, countdown and the onset flash", "[gui][chordguide]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     const auto m = ChordGuideViewModel::make (cue(), true, "en");
     CHECK (m.current.title == "Now");
     CHECK (m.current.name == juce::String::fromUTF8 ("≈C"));
@@ -46,7 +46,7 @@ TEST_CASE ("Chord guide model: names, titles, countdown and the onset flash", "[
 
 TEST_CASE ("Chord guide model: count-in, rests and no countdown", "[gui][chordguide]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     ChordGuide c;
     c.isCountingIn = true;
     const auto m = ChordGuideViewModel::make (c, true, "en");
@@ -61,7 +61,7 @@ TEST_CASE ("Chord guide model: count-in, rests and no countdown", "[gui][chordgu
 
 TEST_CASE ("Chord guide model: Greek shows the solfège reading and a decimal comma", "[gui][chordguide]")
 {
-    LanguageScope greek ("el");
+    ScopedLanguage greek ("el");
     const auto m = ChordGuideViewModel::make (cue(), true, "el");
     CHECK (m.current.title == juce::String::fromUTF8 ("Τώρα"));
     REQUIRE (m.current.reading.has_value());
@@ -86,7 +86,7 @@ TEST_CASE ("Chord guide layout: large in focus mode when it fits, stacked when n
 
 TEST_CASE ("Chord guide follows the playhead, the transposition and focus mode", "[gui][chordguide]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     PracticeFixture f;
     ChordGuideView view (f.app());
     view.setSize (900, view.preferredHeight (900));
@@ -117,7 +117,7 @@ TEST_CASE ("Chord guide follows the playhead, the transposition and focus mode",
 
 TEST_CASE ("Chord guide without an analysis shows no diagrams", "[gui][chordguide]")
 {
-    LanguageScope english ("en");
+    ScopedLanguage english ("en");
     AppFixture f;
     ChordGuideView view (f.app());
     view.setSize (900, view.preferredHeight (900));

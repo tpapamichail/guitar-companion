@@ -53,7 +53,9 @@ public:
         rename.onClick = [this] {
             list.editing = loop.id;
             list.refresh();
-            name.grabKeyboardFocus();
+            // Only a component on screen can take the focus (JUCE asserts otherwise).
+            if (name.isShowing())
+                name.grabKeyboardFocus();
         };
         remove.onClick = [this] {
             if (const auto song = list.currentSong())

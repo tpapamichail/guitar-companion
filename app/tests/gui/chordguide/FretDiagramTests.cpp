@@ -146,7 +146,7 @@ TEST_CASE ("FretDiagram renders the barre, finger colours and an empty muted str
 
 TEST_CASE ("FretDiagram describes the frets for accessibility", "[gui][chordguide]")
 {
-    gc::test::LanguageScope english ("en");
+    gc::test::ScopedLanguage english ("en");
     CHECK (gc::gui::FretDiagram::fretsDescription (openC()) == "muted, 3, 2, 0, 1, 0");
     gc::gui::FretDiagram diagram;
     diagram.setShape (openC());
