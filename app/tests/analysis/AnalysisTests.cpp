@@ -6,6 +6,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "AnalysisSignals.h"
+#include "persist/GoldenFiles.h"
 #include "support/AudioTestSupport.h"
 
 #include "gc/analysis/AudioAnalyzer.h"
@@ -15,9 +16,13 @@
 #include "gc/analysis/SpectralFrames.h"
 #include "gc/analysis/TempoEstimator.h"
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <tuple>
 #include <string>
 #include <vector>
 
@@ -227,4 +232,150 @@ TEST_CASE ("AudioAnalyzer: analyses stem files", "[analysis][analyzer]")
     REQUIRE (result.key().has_value());
     CHECK ((result.key()->tonic == 9 || result.key()->tonic == 0)); // A minor / C major share the notes
     CHECK ((result.stemsFolder == "stems/x" && result.version == gc::SongAnalysis::currentVersion));
+}
+
+namespace
+{
+/** Largest deviation from the Swift estimators seen per quantity (golden test). */
+struct Deviation
+{
+    double time = 0, bpm = 0, confidence = 0;
+};
+
+void compareTempo (const nlohmann::json& row, double bpm, double confidence, double firstBeat,
+                   const std::optional<std::vector<double>>& beats, Deviation& worst)
+{
+    worst.bpm = std::max (worst.bpm, std::abs (bpm - row.at ("bpm").get<double>()));
+    worst.confidence = std::max (worst.confidence, std::abs (confidence - row.at ("confidence").get<double>()));
+    worst.time = std::max (worst.time, std::abs (firstBeat - row.at ("firstBeat").get<double>()));
+    REQUIRE (beats.has_value() == row.contains ("beats"));
+    if (! beats)
+        return;
+    const auto expected = row.at ("beats").get<std::vector<double>>();
+    REQUIRE (beats->size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i)
+        worst.time = std::max (worst.time, std::abs ((*beats)[i] - expected[i]));
+}
+
+void compareChords (const nlohmann::json& row, const std::vector<float>& signal, const std::optional<std::vector<double>>& beats,
+                    Deviation& worst)
+{
+    const auto key = gc::KeyEstimator::estimate (signal, analysisRate);
+    CHECK (key.key.tonic == row.at ("key").at ("tonic").get<int>());
+    CHECK (key.key.isMinor == row.at ("key").at ("isMinor").get<bool>());
+    worst.confidence = std::max (worst.confidence, std::abs (key.confidence - row.at ("key").at ("confidence").get<double>()));
+    const auto segments = gc::ChordEstimator::estimate (signal, analysisRate, beats);
+    const auto& expected = row.at ("chords");
+    REQUIRE (segments.size() == expected.size());
+    for (size_t i = 0; i < segments.size(); ++i)
+    {
+        const auto& e = expected[i];
+        CHECK (names ({ segments[i] }).front() == (e.contains ("chord") ? std::optional (e.at ("chord").get<std::string>()) : std::nullopt));
+        worst.time = std::max ({ worst.time, std::abs (segments[i].start - e.at ("start").get<double>()),
+                                 std::abs (segments[i].end - e.at ("end").get<double>()) });
+        worst.confidence = std::max (worst.confidence, std::abs (segments[i].confidence - e.at ("confidence").get<double>()));
+    }
+}
+} // namespace
+
+TEST_CASE ("Analysis estimates match the Swift app's on synthetic signals", "[analysis][golden]")
+{
+    // golden/analysis-estimates.json is written by app/tools/swift-compat (run.sh generate)
+    // from the same signal formulas with the Swift (Accelerate) estimators.
+    const auto rows = nlohmann::json::parse (gc::test::readGolden ("analysis-estimates.json"));
+    const auto row = [&rows] (const std::string& name)
+    {
+        for (const auto& r : rows)
+            if (r.at ("name") == name)
+                return r;
+        FAIL ("no golden row " << name);
+        return nlohmann::json();
+    };
+    Deviation worst;
+
+    for (const auto& [name, bpm, firstBeat] : { std::tuple { "click-120", 120.0, 0.25 }, std::tuple { "click-75", 75.0, 0.0 } })
+    {
+        INFO (name);
+        const auto tempo = gc::TempoEstimator::estimate (gc::test::clickTrack (bpm, firstBeat, 20), analysisRate);
+        compareTempo (row (name), tempo.bpm, tempo.confidence, tempo.firstBeat, tempo.beats, worst);
+    }
+    {
+        std::vector<double> beats { 0.2 };
+        for (int i = 0; i < 48; ++i)
+            beats.push_back (beats.back() + (i < 16 ? 0.5 : (i < 32 ? 0.42 : 0.56)));
+        std::vector<float> samples (static_cast<size_t> ((beats.back() + 0.2) * analysisRate), 0.0f);
+        for (size_t i = 0; i < beats.size(); ++i)
+        {
+            const auto start = static_cast<size_t> (std::llround (beats[i] * analysisRate));
+            const float level = i % 4 == 0 ? 0.9f : 0.6f;
+            for (size_t j = 0; j < 1200; ++j)
+            {
+                const float t = static_cast<float> (j) / static_cast<float> (analysisRate);
+                samples[start + j] += level * std::sin (2 * std::numbers::pi_v<float> * 1000 * t) * std::exp (-120 * t);
+            }
+        }
+        const auto tempo = gc::TempoEstimator::estimate (samples, analysisRate);
+        INFO ("tempo-change");
+        compareTempo (row ("tempo-change"), tempo.bpm, tempo.confidence, tempo.firstBeat, tempo.beats, worst);
+    }
+
+    std::vector<float> pad;
+    for (const auto& chord : { cMajor, gMajor, aMinor, fMajor })
+        gc::test::append (pad, notes (chord, 2));
+    std::vector<float> sevenths;
+    for (const auto& shape : std::vector<std::vector<int>> { { 48, 52, 55, 59 }, { 45, 52, 55, 60, 64 }, { 50, 57, 62, 64 }, { 50, 57, 62, 67 },
+                                                             { 50, 57, 62, 66 }, { 43, 47, 50, 55, 59, 65 }, { 28, 48, 55, 59, 64 } })
+        gc::test::append (sevenths, gc::test::strum (shape, 440, 1));
+    {
+        INFO ("pad");
+        compareChords (row ("pad"), pad, std::nullopt, worst);
+    }
+    {
+        INFO ("pad-grid");
+        compareChords (row ("pad-grid"), pad, gc::test::strideTo (0, 8, 0.5), worst);
+    }
+    {
+        INFO ("sevenths");
+        compareChords (row ("sevenths"), sevenths, std::nullopt, worst);
+    }
+    {
+        INFO ("sevenths-grid");
+        compareChords (row ("sevenths-grid"), sevenths, std::vector<double> { 0, 1, 2, 3, 4, 5, 6 }, worst);
+    }
+
+    {
+        INFO ("meter-7-8");
+        // MeterTests.swift `analyse(units: 7, accents: [3, 5], period: 0.38, pickup: 1)`.
+        const double rate = 22050, period = 0.38;
+        const int units = 7, pickup = 1;
+        const auto frames = static_cast<int> (std::max (24, units * 5) * period * rate);
+        gc::test::TempDirectory dir;
+        gc::test::writeTone (dir / "drums.wav", frames / rate, rate, 2, [=] (juce::int64 i, double)
+                             {
+                                 const double time = static_cast<double> (i) / rate - 0.08;
+                                 if (time < 0)
+                                     return 0.0f;
+                                 const auto n = static_cast<int> (time / period);
+                                 const double phase = time - n * period;
+                                 if (! (phase < 0.05))
+                                     return 0.0f;
+                                 const int pos = (n + units - pickup) % units;
+                                 const double level = pos == 0 ? 0.95 : (pos == 3 || pos == 5) ? 0.6 : 0.24;
+                                 return static_cast<float> (level * std::exp (-95 * phase) * std::sin (2 * std::numbers::pi * 450 * phase));
+                             });
+        const auto song = gc::AudioAnalyzer::analyze ({ { gc::StemKind::drums, dir / "drums.wav" } }, "test");
+        const auto& expected = row ("meter-7-8");
+        compareTempo (expected, song.detectedBPM, song.bpmConfidence, song.detectedFirstBeat, song.detectedBeats, worst);
+        REQUIRE (song.detectedMeter.has_value());
+        const auto& meter = expected.at ("meter");
+        CHECK (gc::toString (song.detectedMeter->meter) == meter.at ("meter").get<std::string>());
+        CHECK (song.detectedMeter->offset == meter.at ("offset").get<int>());
+        CHECK (song.detectedMeter->division == meter.at ("division").get<int>());
+        worst.confidence = std::max (worst.confidence, std::abs (song.detectedMeter->confidence - meter.at ("confidence").get<double>()));
+    }
+
+    INFO ("max deviation from Swift: time " << worst.time << " s, bpm " << worst.bpm << ", confidence " << worst.confidence);
+    CHECK (worst.time < 1e-3);
+    CHECK (worst.bpm < 0.01);
+    CHECK (worst.confidence < 0.01);
 }
