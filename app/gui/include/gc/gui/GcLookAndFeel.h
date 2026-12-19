@@ -26,6 +26,10 @@ public:
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
     void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
+    /** Linear sliders: a thin rounded track, the value part in the accent and a
+        knob with a rim and soft shadow (visible on white panels, like macOS). */
+    void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
+                           float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
     void drawMenuBarBackground (juce::Graphics&, int width, int height, bool isMouseOverBar,
                                 juce::MenuBarComponent&) override;
 

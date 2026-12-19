@@ -136,7 +136,7 @@ void TransportBar::refresh()
     record.setTint (secondaryTextColourId);
     record.setEnabled (recording || ! studio.isRecordingBlocked());
     const auto reason = studio.recordingBlockReason();
-    blockReason = reason ? gc::tr (reason->c_str()) : juce::String();
+    blockReason = reason ? juce::String::fromUTF8 (reason->c_str()) : juce::String();
     record.setTooltip (blockReason.isNotEmpty() ? blockReason : gc::tr ("Record a take (R)"));
     lastStudio = { studio.isInputOn(), recording, blockReason };
 
@@ -171,7 +171,7 @@ void TransportBar::tick()
     const auto& studio = app.studioHooks();
     const auto reason = studio.recordingBlockReason();
     if (! (lastStudio == StudioState { studio.isInputOn(), studio.isRecording(),
-                                       reason ? gc::tr (reason->c_str()) : juce::String() }))
+                                       reason ? juce::String::fromUTF8 (reason->c_str()) : juce::String() }))
     {
         refresh();
         return;

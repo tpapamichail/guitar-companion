@@ -66,7 +66,7 @@ public:
     /** `StudioModel.recordingBlockReason != nil`. */
     virtual bool isRecordingBlocked() const { return true; }
     /** Why recording is blocked, for the transport's banner and tooltip
-        (`StudioModel.recordingBlockReason`); none when unknown. */
+        (`StudioModel.recordingBlockReason`, already translated); none when unknown. */
     virtual std::optional<std::string> recordingBlockReason() const { return std::nullopt; }
     virtual void toggleRecording() {}
     /** The guitar input (and its monitoring) is open (`StudioModel.isInputOn`). */

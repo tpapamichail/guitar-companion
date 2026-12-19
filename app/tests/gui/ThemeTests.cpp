@@ -82,3 +82,33 @@ TEST_CASE ("ThemeController installs its LookAndFeel as the default and removes 
     }
     CHECK (dynamic_cast<gc::gui::GcLookAndFeel*> (&juce::LookAndFeel::getDefaultLookAndFeel()) == nullptr);
 }
+
+TEST_CASE ("Light theme slider thumbs stand out from a white panel", "[gui][theme]")
+{
+    // The Swift sliders' white knob has a grey rim and shadow; a plain white
+    // circle vanishes on the light panel.
+    gc::gui::GcLookAndFeel laf;
+    laf.setPalette (Palette::light());
+    struct Panel final : juce::Component
+    {
+        void paint (juce::Graphics& g) override { g.fillAll (Palette::light().panel); }
+    } panel;
+    panel.setLookAndFeel (&laf);
+    juce::Slider slider (juce::Slider::LinearHorizontal, juce::Slider::NoTextBox);
+    slider.setRange (0.0, 1.0);
+    slider.setValue (0.5);
+    panel.setSize (200, 24);
+    slider.setBounds (panel.getLocalBounds());
+    panel.addAndMakeVisible (slider);
+
+    const auto image = panel.createComponentSnapshot (panel.getLocalBounds(), true, 1.0f);
+    const auto thumb = slider.getLookAndFeel().getSliderLayout (slider).sliderBounds.getCentre();
+    const auto background = Palette::light().panel.getPerceivedBrightness();
+    // Above the track (rows 1…cy-4 of the thumb's column): the rim must be visible.
+    float contrast = 0.0f;
+    for (int y = 1; y < thumb.y - 3; ++y)
+        contrast = std::max (contrast, std::abs (image.getPixelAt (thumb.x, y).getPerceivedBrightness() - background));
+    CHECK (contrast > 0.2f);
+    panel.removeChildComponent (&slider);
+    panel.setLookAndFeel (nullptr);
+}
