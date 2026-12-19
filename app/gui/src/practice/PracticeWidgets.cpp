@@ -342,6 +342,25 @@ namespace glyphs
         return fitted (p, square (area));
     }
 
+    juce::Path wand (juce::Rectangle<float> area)
+    {
+        juce::Path stick;
+        stick.startNewSubPath (2.0f, 14.0f);
+        stick.lineTo (10.0f, 6.0f);
+        auto p = stroked (stick, 1.5f);
+        // Sparkles: four-pointed stars around the tip.
+        const auto sparkle = [&p] (float cx, float cy, float r) {
+            juce::Path s;
+            s.addStar ({ cx, cy }, 4, r * 0.3f, r);
+            p.addPath (s);
+        };
+        sparkle (12.5f, 3.5f, 3.0f);
+        sparkle (6.0f, 3.0f, 1.8f);
+        sparkle (13.0f, 10.0f, 1.8f);
+        p.setUsingNonZeroWinding (true);
+        return fitted (p, square (area));
+    }
+
     juce::Path mixerSliders (juce::Rectangle<float> area)
     {
         juce::Path lines;

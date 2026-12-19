@@ -1,4 +1,5 @@
 #include "gc/gui/studio/GuitarPanel.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/studio/StudioFormat.h"
@@ -47,7 +48,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     };
     addAndMakeVisible (inputSwitch);
     makeLabel (latencyLabel, "latency", true).setJustificationType (juce::Justification::centredRight);
-    latencyLabel.setFont (juce::FontOptions (13.0f));
+    latencyLabel.setFont (Typography::font (TextStyle::body));
     addChildComponent (meter);
     addAndMakeVisible (tuner);
 
@@ -78,7 +79,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     };
 
     ampTitle.setComponentID ("ampTitle");
-    ampTitle.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    ampTitle.setFont (Typography::font (TextStyle::body, FontWeight::semibold));
     ampTitle.setBorderSize ({});
     addAndMakeVisible (ampTitle);
     monitorSwitch.setComponentID ("monitor");
@@ -130,7 +131,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
 
     pluginDisclosure.setComponentID ("pluginDisclosure");
     makeLabel (pluginLabel, "pluginLabel");
-    makeLabel (pluginStatus, "pluginStatus", true).setFont (juce::FontOptions (11.5f));
+    makeLabel (pluginStatus, "pluginStatus", true).setFont (Typography::font (TextStyle::caption));
     pluginStatus.setJustificationType (juce::Justification::topLeft);
     pluginBox.setComponentID ("plugin");
     pluginBox.onChange = [this] {
@@ -153,7 +154,7 @@ GuitarPanel::GuitarPanel (app::StudioController& controller) : studio (controlle
     recordingDisclosure.setComponentID ("recordingDisclosure");
     makeLabel (nudgeTitle, "nudgeTitle");
     makeLabel (nudgeValue, "nudge").setJustificationType (juce::Justification::centredRight);
-    makeLabel (nudgeHelp, "nudgeHelp", true).setFont (juce::FontOptions (11.5f));
+    makeLabel (nudgeHelp, "nudgeHelp", true).setFont (Typography::font (TextStyle::caption));
     nudgeHelp.setJustificationType (juce::Justification::topLeft);
     nudgeDown.setComponentID ("nudgeDown");
     nudgeUp.setComponentID ("nudgeUp");
@@ -197,7 +198,7 @@ juce::Label& GuitarPanel::makeLabel (juce::Label& label, const juce::String& id,
 {
     label.setComponentID (id);
     label.setBorderSize ({});
-    label.setFont (juce::FontOptions (13.0f));
+    label.setFont (Typography::font (TextStyle::body));
     label.getProperties().set ("secondary", secondary);
     label.setInterceptsMouseClicks (false, false);
     addChildComponent (label);

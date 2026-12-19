@@ -1,4 +1,5 @@
 #include "gc/gui/practice/QuickMixBar.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/practice/PracticeFormat.h"
@@ -8,7 +9,7 @@ namespace gc::gui
 {
 namespace
 {
-const juce::Font presetFont() { return juce::FontOptions (14.0f, juce::Font::bold); }
+const juce::Font presetFont() { return Typography::font (TextStyle::body, FontWeight::semibold); }
 } // namespace
 
 class QuickMixBar::PresetButton final : public juce::Button

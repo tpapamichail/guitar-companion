@@ -1,4 +1,5 @@
 #include "gc/gui/practice/ChordLane.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/practice/PracticeFormat.h"
@@ -41,7 +42,7 @@ void ChordLane::paint (juce::Graphics& g)
         arc.addCentredArc (spinner.getCentreX(), spinner.getCentreY(), 5.5f, 5.5f, 0.0f, 0.0f, 4.7f, true);
         g.strokePath (arc, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         area.removeFromLeft (6.0f);
-        g.setFont (juce::FontOptions (11.5f));
+        g.setFont (Typography::font (TextStyle::caption));
         g.drawText (gc::tr ("Analysing tempo, key and chords…"), area, juce::Justification::centredLeft, true);
         return;
     }
@@ -52,8 +53,8 @@ void ChordLane::paint (juce::Graphics& g)
     const auto accent = Theme::colour (*this, accentColourId);
     const auto text = Theme::colour (*this, primaryTextColourId);
     const auto transposition = app.transposition();
-    const juce::Font regular (juce::FontOptions (13.0f, juce::Font::bold));
-    const juce::Font small (juce::FontOptions (8.0f, juce::Font::bold));
+    const juce::Font regular (Typography::font (TextStyle::body, FontWeight::semibold));
+    const juce::Font small (Typography::font (8.0f, FontWeight::semibold));
 
     for (const auto& segment : analysis->chords)
     {

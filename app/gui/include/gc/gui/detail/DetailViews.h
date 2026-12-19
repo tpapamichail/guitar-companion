@@ -85,7 +85,9 @@ private:
     bool ready = false;
     juce::Label title, modeLabel, qualityLabel, modelName, modelStems, studioNote, note, presetName, blocked, privacy;
     std::vector<std::unique_ptr<GoalButton>> goals;
-    juce::TextButton advanced, separate, cancel;
+    practice::IconButton advanced { "setup.advanced", {} };
+    practice::IconButton separate { "setup.separate", practice::glyphs::wand };
+    juce::TextButton cancel;
     juce::ComboBox mode;
     std::vector<std::unique_ptr<juce::TextButton>> tiers;
     std::vector<std::unique_ptr<juce::Label>> unavailable;

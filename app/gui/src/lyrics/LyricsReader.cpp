@@ -1,4 +1,5 @@
 #include "gc/gui/lyrics/LyricsReader.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
@@ -386,7 +387,7 @@ void LyricsReader::resized()
     auto header = area.removeFromTop (headerHeight);
     if (synced)
     {
-        const auto width = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (13.0f)),
+        const auto width = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body),
                                                                      followButton.getButtonText())
                            + 34;
         followButton.setBounds (header.removeFromRight (width).withSizeKeepingCentre (width, 22));
@@ -419,7 +420,7 @@ void LyricsReader::paint (juce::Graphics& g)
             if (cue.current)
                 if (const auto reading = cue.current->chord.secondaryName (gc::Localization::shared().language().toStdString()))
                 {
-                    const auto readingFont = juce::Font (juce::FontOptions (13.0f));
+                    const auto readingFont = Typography::font (TextStyle::body);
                     const auto text = utf8 (*reading);
                     const auto readingWidth = juce::GlyphArrangement::getStringWidth (readingFont, text) + 4;
                     g.setColour (Theme::colour (*this, secondaryTextColourId));
@@ -430,7 +431,7 @@ void LyricsReader::paint (juce::Graphics& g)
         }
     }
     g.setColour (Theme::colour (*this, secondaryTextColourId));
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (Typography::font (TextStyle::body));
     g.drawText (hint(), header, juce::Justification::centredLeft, true);
 }
 } // namespace gc::gui

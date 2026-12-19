@@ -1,4 +1,5 @@
 #include "gc/gui/lyrics/LyricsEditor.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/analysis/Lyrics.h"
 #include "gc/analysis/Transcription.h"
@@ -119,7 +120,7 @@ private:
                 g.setColour (chosen ? accent.withAlpha (0.15f) : secondary.withMultipliedAlpha (0.06f));
                 g.fillRoundedRectangle (row, 6.0f);
                 row.reduce (6, 0);
-                g.setFont (juce::FontOptions (13.0f));
+                g.setFont (Typography::font (TextStyle::body));
                 g.setColour (secondary);
                 g.drawText (utf8 (TimeFormatting::clock (match.duration)), row.removeFromRight (44),
                             juce::Justification::centredRight, false);
@@ -128,7 +129,7 @@ private:
                     g.setColour (ink);
                     g.drawText (gc::tr ("Synced"), row.removeFromRight (110), juce::Justification::centredRight, true);
                 }
-                const auto bold = juce::Font (juce::FontOptions (13.0f, juce::Font::bold));
+                const auto bold = Typography::font (TextStyle::body, FontWeight::semibold);
                 const auto title = utf8 (match.title);
                 const auto titleWidth = std::min (row.getWidth() * 0.6f, juce::GlyphArrangement::getStringWidth (bold, title) + 4);
                 g.setColour (text);
@@ -136,7 +137,7 @@ private:
                 g.drawText (title, row.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
                 row.removeFromLeft (6);
                 g.setColour (secondary);
-                g.setFont (juce::FontOptions (13.0f));
+                g.setFont (Typography::font (TextStyle::body));
                 g.drawText (utf8 (match.artist), row, juce::Justification::centredLeft, true);
             }
         }
@@ -165,13 +166,13 @@ LyricsEditor::LyricsEditor (app::AppController& c, Song s) : controller (c), son
     searchSpinner = std::make_unique<Spinner>();
     transcribeSpinner = std::make_unique<Spinner>();
 
-    heading.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+    heading.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
     duration.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
     duration.setJustificationType (juce::Justification::centredRight);
     duration.setText (utf8 (TimeFormatting::clock (song.durationSeconds)), juce::dontSendNotification);
     for (auto* label : { &privacyNote, &messageLabel, &hintLabel, &kindLabel, &transcriptionNote, &transcriptionStatus })
-        label->setFont (juce::FontOptions (13.0f));
-    transcriptionTitle.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+        label->setFont (Typography::font (TextStyle::body));
+    transcriptionTitle.setFont (Typography::font (TextStyle::title3, FontWeight::semibold));
     transcriptionTitle.setText (juce::String::fromUTF8 ("Cohere Transcribe 2 Nano"), juce::dontSendNotification);
     transcriptionNote.setJustificationType (juce::Justification::topLeft);
     for (auto* label : { &privacyNote, &messageLabel, &hintLabel, &kindLabel, &transcriptionNote, &transcriptionStatus })
@@ -184,7 +185,7 @@ LyricsEditor::LyricsEditor (app::AppController& c, Song s) : controller (c), son
     artistField.setText (utf8 (song.artist), false);
     for (auto* field : { &titleField, &artistField })
     {
-        field->setFont (juce::FontOptions (14.0f));
+        field->setFont (Typography::font (TextStyle::body));
         field->setIndents (6, 4);
         field->onTextChange = [this] { update(); };
         field->onReturnKey = [this] { search(); };
@@ -626,7 +627,7 @@ void LyricsEditor::resized()
     const auto textWidth = [] (const juce::Font& font, const juce::String& text) {
         return juce::GlyphArrangement::getStringWidthInt (font, text);
     };
-    const auto buttonWidth = [&] (const juce::TextButton& b) { return textWidth (juce::FontOptions (14.0f), b.getButtonText()) + 28; };
+    const auto buttonWidth = [&] (const juce::TextButton& b) { return textWidth (Typography::font (TextStyle::body), b.getButtonText()) + 28; };
 
     auto row = area.removeFromTop (28);
     duration.setBounds (row.removeFromRight (80));
@@ -663,7 +664,7 @@ void LyricsEditor::resized()
         area.removeFromTop (spacing);
         // The note wraps (two lines in Greek): size the box to it.
         juce::AttributedString noteText;
-        noteText.append (transcriptionNote.getText(), juce::Font (juce::FontOptions (13.0f)));
+        noteText.append (transcriptionNote.getText(), Typography::font (TextStyle::body));
         juce::TextLayout noteLayout;
         noteLayout.createLayout (noteText, (float) (area.getWidth() - 20 - 40));
         const auto noteHeight = (int) std::ceil (noteLayout.getHeight()) + 4;
@@ -674,7 +675,7 @@ void LyricsEditor::resized()
         {
             stopButton.setBounds (top.removeFromRight (buttonWidth (stopButton)));
             top.removeFromRight (8);
-            const auto statusWidth = textWidth (juce::FontOptions (13.0f), transcriptionStatus.getText()) + 12;
+            const auto statusWidth = textWidth (Typography::font (TextStyle::body), transcriptionStatus.getText()) + 12;
             transcriptionStatus.setBounds (top.removeFromRight (statusWidth));
             transcribeSpinner->setBounds (top.removeFromRight (20));
         }

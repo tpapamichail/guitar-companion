@@ -1,4 +1,5 @@
 #include "gc/gui/studio/StudioWidgets.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
@@ -25,7 +26,7 @@ SwitchButton::SwitchButton (bool small) : isSmall (small) { setClickingTogglesSt
 
 juce::Font SwitchButton::font() const
 {
-    return isSmall ? juce::Font (juce::FontOptions (12.5f)) : juce::Font (juce::FontOptions (14.0f, juce::Font::bold));
+    return isSmall ? Typography::font (TextStyle::callout) : Typography::font (TextStyle::body, FontWeight::semibold);
 }
 
 int SwitchButton::idealWidth() const
@@ -90,7 +91,7 @@ juce::String LevelMeter::caption() const { return clips ? gc::tr ("Clipping") : 
 void LevelMeter::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds().toFloat();
-    const juce::Font captionFont (juce::FontOptions (11.0f));
+    const juce::Font captionFont (Typography::font (TextStyle::caption));
     const auto captionArea = area.removeFromRight (std::max (60.0f, juce::GlyphArrangement::getStringWidth (captionFont, caption()) + 2));
     area.removeFromRight (8);
     const auto bar = area.withSizeKeepingCentre (area.getWidth(), 6);

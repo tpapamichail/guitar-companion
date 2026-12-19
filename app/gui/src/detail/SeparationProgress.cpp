@@ -1,4 +1,5 @@
 #include "gc/gui/DisplayNames.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/Theme.h"
 #include "gc/gui/detail/DetailViews.h"
 #include "gc/library/TimeFormatting.h"
@@ -27,9 +28,9 @@ SeparationProgressText separationProgressText (const app::SeparationJobState& jo
 SeparationProgress::SeparationProgress (app::AppController& controller) : app (controller)
 {
     setName ("SeparationProgress");
-    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+    title.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
     for (auto* label : { &modelName, &stage, &timing })
-        label->setFont (juce::FontOptions (13.0f));
+        label->setFont (Typography::font (TextStyle::body));
     timing.setJustificationType (juce::Justification::centredRight);
     cancel.setComponentID ("progress.cancel");
     cancel.onClick = [this] { app.cancelSeparation(); };
@@ -111,7 +112,7 @@ void SeparationProgress::resized()
     timing.setBounds (line.removeFromRight (line.getWidth() / 2));
     stage.setBounds (line);
     bounds.removeFromTop (10);
-    const auto cancelWidth = juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (14.0f), cancel.getButtonText()) + 40;
+    const auto cancelWidth = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body), cancel.getButtonText()) + 40;
     cancel.setBounds (bounds.removeFromTop (32).withWidth (juce::jmax (110, cancelWidth)));
 }
 } // namespace gc::gui

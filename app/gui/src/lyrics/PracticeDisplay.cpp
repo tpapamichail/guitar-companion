@@ -1,4 +1,5 @@
 #include "gc/gui/lyrics/PracticeDisplay.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Theme.h"
 #include "gc/gui/lyrics/LyricsEditor.h"
@@ -78,7 +79,7 @@ PracticeDisplay::PracticeDisplay (app::AppController& c) : controller (c)
     addChildComponent (edit);
 
     emptyText.setJustificationType (juce::Justification::centred);
-    emptyText.setFont (juce::FontOptions (14.0f));
+    emptyText.setFont (Typography::font (TextStyle::body));
     addChildComponent (emptyText);
     addLyrics.setComponentID ("addLyrics");
     Theme::setStyle (addLyrics, Theme::prominentStyle);
@@ -260,7 +261,7 @@ void PracticeDisplay::resized()
         box.removeFromTop (34); // the glyph
         emptyText.setBounds (box.removeFromTop (34).reduced (8, 0));
         box.removeFromTop (8);
-        const auto width = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (14.0f)),
+        const auto width = juce::GlyphArrangement::getStringWidthInt (Typography::font (TextStyle::body),
                                                                      addLyrics.getButtonText())
                            + 36;
         addLyrics.setBounds (box.removeFromTop (28).withSizeKeepingCentre (width, 28));

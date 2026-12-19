@@ -1,4 +1,5 @@
 #include "gc/gui/Theme.h"
+#include "gc/gui/Typography.h"
 #include "gc/gui/detail/DetailViews.h"
 
 namespace gc::gui
@@ -6,9 +7,9 @@ namespace gc::gui
 SongInfoDialog::SongInfoDialog (app::AppController& controller, const Song& edited) : app (controller), song (edited)
 {
     setName ("SongInfoDialog");
-    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+    title.setFont (Typography::font (TextStyle::title2, FontWeight::semibold));
     path.setComponentID ("info.path");
-    path.setFont (juce::FontOptions (11.5f));
+    path.setFont (Typography::font (TextStyle::caption));
     path.setMinimumHorizontalScale (1.0f);
     path.setText (juce::String::fromUTF8 (song.originalPath.c_str()), juce::dontSendNotification);
     path.setTooltip (path.getText());
@@ -18,7 +19,7 @@ SongInfoDialog::SongInfoDialog (app::AppController& controller, const Song& edit
     for (auto [field, id] : fields)
     {
         field->setComponentID (id);
-        field->setFont (juce::FontOptions (13.0f));
+        field->setFont (Typography::font (TextStyle::body));
         field->setIndents (8, 6);
         field->onTextChange = [this] { update(); };
         field->onReturnKey = [this] {
@@ -36,7 +37,7 @@ SongInfoDialog::SongInfoDialog (app::AppController& controller, const Song& edit
         addAndMakeVisible (*label);
     for (auto* label : { &titleLabel, &artistLabel, &albumLabel })
     {
-        label->setFont (juce::FontOptions (13.0f));
+        label->setFont (Typography::font (TextStyle::body));
         label->setJustificationType (juce::Justification::centredRight);
     }
     path.setVisible (! song.originalPath.empty());

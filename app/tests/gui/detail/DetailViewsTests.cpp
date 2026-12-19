@@ -112,6 +112,15 @@ TEST_CASE ("The setup offers the available goals and separates the chosen model"
 
     auto* separate = findChild<juce::Button> (setup, "setup.separate");
     REQUIRE (separate != nullptr);
+    // Swift: Label ("Separate", systemImage: "wand.and.stars"), .borderedProminent;
+    // the DisclosureGroup's chevron before "Advanced settings".
+    auto* separateIcon = dynamic_cast<gui::practice::IconButton*> (separate);
+    REQUIRE (separateIcon != nullptr);
+    CHECK (separateIcon->text() == "Separate");
+    CHECK (separateIcon->tintId() == gui::onAccentTextColourId);
+    auto* advanced = dynamic_cast<gui::practice::IconButton*> (findChild<juce::Button> (setup, "setup.advanced"));
+    REQUIRE (advanced != nullptr);
+    CHECK (advanced->text() == "Advanced settings");
     CHECK (setup.canSeparate());
     CHECK (separate->isEnabled());
     CHECK (setup.blockedReason().isEmpty());

@@ -1,4 +1,5 @@
 #include "gc/gui/practice/LoopControls.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/practice/PracticeFormat.h"
 #include "gc/gui/practice/SavedLoops.h"
@@ -10,7 +11,7 @@ namespace
 {
 constexpr int spacing = 8;
 constexpr int markWidth = 30;
-const juce::Font calloutFont() { return juce::FontOptions (13.5f); }
+juce::Font calloutFont() { return Typography::font (TextStyle::callout); }
 } // namespace
 
 LoopControls::LoopControls (app::AppController& controller)

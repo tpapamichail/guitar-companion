@@ -1,4 +1,5 @@
 #include "gc/gui/library/Statistics.h"
+#include "gc/gui/Typography.h"
 
 #include "gc/gui/Accessibility.h"
 #include "gc/gui/Theme.h"
@@ -207,7 +208,7 @@ public:
         };
 
         g.setColour (text);
-        g.setFont (juce::FontOptions (28.0f, juce::Font::bold));
+        g.setFont (Typography::font (TextStyle::largeTitle, FontWeight::semibold));
         g.drawText (gc::tr ("Practice Statistics"), area.removeFromTop (titleHeight), juce::Justification::centredLeft, true);
         area.removeFromTop (sectionSpacing);
 
@@ -229,11 +230,11 @@ public:
             card (tile);
             auto inner = tile.reduced (16);
             g.setColour (secondary);
-            g.setFont (juce::FontOptions (12.0f));
+            g.setFont (Typography::font (TextStyle::caption));
             g.drawText (title, inner.removeFromTop (16), juce::Justification::centredLeft, true);
             inner.removeFromTop (4);
             g.setColour (text);
-            g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
+            g.setFont (Typography::font (TextStyle::title, FontWeight::semibold));
             g.drawFittedText (value, inner.toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
         }
         area.removeFromTop (sectionSpacing);
@@ -243,7 +244,7 @@ public:
         card (chartPanel);
         auto inner = chartPanel.reduced (panelPadding);
         g.setColour (text);
-        g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+        g.setFont (Typography::font (TextStyle::title3, FontWeight::semibold));
         g.drawText (gc::tr ("Last 7 days"), inner.removeFromTop (24), juce::Justification::centredLeft, true);
         inner.removeFromTop (10);
         paintChart (g, inner, stats, text, secondary, separator, accent);
@@ -256,10 +257,10 @@ public:
         card (songs);
         inner = songs.reduced (panelPadding);
         g.setColour (text);
-        g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+        g.setFont (Typography::font (TextStyle::title3, FontWeight::semibold));
         g.drawText (gc::tr ("Most practised"), inner.removeFromTop (24), juce::Justification::centredLeft, true);
         inner.removeFromTop (10);
-        g.setFont (juce::FontOptions (14.0f));
+        g.setFont (Typography::font (TextStyle::body));
         if (titles.empty())
         {
             g.setColour (secondary);
@@ -278,7 +279,7 @@ public:
         area.removeFromTop (sectionSpacing);
 
         g.setColour (secondary);
-        g.setFont (juce::FontOptions (11.5f));
+        g.setFont (Typography::font (TextStyle::caption));
         g.drawText (gc::tr ("Practice time counts only while a song is playing. It is stored on this computer."),
                     area.removeFromTop (16), juce::Justification::centredLeft, true);
     }
@@ -288,7 +289,7 @@ private:
                      juce::Colour secondary, juce::Colour separator, juce::Colour accent) const
     {
         const auto scale = PracticeChartScale::make (stats);
-        g.setFont (juce::FontOptions (11.0f));
+        g.setFont (Typography::font (TextStyle::caption));
         // Unit above the axis labels (trailing, like Swift Charts).
         g.setColour (secondary);
         g.drawText (scale.unit, area.removeFromTop (16), juce::Justification::centredRight, true);

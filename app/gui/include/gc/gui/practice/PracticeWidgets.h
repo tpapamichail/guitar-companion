@@ -44,6 +44,8 @@ namespace glyphs
     juce::Path sidebar (juce::Rectangle<float> area);
     /** "music.quarternote.3" (the key). */
     juce::Path notes (juce::Rectangle<float> area);
+    /** "wand.and.stars" (Separate). */
+    juce::Path wand (juce::Rectangle<float> area);
     /** "slider.vertical.3" (Mixer). */
     juce::Path mixerSliders (juce::Rectangle<float> area);
 } // namespace glyphs
