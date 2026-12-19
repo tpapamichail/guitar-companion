@@ -2,7 +2,9 @@
 
 Cross-platform (macOS arm64, Windows x64, Linux x64) JUCE 8 C++20 port of
 Guitar Companion. The plan, work packages and persistence contract are in
-[`docs/JUCE_PORT_PLAN.md`](../docs/JUCE_PORT_PLAN.md).
+[`docs/JUCE_PORT_PLAN.md`](../docs/JUCE_PORT_PLAN.md); the architecture in
+[`ARCHITECTURE.md`](ARCHITECTURE.md). Packages: `scripts/build-juce-app.sh`
+(see the repository README).
 
 Everything under `app/` is licensed **AGPL-3.0** ([`LICENSE`](LICENSE)), as
 required by JUCE's AGPL licence. The rest of the repository stays MIT.
