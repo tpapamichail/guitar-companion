@@ -874,7 +874,38 @@ G9  WP21
   * Owns: the files above, `app/tests/analysis/{Analysis,AdaptiveBeat,ChordAccuracy,MeterEstimator}Tests.cpp`.
   * Size: ~2.8k lines (split into two sessions if needed: Tempo+Beat / Key+Chord+Meter).
 
-- [ ] **WP6b — Musical model logic**
+- [x] **WP6b — Musical model logic**
+  * Done. `SongAnalysis` members (declared in `SongAnalysis.h`, defined in `SongAnalysisLogic.cpp`):
+    `meter()`, `beatsPerBar()`/`setBeatsPerBar`, `clickDivision()`, `clickOffset()`, `bpm()`,
+    `firstBeat()`, `beatMap()`, `key()`, `clickPeriod()`, `restoreCorrections`, `setFixedTempo`,
+    `resetCorrections`, `setBeatOne`, `beatTimes`, `clickGrid` (→ `ClickGrid {beats, downbeats, groups}`),
+    `clickTrackFileName`, `chord`, `practiceBPM`, `nextChord`, `nextEntry` (→ `UpcomingChord`);
+    free functions `gc::isUncertain(segment)`, `gc::metronomeBeat(analysis, time, rate)`,
+    `gc::chordGuide(analysis, time, ChordGuideOptions{loop, rate, transpose, leadIn, justStarted})`,
+    `gc::guitarShape(chord)` (`GuitarShape::barre` is a `StringRange {lower, upper}`);
+    `gc::CountIn` in `analysis/CountIn.h` (`frames` returns `int64_t`), `gc::TapTempo`.
+    Red/green: every new test was red against stubs (32 of 44 analysis cases failing), then green;
+    full suite `All tests passed (11747 assertions in 159 test cases)`, `swift-compat: all checks passed`.
+  * Click names: swift-compat now also writes `golden/click-names.json` (13 analyses covering
+    overrides, a wrapped negative first beat, beat maps with/without shift, meters, divisions 0–3,
+    a non-ASCII folder, bpm 0, a 15-digit hash). `SongAnalysisTests` checks bpm, firstBeat,
+    clickDivision, clickOffset and the file name exactly. `%.4f` is `snprintf` with any `,` mapped
+    to `.` (immune to `LC_NUMERIC`); doubles hash through `std::bit_cast`.
+  * Deviations: `BeatMap` is a non-owning view (`std::span`) of `detectedBeats` (no copy per
+    playhead query); `CountIn` keeps its own copy of the beat times. `metronomeBeat`, `chordGuide`
+    and `guitarShape` are free functions instead of Swift extension methods. Already ported by WP1,
+    so not repeated: AppLanguageTests Greek names (`MusicTheoryTests.cpp`) and
+    `draggingLoopHandlesClampsToSongAndKeepsOppositeEnd` (`LoopRegionTests.cpp`). The songbook line
+    of `guideAndLyricsTransposeBothNotes` moves to the lyrics WP. The pure assertions of the
+    player-level MetronomePlaybackTests (irregular grid, loop-entry count-in tempo, compound
+    count-in) are in `MetronomeModelTests.cpp`; a few extra edge tests were added (TapTempo window
+    and backwards clock, `setBeatsPerBar`, `MetronomeBeat` guards, `justStarted`).
+  * Files outside the "Owns" list, kept minimal: `SongAnalysis.h` (declarations),
+    `core/src/analysis/CMakeLists.txt`, `tests/analysis/CMakeLists.txt`,
+    `app/tools/swift-compat/Sources/swift-compat/main.swift` (click-name generator).
+  * For later WPs: `ClickTrack` (audio) is still WP5b; use `CountIn::starting(time)` at play/seek
+    so the count-in takes the loop-entry tempo of a beat map. `BeatMap` must not outlive the
+    `SongAnalysis` it came from.
   * Goal: everything that turns a stored analysis into grids, guides and shapes.
   * Inputs: `Analysis/{SongAnalysis,BeatMap,MetronomeBeat,ChordGuide,GuitarShape,TapTempo}.swift`, `Audio/ClickTrack.swift` (`CountIn`).
   * Deliverables: `core/analysis/{SongAnalysisLogic,BeatMap,MetronomeBeat,ChordGuide,GuitarShape,TapTempo,CountIn}.*` (click file name hash byte-identical; golden list of names computed by swift-compat).
